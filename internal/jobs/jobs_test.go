@@ -18,6 +18,7 @@ import (
 
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/testdb"
 )
 
@@ -138,5 +139,64 @@ func TestSMTP(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
+	}
+}
+
+func TestAssignmentEmail(t *testing.T) {
+	pool := testdb.New(t, nil)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO users (branch_id, email, name, role, locale) VALUES (1, 'an@example.com', 'An', 'learner', 'vi');
+		INSERT INTO courses (branch_id, owner_id, title, published_at, published_title, published_lesson_count)
+			VALUES (1, 1, 'Draft title', now(), 'An toàn', 1);
+		INSERT INTO enrollments (user_id, course_id, due_at) VALUES (1, 1, '2027-01-31T16:59:59Z')`); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := time.LoadLocation("Asia/Ho_Chi_Minh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent []Message
+	w := &assignmentEmailWorker{pool: pool, baseURL: "https://lms.example.com", location: loc, send: func(_ context.Context, m Message) error {
+		sent = append(sent, m)
+		return nil
+	}}
+	job := &river.Job[AssignmentEmailArgs]{Args: AssignmentEmailArgs{UserID: 1, CourseID: 1}}
+	if err := w.Work(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 1 || !strings.HasSuffix(sent[0].Subject, "An toàn") || !strings.Contains(sent[0].Body, "31/01/2027") ||
+		!strings.Contains(sent[0].Body, "https://lms.example.com/learn/1") {
+		t.Fatalf("unexpected email: %+v", sent)
+	}
+	if _, err := pool.Exec(ctx, "DELETE FROM enrollments"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Work(ctx, job); err != nil || len(sent) != 1 {
+		t.Errorf("someone who no longer has the course got an email: %v", err)
+	}
+}
+
+func TestCleanupRemovesUnfinishedUploads(t *testing.T) {
+	pool := testdb.New(t, nil)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO users (branch_id, email, name, role) VALUES (1, 'an@example.com', 'An', 'admin');
+		INSERT INTO files (branch_id, uploaded_by, name, content_type, size, ready, created_at) VALUES
+			(1, 1, 'abandoned', '', 1, false, now() - interval '2 days'),
+			(1, 1, 'finished', '', 1, true, now() - interval '2 days'),
+			(1, 1, 'uploading', '', 1, false, now())`); err != nil {
+		t.Fatal(err)
+	}
+	storage, err := files.New(config.Config{StorageDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (&cleanupWorker{pool: pool, storage: storage}).Work(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	var left string
+	if err := pool.QueryRow(ctx, "SELECT string_agg(name, ' ' ORDER BY name) FROM files").Scan(&left); err != nil || left != "finished uploading" {
+		t.Errorf("left: %q, %v", left, err)
 	}
 }

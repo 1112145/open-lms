@@ -8,6 +8,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
+	_ "time/tzdata" // The container image has no time zone files.
 )
 
 type Config struct {
@@ -19,6 +21,16 @@ type Config struct {
 	// reverse proxy, because clients can otherwise choose the address themselves.
 	TrustProxy bool
 	SMTP       SMTP
+	// Location is used to write dates in emails.
+	Location *time.Location
+	// StorageDir holds uploaded files, unless S3.Endpoint is set.
+	StorageDir     string
+	S3             S3
+	MaxUploadBytes int64
+}
+
+type S3 struct {
+	Endpoint, Region, Bucket, AccessKey, SecretKey string
 }
 
 type SMTP struct {
@@ -51,6 +63,22 @@ func load(getenv func(string) string) (Config, error) {
 			From:     or("SMTP_FROM", "lms@localhost"),
 		},
 	}
+	c.StorageDir = or("STORAGE_DIR", "data")
+	c.S3 = S3{Endpoint: strings.TrimRight(getenv("S3_ENDPOINT"), "/"), Region: or("S3_REGION", "us-east-1"),
+		Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"), SecretKey: getenv("S3_SECRET_KEY")}
+	if c.S3.Endpoint != "" {
+		if u, err := url.Parse(c.S3.Endpoint); err != nil || u.Host == "" || u.Path != "" || (u.Scheme != "http" && u.Scheme != "https") {
+			errs = append(errs, errors.New("S3_ENDPOINT must be an http or https address without a path"))
+		}
+		if c.S3.Bucket == "" || c.S3.AccessKey == "" || c.S3.SecretKey == "" {
+			errs = append(errs, errors.New("S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY are required with S3_ENDPOINT"))
+		}
+	}
+	if mb, err := strconv.ParseInt(or("MAX_UPLOAD_MB", "2048"), 10, 64); err != nil || mb < 1 || mb > 5120 {
+		errs = append(errs, errors.New("MAX_UPLOAD_MB must be between 1 and 5120"))
+	} else {
+		c.MaxUploadBytes = mb << 20
+	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))
 	}
@@ -58,6 +86,9 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, fmt.Errorf("BASE_URL must be an http or https address, got %q", c.BaseURL))
 	}
 	var err error
+	if c.Location, err = time.LoadLocation(or("TIME_ZONE", "UTC")); err != nil {
+		errs = append(errs, fmt.Errorf("TIME_ZONE: %w", err))
+	}
 	if c.TrustProxy, err = strconv.ParseBool(or("TRUST_PROXY", "false")); err != nil {
 		errs = append(errs, errors.New("TRUST_PROXY must be true or false"))
 	}

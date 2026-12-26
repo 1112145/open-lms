@@ -6,6 +6,8 @@ package store
 
 import (
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Branch struct {
@@ -15,11 +17,114 @@ type Branch struct {
 	CreatedAt time.Time
 }
 
+type Category struct {
+	ID       int64
+	BranchID int64
+	Name     string
+}
+
+type Chapter struct {
+	ID       int64
+	CourseID int64
+	Position int32
+	Title    string
+}
+
+type Course struct {
+	ID                   int64
+	BranchID             int64
+	OwnerID              int64
+	CategoryID           *int64
+	Title                string
+	Description          string
+	Ordered              bool
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Search               string
+	PublishedAt          *time.Time
+	PublishedTitle       string
+	PublishedDescription string
+	PublishedOrdered     bool
+	PublishedLessonCount int32
+}
+
+type Enrollment struct {
+	UserID       int64
+	CourseID     int64
+	AssignedAt   time.Time
+	DueAt        *time.Time
+	LessonsDone  int32
+	LastLessonID *int64
+	CompletedAt  *time.Time
+}
+
+type File struct {
+	ID          uuid.UUID
+	BranchID    int64
+	UploadedBy  int64
+	Name        string
+	ContentType string
+	Size        int64
+	Ready       bool
+	CreatedAt   time.Time
+}
+
+type Group struct {
+	ID       int64
+	BranchID int64
+	Name     string
+	Search   string
+}
+
+type GroupCourse struct {
+	GroupID  int64
+	CourseID int64
+	DueAt    *time.Time
+}
+
+type GroupMember struct {
+	GroupID int64
+	UserID  int64
+}
+
+type Lesson struct {
+	ID        int64
+	CourseID  int64
+	ChapterID int64
+	Position  int32
+	Title     string
+	Kind      string
+	Body      string
+	FileID    *uuid.UUID
+	Url       string
+	MustPlay  bool
+}
+
+type LessonProgress struct {
+	UserID      int64
+	CourseID    int64
+	LessonID    int64
+	CompletedAt time.Time
+}
+
 type PasswordToken struct {
 	TokenHash []byte
 	UserID    int64
 	CreatedAt time.Time
 	ExpiresAt time.Time
+}
+
+type PublishedLesson struct {
+	CourseID     int64
+	LessonID     int64
+	Position     int32
+	ChapterTitle string
+	Title        string
+	Kind         string
+	Body         string
+	FileID       *uuid.UUID
+	Url          string
+	MustPlay     bool
 }
 
 type Session struct {
@@ -39,4 +144,5 @@ type User struct {
 	Locale       string
 	DisabledAt   *time.Time
 	CreatedAt    time.Time
+	Search       string
 }

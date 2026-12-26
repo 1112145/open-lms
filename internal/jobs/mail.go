@@ -40,6 +40,23 @@ func passwordEmail(u store.User, link string, invite bool) Message {
 	return Message{To: u.Email, Subject: subject, Body: fmt.Sprintf(body, u.Name, link)}
 }
 
+func assignmentEmail(a store.AssignmentEmailRow, baseURL string, loc *time.Location) Message {
+	link := fmt.Sprintf("%s/learn/%d", baseURL, a.CourseID)
+	due := ""
+	if a.Locale == "vi" {
+		if a.DueAt != nil {
+			due = "Hạn hoàn thành: " + a.DueAt.In(loc).Format("02/01/2006") + ".\n\n"
+		}
+		return Message{To: a.Email, Subject: "Bạn có khóa học mới: " + a.Title,
+			Body: fmt.Sprintf("Chào %s,\n\nBạn được giao khóa học \"%s\".\n\n%sBắt đầu học tại đây:\n\n%s\n", a.Name, a.Title, due, link)}
+	}
+	if a.DueAt != nil {
+		due = "Please complete it by " + a.DueAt.In(loc).Format("2 January 2006") + ".\n\n"
+	}
+	return Message{To: a.Email, Subject: "You have a new course: " + a.Title,
+		Body: fmt.Sprintf("Hello %s,\n\nThe course \"%s\" has been assigned to you.\n\n%sStart here:\n\n%s\n", a.Name, a.Title, due, link)}
+}
+
 // SMTP returns a sender. It uses TLS on port 465, and otherwise STARTTLS when the server
 // offers it. Go refuses to send the password over an unencrypted connection.
 func SMTP(c config.SMTP) SendFunc {

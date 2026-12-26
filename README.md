@@ -2,11 +2,10 @@
 
 An open-source LMS for internal staff training. It aims for a feature set similar to TalentLMS, with a fast backend and fast builds.
 
-**Status:** phase 0 of 4. You can sign in, reset passwords and manage users. Courses come in phase 1, so it is not ready for training yet.
+**Status:** phase 1 in progress. You can write courses with text, images, video, audio, PDF and embedded pages, assign them to people and groups, take them and see who has finished. Quizzes, imports and exportable reports are still to come.
 
 - [Feature plan and roadmap](docs/plan.md), tracked as [milestones](https://github.com/1112145/open-lms/milestones)
 - [Technology, architecture and measured speed](docs/technology.md)
-- [`spike/`](spike/): throwaway code used for the first speed measurements, to be deleted when phase 1 starts
 
 "Open LMS" is a working name, because a commercial product already uses it. See "Open decisions" in the plan.
 
@@ -22,6 +21,10 @@ docker compose run --rm web create-admin -email you@example.com -name "Your Name
 ```
 
 The last command prints a link for choosing your password. The web server listens on `127.0.0.1:8080`, so put a reverse proxy with HTTPS, such as Caddy or nginx, in front of it.
+
+Back up the `db` and `files` volumes. Uploaded files are in `files` unless you configure S3 in `.env`.
+
+If your reverse proxy limits the size of requests, raise that limit to `MAX_UPLOAD_MB`.
 
 To update, run `make image` and `docker compose up -d --wait web worker` again. The database is updated first, and the web server is unavailable for a few seconds.
 
@@ -54,5 +57,7 @@ cd web && npm ci && npm run dev  # in a third, then open http://localhost:5173
 | `internal/httpapi` | API routes with their access rules, and `openapi.yaml` |
 | `internal/auth` | Passwords, roles and permissions |
 | `internal/db` | Migrations and SQL queries. `store/` is generated |
+| `internal/content` | Checks on lesson text and embedded pages |
+| `internal/files` | Uploaded files, on local disk or S3 |
 | `internal/jobs` | Background work and email |
 | `web` | The SvelteKit frontend. Texts in both languages are in `src/lib/messages.ts` |

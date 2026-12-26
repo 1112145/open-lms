@@ -34,7 +34,7 @@ jobs:
           files=$(git diff --name-only "$BASE" HEAD) || files=.github/
           echo "$files"
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
-          echo "backend=$(has '^(cmd/|internal/|web/.*\.go$|go\.|sqlc|Dockerfile|compose|Makefile|\.dockerignore|\.github/)')" >> "$GITHUB_OUTPUT"
+          echo "backend=$(has '^(cmd/|internal/|web/.*\.go$|go\.|sqlc|Dockerfile|deploy/|compose|Makefile|\.dockerignore|\.github/)')" >> "$GITHUB_OUTPUT"
           echo "frontend=$(has '^(web/|Makefile|\.github/)')" >> "$GITHUB_OUTPUT"
 
   backend:
@@ -60,9 +60,14 @@ jobs:
       - name: Generated code is up to date
         run: sqlc diff
       - run: go vet ./...
+      - name: Storage service for tests
+        run: |
+          docker run -d --name s3 -p 7070:7070 -e ROOT_ACCESS_KEY=test -e ROOT_SECRET_KEY=testtest versity/versitygw --port :7070 posix /tmp
+          docker exec s3 mkdir -p /tmp/test
       - run: go test ./...
+        env: { TEST_S3_ENDPOINT: "http://localhost:7070" }
       - name: Speed targets
-        run: go test -count=1 -run TestSpeed -v ./internal/httpapi | grep -E 'p95|^(ok|FAIL|---)'
+        run: go test -count=1 -run Speed -v ./internal/httpapi | grep -E 'p95|^(ok|FAIL|---)'
         env: { SPEED_TEST: "1" }
 
   frontend:

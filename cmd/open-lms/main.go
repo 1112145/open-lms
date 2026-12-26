@@ -21,6 +21,7 @@ import (
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/httpapi"
 	"github.com/1112145/open-lms/internal/jobs"
 	"github.com/1112145/open-lms/web"
@@ -77,7 +78,11 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, _ []strin
 	if err != nil {
 		return err
 	}
-	h, err := httpapi.New(cfg, pool, client, web.Files)
+	storage, err := files.New(cfg)
+	if err != nil {
+		return err
+	}
+	h, err := httpapi.New(cfg, pool, client, storage, web.Files)
 	if err != nil {
 		return err
 	}
@@ -98,7 +103,11 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, _ []strin
 }
 
 func work(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, _ []string) error {
-	worker, err := jobs.NewWorker(pool, cfg.BaseURL, jobs.SMTP(cfg.SMTP))
+	storage, err := files.New(cfg)
+	if err != nil {
+		return err
+	}
+	worker, err := jobs.NewWorker(pool, cfg, storage, jobs.SMTP(cfg.SMTP))
 	if err != nil {
 		return err
 	}

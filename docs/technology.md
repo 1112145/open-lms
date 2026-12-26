@@ -30,7 +30,7 @@ Browser ──> open-lms (one Go executable, frontend included) ──> PostgreS
 
 ## Measurements
 
-Measured on 26 December 2026 on a virtual machine with 4 cores at 2.1 GHz and PostgreSQL 16. The backend, database and load generator shared the machine. The sample data has 10,000 learners, 200,000 enrolments and about 2 million progress rows. The code is in [`spike/`](../spike/).
+Measured on 26 December 2026 on a virtual machine with 4 cores at 2.1 GHz and PostgreSQL 16. The backend, database and load generator shared the machine. The sample data has 10,000 learners, 200,000 enrolments and about 2 million progress rows. The code is in [`spike/` in the first commit](https://github.com/1112145/open-lms/tree/5cebfe2/spike).
 
 | Measurement | Result |
 |---|---|
@@ -57,6 +57,13 @@ In the first run the dashboard reached only 1,300 requests/second, because an in
 
 CI checks the read API and JavaScript targets on every change. The API check sends one request at a time inside the test program, so it catches slow queries and code but not problems under heavy load. Deployment currently interrupts service for a few seconds, so that target is not met yet.
 
+## Decisions made while building
+
+- Learners see a published copy of each course. Publishing replaces that copy in one step, so nobody sees half-finished changes. Someone who has completed a course stays completed when lessons are added later.
+- The number of completed lessons is stored with each assignment, so lists never count progress rows.
+- Any signed-in user of a branch can open an uploaded file if they have its address. The addresses are random and cannot be guessed, but someone who has had access to a file can pass the address on to a colleague.
+- Playing a recording to the end is checked in the browser only. A determined learner can get around it.
+
 ## Build pipeline
 
 In place since phase 0:
@@ -65,7 +72,7 @@ In place since phase 0:
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
-5. A browser test covers sign-in and user management, using the same executable that goes into the image.
+5. Browser tests cover users, groups, and writing, assigning and completing a course, using the same executable that goes into the image.
 6. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
 
 Planned: a larger set of browser tests that runs every night, once there are more pages to cover.

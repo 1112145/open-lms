@@ -19,6 +19,10 @@ export const i18n = {
   },
 };
 
-export function t(key: MessageKey): string {
-  return (current === 'vi' ? vi : en)[key];
+export function t(key: MessageKey, values: Record<string, string | number> = {}): string {
+  return (current === 'vi' ? vi : en)[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
+}
+
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(current === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium' });
 }

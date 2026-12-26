@@ -2,7 +2,7 @@ node_modules/
 build/
 .svelte-kit/
 /bin/
-/spike/server/bin/
 .env
 test-results/
 playwright-report/
+/data/

@@ -1,0 +1,102 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import { beforeNavigate } from '$app/navigation';
+  import { Action } from '#lib/action.svelte.ts';
+  import { api, upload, type Lesson } from '#lib/api.ts';
+  import Editor from '#lib/Editor.svelte';
+  import { t } from '#lib/i18n.svelte.ts';
+  import LessonEmbed from '#lib/LessonEmbed.svelte';
+  import LessonFile from '#lib/LessonFile.svelte';
+  import type { PageProps } from './$types';
+
+  let { data }: PageProps = $props();
+
+  let form = $state(untrack(() => ({ ...data.lesson })));
+  let original = $state(untrack(() => JSON.stringify(data.lesson)));
+  let dirty = $derived(JSON.stringify(form) !== original);
+  let saved = $state(false);
+  let percent = $state<number>();
+  const action = new Action();
+  let playable = $derived(/^(video|audio)\//.test(form.file?.content_type ?? ''));
+
+  beforeNavigate((navigation) => {
+    // Closing the tab makes the browser ask in its own words.
+    if (dirty && (navigation.willUnload || !confirm(t('unsaved')))) navigation.cancel();
+  });
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    saved = await action.run(async () => {
+      const { title, body, url, file, must_play } = form;
+      const lesson = await api<Lesson>('PUT', `/api/courses/${data.courseId}/lessons/${form.id}`, {
+        title,
+        body,
+        url,
+        file_id: file?.id ?? null,
+        must_play,
+      });
+      // The server may have cleaned the text or changed the address. The editor keeps its own
+      // copy, so only what has been saved is remembered for it.
+      form = { ...lesson, body };
+      original = JSON.stringify(form);
+    });
+  }
+
+  function choose(event: Event & { currentTarget: HTMLInputElement }) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    action
+      .run(async () => {
+        form.file = await upload(file, (part) => (percent = Math.round(part * 100)));
+      })
+      .finally(() => {
+        percent = undefined;
+        input.value = '';
+      });
+  }
+</script>
+
+<svelte:head><title>{form.title} · Open LMS</title></svelte:head>
+
+<p><a class="link" href="/courses/{data.courseId}">← {t('back_to_course')}</a></p>
+<form class="mt-4 max-w-3xl space-y-5" onsubmit={submit}>
+  <label class="block">{t('lesson_title')}
+    <input class="field text-lg font-semibold" maxlength="200" required bind:value={form.title} />
+  </label>
+
+  {#if form.kind === 'file'}
+    <div>
+      <label class="button-plain inline-block cursor-pointer has-focus-visible:outline-2">
+        {t(form.file ? 'replace_file' : 'choose_file')}
+        <input class="sr-only" type="file" disabled={action.busy} onchange={choose} />
+      </label>
+      {#if percent !== undefined}<span class="ml-3" role="status">{t('uploading', { percent })}</span>{/if}
+    </div>
+    {#if form.file}{#key form.file.id}<LessonFile file={form.file} />{/key}{/if}
+    {#if playable}
+      <label class="flex items-center gap-2">
+        <input type="checkbox" class="size-4 accent-teal-700" bind:checked={form.must_play} />{t('must_play')}
+      </label>
+    {/if}
+  {:else if form.kind === 'embed'}
+    <div>
+      <label class="block">{t('page_address')}
+        <input class="field" type="url" placeholder="https://" aria-describedby="address-hint" bind:value={form.url} />
+      </label>
+      <p id="address-hint" class="mt-1 text-sm text-stone-600">{t('page_address_hint')}</p>
+    </div>
+    {#if !dirty && form.url}<LessonEmbed url={form.url} title={form.title} />{/if}
+  {/if}
+
+  <div>
+    <p>{t(form.kind === 'page' ? 'lesson_text' : 'lesson_intro')}</p>
+    <Editor bind:html={form.body} label={t(form.kind === 'page' ? 'lesson_text' : 'lesson_intro')} />
+  </div>
+
+  {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
+  <div class="flex items-center gap-4">
+    <button class="button" disabled={action.busy}>{t('save')}</button>
+    {#if saved && !dirty}<span class="text-teal-800" role="status">{t('saved')}</span>{/if}
+  </div>
+</form>

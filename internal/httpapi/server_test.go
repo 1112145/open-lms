@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/jobs"
 	"github.com/1112145/open-lms/internal/testdb"
 )
@@ -41,6 +43,7 @@ type app struct {
 	pool    *pgxpool.Pool
 	q       *store.Queries
 	branch  int64
+	cfg     config.Config
 	handler http.Handler
 	queries queryCounter
 }
@@ -53,7 +56,12 @@ func newApp(t testing.TB, frontend fs.FS) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.handler, err = New(config.Config{BaseURL: "https://lms.example.com"}, a.pool, client, frontend); err != nil {
+	a.cfg = config.Config{BaseURL: "https://lms.example.com", StorageDir: t.TempDir(), MaxUploadBytes: 1 << 20}
+	storage, err := files.New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.handler, err = New(a.cfg, a.pool, client, storage, frontend); err != nil {
 		t.Fatal(err)
 	}
 	if a.branch, err = a.q.MainBranchID(context.Background()); err != nil {
@@ -259,6 +267,8 @@ func TestBranchesAreSeparate(t *testing.T) {
 	c.want(404, "not_found", "PUT", "/api/users/"+string(b), `{"name":"X","role":"learner","disabled":true}`)
 }
 
+var pathParam = regexp.MustCompile(`\{\w+\}`)
+
 // Calls every route as every kind of visitor, so a new route cannot skip its access rule.
 func TestEveryRouteEnforcesAccess(t *testing.T) {
 	a := newApp(t, nil)
@@ -272,7 +282,7 @@ func TestEveryRouteEnforcesAccess(t *testing.T) {
 			continue
 		}
 		for role, c := range visitors {
-			got := c.do(rt.method, strings.ReplaceAll(rt.path, "{id}", "0"), "{}").Code
+			got := c.do(rt.method, pathParam.ReplaceAllString(rt.path, "0"), "{}").Code
 			allowed := role != "" && (rt.access.permission == "" || auth.Role(role).Can(rt.access.permission))
 			switch {
 			case role == "" && got != 401:

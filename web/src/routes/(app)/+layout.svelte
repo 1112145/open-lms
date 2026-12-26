@@ -10,8 +10,13 @@
 
   let links = $derived([
     { href: '/', label: t('my_courses') },
+    ...(data.me.permissions.includes('courses.edit') ? [{ href: '/courses', label: t('courses') }] : []),
+    ...(data.me.permissions.includes('groups.manage') ? [{ href: '/groups', label: t('groups') }] : []),
     ...(data.me.permissions.includes('users.manage') ? [{ href: '/users', label: t('users') }] : []),
   ]);
+
+  const here = (href: string) =>
+    href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
 
   async function signOut() {
     await api('POST', '/api/auth/logout');
@@ -24,12 +29,12 @@
     <a href="/" class="flex items-center gap-2 font-semibold">
       <img src="/favicon.svg" alt="" class="size-7" />Open LMS
     </a>
-    <nav class="flex gap-5">
+    <nav class="flex flex-wrap gap-x-5 gap-y-1">
       {#each links as { href, label } (href)}
         <a
           {href}
-          aria-current={page.url.pathname === href ? 'page' : undefined}
-          class={page.url.pathname === href ? 'font-semibold text-teal-800' : 'text-stone-700 hover:text-stone-900'}>{label}</a
+          aria-current={here(href) ? 'page' : undefined}
+          class={here(href) ? 'font-semibold text-teal-800' : 'text-stone-700 hover:text-stone-900'}>{label}</a
         >
       {/each}
     </nav>

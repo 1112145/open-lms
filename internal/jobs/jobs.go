@@ -13,7 +13,9 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/1112145/open-lms/internal/auth"
+	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/files"
 )
 
 type Client = river.Client[pgx.Tx]
@@ -24,10 +26,11 @@ func NewClient(pool *pgxpool.Pool) (*Client, error) {
 }
 
 // NewWorker returns a client that also runs jobs once started.
-func NewWorker(pool *pgxpool.Pool, baseURL string, send SendFunc) (*Client, error) {
+func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, send SendFunc) (*Client, error) {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &passwordEmailWorker{pool: pool, baseURL: baseURL, send: send})
-	river.AddWorker(workers, &cleanupWorker{pool: pool})
+	river.AddWorker(workers, &passwordEmailWorker{pool: pool, baseURL: cfg.BaseURL, send: send})
+	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, baseURL: cfg.BaseURL, location: cfg.Location, send: send})
+	river.AddWorker(workers, &cleanupWorker{pool: pool, storage: storage})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:  slog.Default(),
 		Workers: workers,
@@ -94,16 +97,62 @@ func PasswordLink(ctx context.Context, q *store.Queries, baseURL string, userID 
 	return baseURL + "/set-password#" + token, err
 }
 
+// AssignmentEmailArgs tells someone that they have a new course.
+type AssignmentEmailArgs struct {
+	UserID   int64 `json:"user_id"`
+	CourseID int64 `json:"course_id"`
+}
+
+func (AssignmentEmailArgs) Kind() string { return "assignment_email" }
+
+type assignmentEmailWorker struct {
+	river.WorkerDefaults[AssignmentEmailArgs]
+	pool     *pgxpool.Pool
+	baseURL  string
+	location *time.Location
+	send     SendFunc
+}
+
+func (w *assignmentEmailWorker) Work(ctx context.Context, job *river.Job[AssignmentEmailArgs]) error {
+	a, err := store.New(w.pool).AssignmentEmail(ctx, store.AssignmentEmailParams{UserID: job.Args.UserID, CourseID: job.Args.CourseID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Unassigned, completed or disabled in the meantime.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return w.send(ctx, assignmentEmail(a, w.baseURL, w.location))
+}
+
 type CleanupArgs struct{}
 
 func (CleanupArgs) Kind() string { return "cleanup" }
 
 type cleanupWorker struct {
 	river.WorkerDefaults[CleanupArgs]
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	storage files.Storage
 }
 
 func (w *cleanupWorker) Work(ctx context.Context, _ *river.Job[CleanupArgs]) error {
 	q := store.New(w.pool)
-	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx))
+	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), w.unfinishedFiles(ctx, q))
+}
+
+// unfinishedFiles removes uploads that were started but never finished.
+func (w *cleanupWorker) unfinishedFiles(ctx context.Context, q *store.Queries) error {
+	ids, err := q.UnfinishedFiles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := w.storage.Delete(ctx, id); err != nil {
+			return err
+		}
+		if err := q.DeleteUnfinishedFile(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

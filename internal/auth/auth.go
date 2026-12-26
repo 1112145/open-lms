@@ -22,12 +22,16 @@ const (
 type Permission string
 
 const (
-	ManageUsers Permission = "users.manage"
+	ManageUsers  Permission = "users.manage"
+	ManageGroups Permission = "groups.manage"
+	// EditCourses covers a person's own courses, including who they are assigned to.
+	EditCourses    Permission = "courses.edit"
+	EditAnyCourses Permission = "courses.edit_any"
 )
 
 var permissions = map[Role][]Permission{
-	Admin:      {ManageUsers},
-	Instructor: {},
+	Admin:      {ManageUsers, ManageGroups, EditCourses, EditAnyCourses},
+	Instructor: {EditCourses},
 	Learner:    {},
 }
 

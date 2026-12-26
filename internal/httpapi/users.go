@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,14 +39,16 @@ func cleanName(s string) (string, bool) {
 }
 
 func (s *server) listUsers(w http.ResponseWriter, r *http.Request, u store.User) error {
-	var after int64
-	if v := r.URL.Query().Get("after"); v != "" {
-		var err error
-		if after, err = strconv.ParseInt(v, 10, 64); err != nil {
-			return errInvalid
-		}
+	after, err := queryID(r, "after", 0)
+	if err != nil {
+		return err
 	}
-	rows, err := s.q.ListUsers(r.Context(), store.ListUsersParams{BranchID: u.BranchID, AfterID: after, MaxRows: usersPerPage + 1})
+	var rows []store.User
+	if q := search(r); q == "" {
+		rows, err = s.q.ListUsers(r.Context(), store.ListUsersParams{BranchID: u.BranchID, AfterID: after, MaxRows: usersPerPage + 1})
+	} else {
+		rows, err = s.q.SearchUsers(r.Context(), store.SearchUsersParams{BranchID: u.BranchID, Query: q, AfterID: after, MaxRows: usersPerPage + 1})
+	}
 	if err != nil {
 		return err
 	}
@@ -100,9 +101,9 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.
 }
 
 func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.User) error {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := pathID(r, "id")
 	if err != nil {
-		return errNotFound
+		return err
 	}
 	// Pointers tell a missing field from an empty one, so a client that forgets "disabled"
 	// does not enable the account.

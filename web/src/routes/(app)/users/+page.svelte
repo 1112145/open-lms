@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, errorText, type User, type UserPage } from '#lib/api.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import SearchBox from '#lib/SearchBox.svelte';
   import UserForm from './UserForm.svelte';
   import type { PageProps } from './$types';
 
@@ -10,6 +11,7 @@
   let list = $derived(data.first);
   /** The user being edited, "new" for a new one, or null when the form is closed. */
   let editing = $state<User | 'new' | null>(null);
+  let query = $state('');
   let error = $state('');
   let busy = $state(false);
 
@@ -21,11 +23,14 @@
     editing = null;
   }
 
+  const load = (q: string, after = '') =>
+    api<UserPage>('GET', `/api/users?q=${encodeURIComponent(q)}&after=${after}`);
+
   async function more() {
     busy = true;
     error = '';
     try {
-      const page = await api<UserPage>('GET', `/api/users?after=${list.next}`);
+      const page = await load(query, String(list.next));
       list = { users: [...list.users, ...page.users], next: page.next };
     } catch (err) {
       error = errorText(err);
@@ -50,8 +55,10 @@
   {/key}
 {/if}
 
+<SearchBox bind:query search={load} onresult={(page) => (list = page)} />
+
 <!-- Rows become cards on narrow screens, so that nothing needs sideways scrolling. -->
-<table class="mt-6 block w-full rounded-lg border border-stone-300 bg-white text-left sm:table">
+<table class="mt-4 block w-full rounded-lg border border-stone-300 bg-white text-left sm:table">
   <thead class="hidden border-b border-stone-300 text-sm text-stone-600 sm:table-header-group">
     <tr>
       <th class="px-4 py-3 font-medium">{t('name')}</th>
@@ -76,6 +83,7 @@
     {/each}
   </tbody>
 </table>
+{#if list.users.length === 0}<p class="mt-4 text-stone-600">{t('no_results')}</p>{/if}
 {#if error}<p class="mt-4 text-red-700" role="alert">{error}</p>{/if}
 {#if list.next !== null}
   <button class="button-plain mt-4" disabled={busy} onclick={more}>{t(busy ? 'loading' : 'load_more')}</button>

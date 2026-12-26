@@ -24,7 +24,7 @@ components:
         name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
         locale: { $ref: "#/components/schemas/Locale" }
-        permissions: { type: array, items: { type: string, enum: [users.manage] } }
+        permissions: { type: array, items: { type: string, enum: [users.manage, groups.manage, courses.edit, courses.edit_any] } }
     User:
       type: object
       required: [id, email, name, role, disabled, invited, created_at]
@@ -36,7 +36,105 @@ components:
         disabled: { type: boolean }
         invited: { type: boolean, description: True until the user chooses a password. }
         created_at: { type: string, format: date-time }
+    Person:
+      type: object
+      required: [id, name, email]
+      properties: { id: { type: integer }, name: { type: string }, email: { type: string } }
+    Group:
+      type: object
+      required: [id, name, members]
+      properties: { id: { type: integer }, name: { type: string }, members: { type: integer } }
+    Next: { type: [integer, "null"], description: Send this back to get the next page. Null on the last page. }
+    Time: { type: [string, "null"], format: date-time }
+    Kind: { type: string, enum: [page, file, embed] }
+    Created:
+      type: object
+      required: [id]
+      properties: { id: { type: integer } }
+    Course:
+      type: object
+      required: [id, title, description, category, ordered, published_at, changed, chapters]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        category: { type: string }
+        ordered: { type: boolean, description: Lessons must be taken in order. }
+        published_at: { $ref: "#/components/schemas/Time" }
+        changed: { type: boolean, description: The draft has changes that learners do not see yet. }
+        chapters:
+          type: array
+          items:
+            type: object
+            required: [id, title, lessons]
+            properties:
+              id: { type: integer }
+              title: { type: string }
+              lessons:
+                type: array
+                items:
+                  type: object
+                  required: [id, title, kind]
+                  properties: { id: { type: integer }, title: { type: string }, kind: { $ref: "#/components/schemas/Kind" } }
+    File:
+      type: object
+      required: [id, name, content_type]
+      properties: { id: { type: string, format: uuid }, name: { type: string }, content_type: { type: string } }
+    Lesson:
+      type: object
+      required: [id, title, kind, body, url, file, must_play]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        kind: { $ref: "#/components/schemas/Kind" }
+        body: { type: string, description: Clean HTML. }
+        url: { type: string, description: The embedded page. }
+        file: { oneOf: [{ $ref: "#/components/schemas/File" }, { type: "null" }] }
+        must_play: { type: boolean, description: The recording must be played before the lesson can be completed. }
+    MyCourse:
+      type: object
+      required: [id, title, description, last_lesson_id, due_at, completed_at, lessons]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        last_lesson_id: { type: [integer, "null"] }
+        due_at: { $ref: "#/components/schemas/Time" }
+        completed_at: { $ref: "#/components/schemas/Time" }
+        lessons:
+          type: array
+          items:
+            type: object
+            required: [id, chapter_title, title, kind, done, locked]
+            properties:
+              id: { type: integer }
+              chapter_title: { type: string }
+              title: { type: string }
+              kind: { $ref: "#/components/schemas/Kind" }
+              done: { type: boolean }
+              locked: { type: boolean, description: Opens once every earlier lesson is done. }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer } }
+    file: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    lesson: { name: lesson, in: path, required: true, schema: { type: integer } }
+    user: { name: user, in: path, required: true, schema: { type: integer } }
+    course: { name: course, in: path, required: true, schema: { type: integer } }
+    q: { name: q, in: query, schema: { type: string }, description: Search text. Case and diacritics do not matter. }
+    after: { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
   responses:
+    Saved: { description: Saved. }
+    Created:
+      description: The new item.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Created" } } }
+    Course:
+      description: The draft of the course.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Course" } } }
+    Lesson:
+      description: The lesson.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Lesson" } } }
+    MyCourse:
+      description: The published course with the learner's progress.
+      content: { application/json: { schema: { $ref: "#/components/schemas/MyCourse" } } }
     Error:
       description: The request was refused.
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -124,7 +222,8 @@ paths:
     get:
       summary: List users, 50 at a time
       parameters:
-        - { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
+        - { $ref: "#/components/parameters/q" }
+        - { $ref: "#/components/parameters/after" }
       responses:
         "200":
           description: One page of users.
@@ -172,4 +271,395 @@ paths:
                 disabled: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/groups:
+    get:
+      summary: List every group
+      responses:
+        "200":
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups: { type: array, items: { $ref: "#/components/schemas/Group" } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/groups/{id}:
+    get:
+      summary: A group with its courses and one page of members
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/after" }]
+      responses:
+        "200":
+          description: The group.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, members, next, courses]
+                properties:
+                  id: { type: integer }
+                  name: { type: string }
+                  members: { type: array, items: { $ref: "#/components/schemas/Person" } }
+                  next: { $ref: "#/components/schemas/Next" }
+                  courses: { type: array, items: { type: object, required: [id, title, due_at], properties: { id: { type: integer }, title: { type: string }, due_at: { $ref: "#/components/schemas/Time" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Rename a group
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a group. Members keep their courses
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/groups/{id}/members:
+    post:
+      summary: Add people, who also receive the group's courses
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_ids]
+              properties:
+                user_ids: { type: array, items: { type: integer } }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/groups/{id}/members/{user}:
+    delete:
+      summary: Remove a person. They keep their courses
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/user" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/groups/{id}/courses/{course}:
+    delete:
+      summary: Stop giving a course to people who join later
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/course" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/people:
+    get:
+      summary: Find active people and groups by name or email
+      parameters: [{ $ref: "#/components/parameters/q" }]
+      responses:
+        "200":
+          description: Up to 20 of each.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people, groups]
+                properties:
+                  people: { type: array, items: { $ref: "#/components/schemas/Person" } }
+                  groups: { type: array, items: { $ref: "#/components/schemas/Group" } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/categories:
+    get:
+      summary: Names of the course categories
+      responses:
+        "200":
+          description: The names.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories: { type: array, items: { type: string } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses:
+    get:
+      summary: List the courses this person can edit, newest first
+      parameters:
+        - { $ref: "#/components/parameters/q" }
+        - { name: before, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
+      responses:
+        "200":
+          description: One page of courses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [courses, next]
+                properties:
+                  courses: { type: array, items: { type: object, required: [id, title, category, owner_name, published, updated_at], properties: { id: { type: integer }, title: { type: string }, category: { type: string }, owner_name: { type: string }, published: { type: boolean }, updated_at: { type: string, format: date-time } } } }
+                  next: { $ref: "#/components/schemas/Next" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a course
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}:
+    get:
+      summary: The draft of a course
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { $ref: "#/components/responses/Course" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change the course details
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, description, category, ordered]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                category: { type: string, description: Created when it does not exist. Empty for none. }
+                ordered: { type: boolean }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a course that was never published
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/outline:
+    put:
+      summary: Save the chapters and the order of the lessons
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chapters]
+              properties:
+                chapters: { type: array, description: Every lesson must appear exactly once., items: { type: object, required: [id, title, lessons], properties: { id: { type: [integer, "null"], description: Null for a new chapter. }, title: { type: string }, lessons: { type: array, items: { type: integer } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Course" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/publish:
+    post:
+      summary: Make the draft visible to learners
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { $ref: "#/components/responses/Course" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/lessons:
+    post:
+      summary: Add a lesson at the end of a chapter
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chapter_id, title, kind]
+              properties:
+                chapter_id: { type: integer }
+                title: { type: string }
+                kind: { $ref: "#/components/schemas/Kind" }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/lessons/{lesson}:
+    get:
+      summary: The draft of a lesson
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      responses:
+        "200": { $ref: "#/components/responses/Lesson" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change a lesson
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body, url, file_id, must_play]
+              properties:
+                title: { type: string }
+                body: { type: string, description: HTML. Anything unsafe is removed. }
+                url: { type: string }
+                file_id: { type: [string, "null"], format: uuid }
+                must_play: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/Lesson" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a lesson from the draft
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/learners:
+    get:
+      summary: The people who have the course, with their progress
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/after" }]
+      responses:
+        "200":
+          description: One page of learners.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lesson_count, learners, next]
+                properties:
+                  lesson_count: { type: integer }
+                  learners: { type: array, items: { type: object, required: [id, name, email, lessons_done, assigned_at, due_at, completed_at], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, lessons_done: { type: integer }, assigned_at: { type: string, format: date-time }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" } } } }
+                  next: { $ref: "#/components/schemas/Next" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Assign the course, or change the due date
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_ids, group_ids, due_at]
+              properties:
+                user_ids: { type: array, items: { type: integer } }
+                group_ids: { type: array, items: { type: integer } }
+                due_at: { $ref: "#/components/schemas/Time" }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/learners/{user}:
+    delete:
+      summary: Take the course away. Progress is kept in case it is assigned again
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/user" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/files:
+    post:
+      summary: Announce an upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, content_type, size]
+              properties:
+                name: { type: string }
+                content_type: { type: string }
+                size: { type: integer }
+      responses:
+        "201":
+          description: PUT the file to upload.url with these headers, then call finish.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, upload]
+                properties:
+                  id: { type: string, format: uuid }
+                  upload: { type: object, required: [url, headers], properties: { url: { type: string }, headers: { type: object, additionalProperties: { type: string } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/files/{id}/content:
+    put:
+      summary: Receive a file, when files are kept on local disk
+      parameters: [{ $ref: "#/components/parameters/file" }]
+      requestBody: { required: true, content: { application/octet-stream: {} } }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/files/{id}/finish:
+    post:
+      summary: Check a finished upload and make it available
+      parameters: [{ $ref: "#/components/parameters/file" }]
+      responses:
+        "200":
+          description: The file.
+          content: { application/json: { schema: { $ref: "#/components/schemas/File" } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/files/{id}:
+    get:
+      summary: Open a file
+      parameters: [{ $ref: "#/components/parameters/file" }]
+      responses:
+        "200": { description: The file. }
+        "302": { description: The file is on the storage service. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses:
+    get:
+      summary: Courses assigned to the signed-in user
+      responses:
+        "200":
+          description: Unfinished courses first, by due date.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [courses]
+                properties:
+                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}:
+    get:
+      summary: A course with progress
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { $ref: "#/components/responses/MyCourse" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}:
+    get:
+      summary: Open a lesson
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      responses:
+        "200": { $ref: "#/components/responses/Lesson" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/complete:
+    post:
+      summary: Mark a lesson as done
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      responses:
+        "200": { $ref: "#/components/responses/MyCourse" }
         default: { $ref: "#/components/responses/Error" }

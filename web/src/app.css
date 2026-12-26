@@ -23,3 +23,32 @@
     @apply font-medium text-teal-800 underline underline-offset-2;
   }
 }
+
+/* Lesson text, in the editor and for learners. */
+.prose {
+  @apply space-y-4 leading-relaxed;
+  h2 {
+    @apply pt-2 text-xl font-semibold;
+  }
+  h3 {
+    @apply text-lg font-semibold;
+  }
+  ul {
+    @apply list-disc pl-6;
+  }
+  ol {
+    @apply list-decimal pl-6;
+  }
+  blockquote {
+    @apply border-l-4 border-stone-300 pl-4 text-stone-700;
+  }
+  pre {
+    @apply overflow-x-auto rounded-md bg-stone-100 p-3 text-sm;
+  }
+  img {
+    @apply h-auto max-w-full rounded-md;
+  }
+  a {
+    @apply text-teal-800 underline underline-offset-2;
+  }
+}

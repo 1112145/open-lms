@@ -19,6 +19,7 @@ import (
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/jobs"
 )
 
@@ -26,10 +27,11 @@ import (
 var openapi []byte
 
 type server struct {
-	cfg  config.Config
-	pool *pgxpool.Pool
-	q    *store.Queries
-	jobs *jobs.Client
+	cfg     config.Config
+	pool    *pgxpool.Pool
+	q       *store.Queries
+	jobs    *jobs.Client
+	storage files.Storage
 
 	loginByAccount, loginByIP, resetByIP *auth.Limiter
 }
@@ -68,12 +70,48 @@ func (s *server) routes() []route {
 		{"GET", "/api/users", needs(auth.ManageUsers), s.listUsers},
 		{"POST", "/api/users", needs(auth.ManageUsers), s.createUser},
 		{"PUT", "/api/users/{id}", needs(auth.ManageUsers), s.updateUser},
+
+		{"GET", "/api/groups", needs(auth.ManageGroups), s.listGroups},
+		{"POST", "/api/groups", needs(auth.ManageGroups), s.createGroup},
+		{"GET", "/api/groups/{id}", needs(auth.ManageGroups), s.getGroup},
+		{"PUT", "/api/groups/{id}", needs(auth.ManageGroups), s.renameGroup},
+		{"DELETE", "/api/groups/{id}", needs(auth.ManageGroups), s.deleteGroup},
+		{"POST", "/api/groups/{id}/members", needs(auth.ManageGroups), s.addMembers},
+		{"DELETE", "/api/groups/{id}/members/{user}", needs(auth.ManageGroups), s.removeMember},
+		{"DELETE", "/api/groups/{id}/courses/{course}", needs(auth.ManageGroups), s.removeGroupCourse},
+
+		{"GET", "/api/people", needs(auth.EditCourses), s.findPeople},
+		{"GET", "/api/categories", needs(auth.EditCourses), s.listCategories},
+		{"GET", "/api/courses", needs(auth.EditCourses), s.listCourses},
+		{"POST", "/api/courses", needs(auth.EditCourses), s.createCourse},
+		{"GET", "/api/courses/{id}", needs(auth.EditCourses), s.getCourse},
+		{"PUT", "/api/courses/{id}", needs(auth.EditCourses), s.updateCourse},
+		{"DELETE", "/api/courses/{id}", needs(auth.EditCourses), s.deleteCourse},
+		{"PUT", "/api/courses/{id}/outline", needs(auth.EditCourses), s.saveOutline},
+		{"POST", "/api/courses/{id}/publish", needs(auth.EditCourses), s.publishCourse},
+		{"POST", "/api/courses/{id}/lessons", needs(auth.EditCourses), s.createLesson},
+		{"GET", "/api/courses/{id}/lessons/{lesson}", needs(auth.EditCourses), s.getLesson},
+		{"PUT", "/api/courses/{id}/lessons/{lesson}", needs(auth.EditCourses), s.updateLesson},
+		{"DELETE", "/api/courses/{id}/lessons/{lesson}", needs(auth.EditCourses), s.deleteLesson},
+		{"GET", "/api/courses/{id}/learners", needs(auth.EditCourses), s.listLearners},
+		{"POST", "/api/courses/{id}/learners", needs(auth.EditCourses), s.assignCourse},
+		{"DELETE", "/api/courses/{id}/learners/{user}", needs(auth.EditCourses), s.unassign},
+
+		{"POST", "/api/files", needs(auth.EditCourses), s.createFile},
+		{"PUT", "/api/files/{id}/content", needs(auth.EditCourses), s.saveFile},
+		{"POST", "/api/files/{id}/finish", needs(auth.EditCourses), s.finishFile},
+		{"GET", "/api/files/{id}", signedIn, s.getFile},
+
+		{"GET", "/api/my/courses", signedIn, s.myCourses},
+		{"GET", "/api/my/courses/{id}", signedIn, s.myCourse},
+		{"GET", "/api/my/courses/{id}/lessons/{lesson}", signedIn, s.myLesson},
+		{"POST", "/api/my/courses/{id}/lessons/{lesson}/complete", signedIn, s.completeLesson},
 	}
 }
 
-func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client) *server {
+func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage files.Storage) *server {
 	return &server{
-		cfg: cfg, pool: pool, q: store.New(pool), jobs: client,
+		cfg: cfg, pool: pool, q: store.New(pool), jobs: client, storage: storage,
 		loginByAccount: auth.NewLimiter(10, 15*time.Minute),
 		loginByIP:      auth.NewLimiter(100, 15*time.Minute),
 		resetByIP:      auth.NewLimiter(20, time.Hour),
@@ -81,8 +119,8 @@ func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client) *serv
 }
 
 // New returns the complete handler. The frontend may be nil.
-func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, frontend fs.FS) (http.Handler, error) {
-	s := newServer(cfg, pool, client)
+func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage files.Storage, frontend fs.FS) (http.Handler, error) {
+	s := newServer(cfg, pool, client, storage)
 	mux := http.NewServeMux()
 	for _, rt := range s.routes() {
 		if rt.access.kind == "" {
@@ -103,7 +141,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, frontend fs
 		_, _ = w.Write(openapi)
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, r, errNotFound) })
-	csp := "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+	// Lessons can embed any https page, and files may live on the storage service's own address.
+	origin := storage.Origin()
+	csp := "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'" +
+		"; img-src 'self' data: " + origin + "; media-src 'self' " + origin + "; connect-src 'self' " + origin + "; frame-src 'self' https: " + origin
 	if frontend != nil {
 		site, scripts, err := newSite(frontend)
 		if err != nil {
@@ -117,7 +158,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, frontend fs
 
 func (s *server) wrap(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		if rt.path != "/api/files/{id}/content" {
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		var u store.User
 		if rt.access != public {
@@ -156,6 +199,17 @@ var (
 	errBadLink      = apiError{http.StatusBadRequest, "link_expired"}
 	errEmailTaken   = apiError{http.StatusConflict, "email_taken"}
 	errLastAdmin    = apiError{http.StatusConflict, "last_admin"}
+
+	errNameTaken        = apiError{http.StatusConflict, "name_taken"}
+	errPublished        = apiError{http.StatusConflict, "course_published"}
+	errNotPublished     = apiError{http.StatusConflict, "course_not_published"}
+	errOutlineChanged   = apiError{http.StatusConflict, "outline_changed"}
+	errIncompleteLesson = apiError{http.StatusConflict, "incomplete_lesson"}
+	errNoLessons        = apiError{http.StatusConflict, "no_lessons"}
+	errBadURL           = apiError{http.StatusBadRequest, "bad_url"}
+	errTooLarge         = apiError{http.StatusRequestEntityTooLarge, "file_too_large"}
+	errUploadFailed     = apiError{http.StatusConflict, "upload_failed"}
+	errLocked           = apiError{http.StatusForbidden, "lesson_locked"}
 )
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

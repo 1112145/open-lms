@@ -1,20 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { expect, test } from '@playwright/test';
+import { createAdmin, expect, password, test } from './helpers.ts';
 
 test('an administrator signs in and manages users', async ({ page }) => {
-  const problems: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && !m.text().includes('401') && problems.push(m.text()));
-  page.on('pageerror', (e) => problems.push(e.message));
-
   const id = Date.now();
   const email = `admin${id}@example.com`;
-  const out = execFileSync('../bin/open-lms', ['create-admin', '-email', email, '-name', 'Test Admin'], {
-    env: { ...process.env, BASE_URL: 'http://localhost:8090' },
-    encoding: 'utf8',
-  });
-
-  await page.goto(out.trim().split('\n').at(-1)!);
-  await page.getByLabel('Password').fill('correct horse battery');
+  await page.goto(createAdmin(email, 'Test Admin'));
+  await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Save password' }).click();
   await expect(page.getByRole('status')).toContainText('saved');
 
@@ -22,7 +12,7 @@ test('an administrator signs in and manages users', async ({ page }) => {
   await page.getByLabel('Password').fill('wrong password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toContainText('not correct');
-  await page.getByLabel('Password').fill('correct horse battery');
+  await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'My courses' })).toBeVisible();
 
@@ -52,5 +42,4 @@ test('an administrator signs in and manages users', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Đăng nhập' })).toBeVisible();
   await page.goto('/users');
   await expect(page).toHaveURL(/\/login$/);
-  expect(problems).toEqual([]);
 });

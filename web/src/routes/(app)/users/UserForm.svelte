@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { api, errorText, roles, type User } from '#lib/api.ts';
+  import Dialog from '#lib/Dialog.svelte';
   import { i18n, t } from '#lib/i18n.svelte.ts';
 
   type Props = { user: User | null; onsaved: (user: User) => void; onclose: () => void };
@@ -18,10 +19,6 @@
   );
   let error = $state('');
   let busy = $state(false);
-
-  function open(dialog: HTMLDialogElement) {
-    dialog.showModal();
-  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -42,13 +39,7 @@
   }
 </script>
 
-<dialog
-  {@attach open}
-  {onclose}
-  aria-labelledby="form-title"
-  class="m-auto w-[min(26rem,calc(100%-2rem))] rounded-lg p-6 backdrop:bg-black/40"
->
-  <h2 id="form-title" class="text-xl font-semibold">{t(user ? 'edit_user' : 'add_user')}</h2>
+<Dialog title={t(user ? 'edit_user' : 'add_user')} {onclose}>
   <form class="mt-5 space-y-4" onsubmit={submit}>
     <label class="block">{t('name')}
       <input class="field" maxlength="200" required bind:value={form.name} />
@@ -79,4 +70,4 @@
       <button class="button" disabled={busy}>{t(user ? 'save' : 'send_invitation')}</button>
     </div>
   </form>
-</dialog>
+</Dialog>
