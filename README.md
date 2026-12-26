@@ -9,7 +9,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 - Assignment to people and groups, with due dates and email
 - Import and export of users with Excel and CSV
 - Progress by course, person and group, with Excel export, and a log of who did what
-- Your own name, color and logo, in English and Vietnamese
+- Your own name, color, logo and domain, in English and Vietnamese
 
 - [Feature plan and roadmap](docs/plan.md), tracked as [milestones](https://github.com/1112145/open-lms/milestones)
 - [Technology, architecture and measured speed](docs/technology.md)
@@ -18,10 +18,10 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 
 ## Run it on a server
 
-You need Docker, Go and Node.js 24 to build the image, and a mail server for invitations.
+You need Docker, and a mail server for invitations. Until email works, you can create a link for choosing a password under Users and send it yourself.
 
 ```sh
-make image
+git clone https://github.com/1112145/open-lms && cd open-lms
 cp .env.example .env   # then fill it in
 docker compose up -d --wait web worker
 docker compose run --rm web create-admin -email you@example.com -name "Your Name"
@@ -31,11 +31,13 @@ The last command prints a link for choosing your password. The web server listen
 
 Back up the `db` and `files` volumes. Uploaded files are in `files` unless you configure S3 in `.env`.
 
-The name, color and logo are under Settings. To use your own domain, point it at the server, set `BASE_URL` to the new address in `.env` and run `docker compose up -d --wait web worker`.
+The name, color, logo and domain are under Settings. To use another domain, first point it at the server and add it to the reverse proxy. Once it is saved in the settings, the links in emails use it. The address in `BASE_URL` keeps working.
 
-If your reverse proxy limits the size of requests, raise that limit to `MAX_UPLOAD_MB`.
+Large files are uploaded in parts of up to 32 MB. A reverse proxy with a lower limit works too, but slows uploads down.
 
-To update, run `make image` and `docker compose up -d --wait web worker` again. The database is updated first, and the web server is unavailable for a few seconds.
+To update, run `git pull`, `docker compose pull` and `docker compose up -d --wait web worker`. The database is updated first, and the web server is unavailable for a few seconds.
+
+To run your own build, use `make image` (it needs Go and Node.js 24) and set `IMAGE=open-lms` in `.env`.
 
 ## Develop
 
@@ -57,6 +59,8 @@ cd web && npm ci && npm run dev  # in a third, then open http://localhost:5173
 | `make e2e` | Builds everything and tests it in a browser (run `npx playwright install chromium` in `web/` once) |
 | `make generate` | Updates the Go code after a change to a migration or a query |
 | `make build` | Builds `bin/open-lms`, a single file that includes the frontend |
+
+Pushing a tag such as `v0.1.0` publishes the image. Tag only commits that passed CI.
 
 ## Where things are
 
