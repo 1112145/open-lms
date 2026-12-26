@@ -33,7 +33,7 @@ const usage = `Usage: open-lms <command>
   worker        run background jobs, such as sending email
   migrate       create or update the database tables
   create-admin  add an administrator and print a link to choose a password
-                  -email address  -name "Full Name"
+                  -email address  -name "Full Name"  -locale en or vi
   health        check that the web server on this machine is ready
 `
 
@@ -131,12 +131,13 @@ func createAdmin(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 	flags := flag.NewFlagSet("create-admin", flag.ContinueOnError)
 	rawEmail := flags.String("email", "", "email address")
 	name := flags.String("name", "", "full name")
+	locale := flags.String("locale", "en", "language, en or vi")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	email, ok := auth.NormalizeEmail(*rawEmail)
-	if !ok || *name == "" {
-		return errors.New("a valid -email and a -name are required")
+	if !ok || *name == "" || (*locale != "en" && *locale != "vi") {
+		return errors.New("a valid -email and a -name are required, and -locale must be en or vi")
 	}
 	var link string
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -146,7 +147,7 @@ func createAdmin(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 			return err
 		}
 		u, err := q.CreateUser(ctx, store.CreateUserParams{
-			BranchID: branch, Email: email, Name: *name, Role: string(auth.Admin), Locale: "en",
+			BranchID: branch, Email: email, Name: *name, Role: string(auth.Admin), Locale: *locale,
 		})
 		if err != nil {
 			return err
