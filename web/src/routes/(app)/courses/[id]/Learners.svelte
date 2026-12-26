@@ -6,6 +6,7 @@
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import PeoplePicker, { type Choice } from '#lib/PeoplePicker.svelte';
   import ProgressBar from '#lib/ProgressBar.svelte';
+  import Attempts from './Attempts.svelte';
 
   let { course }: { course: Course } = $props();
 
@@ -13,6 +14,9 @@
   let assigning = $state(false);
   let chosen = $state<Choice[]>([]);
   let due = $state('');
+  /** The learner whose quiz results are open. */
+  let results = $state<Learner>();
+  let hasQuiz = $derived(course.chapters.some((c) => c.lessons.some((l) => l.kind === 'quiz')));
   const loading = new Action();
   const assign = new Action();
 
@@ -70,6 +74,8 @@
   </Dialog>
 {/if}
 
+{#if results}<Attempts courseId={course.id} learner={results} onclose={() => (results = undefined)} />{/if}
+
 {#if loading.error}<p class="mt-4 text-red-700" role="alert">{loading.error}</p>{/if}
 {#if list}
   <ul class="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
@@ -91,6 +97,9 @@
         <span class="w-40 text-sm {overdue(l) ? 'font-medium text-red-700' : 'text-stone-600'}">
           {l.due_at && !l.completed_at ? t(overdue(l) ? 'overdue' : 'due', { date: formatDate(l.due_at) }) : ''}
         </span>
+        {#if hasQuiz}
+          <button class="link" aria-label="{t('quiz_results')}: {l.name}" onclick={() => (results = l)}>{t('quiz_results')}</button>
+        {/if}
         <button class="link" aria-label="{t('remove')}: {l.name}" onclick={() => remove(l)}>{t('remove')}</button>
       </li>
     {:else}

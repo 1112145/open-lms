@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { api, errorText } from '#lib/api.ts';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
 
   let email = $state('');
@@ -24,11 +25,11 @@
   }
 </script>
 
-<svelte:head><title>{t('sign_in')} · Open LMS</title></svelte:head>
+<svelte:head><title>{t('sign_in')} · {brand.name}</title></svelte:head>
 
 <h1 class="text-2xl font-semibold">{t('sign_in')}</h1>
 {#if page.url.searchParams.has('saved')}
-  <p class="mt-4 rounded-md bg-teal-50 p-3 text-teal-900" role="status">{t('password_saved')}</p>
+  <p class="mt-4 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">{t('password_saved')}</p>
 {/if}
 <form class="mt-6 space-y-4" onsubmit={submit}>
   <label class="block">{t('email')}

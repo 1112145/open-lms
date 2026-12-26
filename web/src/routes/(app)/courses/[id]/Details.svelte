@@ -50,12 +50,12 @@
     {/await}
   </datalist>
   <label class="flex items-center gap-2">
-    <input type="checkbox" class="size-4 accent-teal-700" bind:checked={form.ordered} />{t('ordered')}
+    <input type="checkbox" class="size-4 accent-brand" bind:checked={form.ordered} />{t('ordered')}
   </label>
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   <div class="flex items-center gap-4">
     <button class="button" disabled={action.busy}>{t('save')}</button>
-    {#if saved}<span class="text-teal-800" role="status">{t('saved')}</span>{/if}
+    {#if saved}<span class="text-brand-dark" role="status">{t('saved')}</span>{/if}
     {#if !course.published_at}
       <button type="button" class="ml-auto text-red-700 underline underline-offset-2" onclick={remove}>
         {t('delete_course')}

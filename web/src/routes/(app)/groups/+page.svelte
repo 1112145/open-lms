@@ -3,6 +3,7 @@
   import { Action } from '#lib/action.svelte.ts';
   import { api } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import type { PageProps } from './$types';
 
@@ -21,7 +22,7 @@
   }
 </script>
 
-<svelte:head><title>{t('groups')} · Open LMS</title></svelte:head>
+<svelte:head><title>{t('groups')} · {brand.name}</title></svelte:head>
 
 <div class="flex items-center justify-between gap-4">
   <h1 class="text-2xl font-semibold">{t('groups')}</h1>
@@ -44,7 +45,7 @@
 <ul class="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
   {#each data.groups as group (group.id)}
     <li class="flex items-center justify-between gap-4 px-4 py-3">
-      <a class="font-medium text-teal-800 underline underline-offset-2" href="/groups/{group.id}">{group.name}</a>
+      <a class="font-medium text-brand-dark underline underline-offset-2" href="/groups/{group.id}">{group.name}</a>
       <span class="text-sm text-stone-600">{t('members_count', { count: group.members })}</span>
     </li>
   {:else}

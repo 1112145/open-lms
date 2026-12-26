@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type Course } from '#lib/api.ts';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import type { PageProps } from './$types';
   import Details from './Details.svelte';
@@ -20,7 +21,7 @@
     });
 </script>
 
-<svelte:head><title>{course.title} · Open LMS</title></svelte:head>
+<svelte:head><title>{course.title} · {brand.name}</title></svelte:head>
 
 <p><a class="link" href="/courses">← {t('courses')}</a></p>
 <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -41,7 +42,7 @@
     <a
       href="?tab={name}"
       aria-current={tab === name ? 'page' : undefined}
-      class="-mb-px border-b-2 py-2 {tab === name ? 'border-teal-700 font-semibold' : 'border-transparent text-stone-700'}"
+      class="-mb-px border-b-2 py-2 {tab === name ? 'border-brand font-semibold' : 'border-transparent text-stone-700'}"
       >{t(name)}</a
     >
   {/each}

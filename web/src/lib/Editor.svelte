@@ -89,7 +89,7 @@
     {#each tools as tool (tool.label)}
       <button
         type="button"
-        class="min-w-9 rounded px-2 py-1 hover:bg-stone-100 {tool.active ? 'bg-teal-100 text-teal-900' : ''} {tool.label ===
+        class="min-w-9 rounded px-2 py-1 hover:bg-stone-100 {tool.active ? 'bg-brand-soft text-brand-dark' : ''} {tool.label ===
         'bold'
           ? 'font-bold'
           : tool.label === 'italic'

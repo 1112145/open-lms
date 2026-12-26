@@ -23,6 +23,10 @@ export function t(key: MessageKey, values: Record<string, string | number> = {})
   return (current === 'vi' ? vi : en)[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
 }
 
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleString(current === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(current === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium' });
 }

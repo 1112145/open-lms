@@ -2,7 +2,14 @@
 
 An open-source LMS for internal staff training. It aims for a feature set similar to TalentLMS, with a fast backend and fast builds.
 
-**Status:** phase 1 in progress. You can write courses with text, images, video, audio, PDF and embedded pages, assign them to people and groups, take them and see who has finished. Quizzes, imports and exportable reports are still to come.
+**Status:** phase 1 is complete, which is enough to run real courses:
+
+- Courses with text, images, video, audio, PDF, embedded pages and quizzes
+- Six types of questions, a question bank for each course, random questions, time limits and attempt limits
+- Assignment to people and groups, with due dates and email
+- Import and export of users with Excel and CSV
+- Progress by course, person and group, with Excel export, and a log of who did what
+- Your own name, color and logo, in English and Vietnamese
 
 - [Feature plan and roadmap](docs/plan.md), tracked as [milestones](https://github.com/1112145/open-lms/milestones)
 - [Technology, architecture and measured speed](docs/technology.md)
@@ -23,6 +30,8 @@ docker compose run --rm web create-admin -email you@example.com -name "Your Name
 The last command prints a link for choosing your password. The web server listens on `127.0.0.1:8080`, so put a reverse proxy with HTTPS, such as Caddy or nginx, in front of it.
 
 Back up the `db` and `files` volumes. Uploaded files are in `files` unless you configure S3 in `.env`.
+
+The name, color and logo are under Settings. To use your own domain, point it at the server, set `BASE_URL` to the new address in `.env` and run `docker compose up -d --wait web worker`.
 
 If your reverse proxy limits the size of requests, raise that limit to `MAX_UPLOAD_MB`.
 
@@ -59,5 +68,7 @@ cd web && npm ci && npm run dev  # in a third, then open http://localhost:5173
 | `internal/db` | Migrations and SQL queries. `store/` is generated |
 | `internal/content` | Checks on lesson text and embedded pages |
 | `internal/files` | Uploaded files, on local disk or S3 |
+| `internal/quiz` | Checks, mixes and grades questions |
+| `internal/sheet` | Reads and writes CSV and Excel files |
 | `internal/jobs` | Background work and email |
 | `web` | The SvelteKit frontend. Texts in both languages are in `src/lib/messages.ts` |

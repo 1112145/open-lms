@@ -4,10 +4,12 @@
   import { Action } from '#lib/action.svelte.ts';
   import { api, upload, type Lesson } from '#lib/api.ts';
   import Editor from '#lib/Editor.svelte';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import LessonEmbed from '#lib/LessonEmbed.svelte';
   import LessonFile from '#lib/LessonFile.svelte';
   import type { PageProps } from './$types';
+  import QuizEditor from './QuizEditor.svelte';
 
   let { data }: PageProps = $props();
 
@@ -27,13 +29,14 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     saved = await action.run(async () => {
-      const { title, body, url, file, must_play } = form;
+      const { title, body, url, file, must_play, quiz } = form;
       const lesson = await api<Lesson>('PUT', `/api/courses/${data.courseId}/lessons/${form.id}`, {
         title,
         body,
         url,
         file_id: file?.id ?? null,
         must_play,
+        ...(quiz && { quiz }),
       });
       // The server may have cleaned the text or changed the address. The editor keeps its own
       // copy, so only what has been saved is remembered for it.
@@ -57,12 +60,14 @@
   }
 </script>
 
-<svelte:head><title>{form.title} · Open LMS</title></svelte:head>
+<svelte:head><title>{form.title} · {brand.name}</title></svelte:head>
 
 <p><a class="link" href="/courses/{data.courseId}">← {t('back_to_course')}</a></p>
-<form class="mt-4 max-w-3xl space-y-5" onsubmit={submit}>
+<!-- The fields refer to this form by id, because the quiz editor contains a form of its own. -->
+<form id="lesson" onsubmit={submit}></form>
+<div class="mt-4 max-w-3xl space-y-5">
   <label class="block">{t('lesson_title')}
-    <input class="field text-lg font-semibold" maxlength="200" required bind:value={form.title} />
+    <input class="field text-lg font-semibold" form="lesson" maxlength="200" required bind:value={form.title} />
   </label>
 
   {#if form.kind === 'file'}
@@ -76,18 +81,20 @@
     {#if form.file}{#key form.file.id}<LessonFile file={form.file} />{/key}{/if}
     {#if playable}
       <label class="flex items-center gap-2">
-        <input type="checkbox" class="size-4 accent-teal-700" bind:checked={form.must_play} />{t('must_play')}
+        <input type="checkbox" class="size-4 accent-brand" bind:checked={form.must_play} />{t('must_play')}
       </label>
     {/if}
   {:else if form.kind === 'embed'}
     <div>
       <label class="block">{t('page_address')}
-        <input class="field" type="url" placeholder="https://" aria-describedby="address-hint" bind:value={form.url} />
+        <input class="field" form="lesson" type="url" placeholder="https://" aria-describedby="address-hint" bind:value={form.url} />
       </label>
       <p id="address-hint" class="mt-1 text-sm text-stone-600">{t('page_address_hint')}</p>
     </div>
     {#if !dirty && form.url}<LessonEmbed url={form.url} title={form.title} />{/if}
   {/if}
+
+  {#if form.quiz}<QuizEditor courseId={data.courseId} bind:quiz={form.quiz} />{/if}
 
   <div>
     <p>{t(form.kind === 'page' ? 'lesson_text' : 'lesson_intro')}</p>
@@ -96,7 +103,7 @@
 
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   <div class="flex items-center gap-4">
-    <button class="button" disabled={action.busy}>{t('save')}</button>
-    {#if saved && !dirty}<span class="text-teal-800" role="status">{t('saved')}</span>{/if}
+    <button class="button" form="lesson" disabled={action.busy}>{t('save')}</button>
+    {#if saved && !dirty}<span class="text-brand-dark" role="status">{t('saved')}</span>{/if}
   </div>
-</form>
+</div>

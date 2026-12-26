@@ -54,7 +54,7 @@
     </label>
     {#if user}
       <label class="flex items-center gap-2">
-        <input type="checkbox" class="size-4 accent-teal-700" bind:checked={form.enabled} />{t('can_sign_in')}
+        <input type="checkbox" class="size-4 accent-brand" bind:checked={form.enabled} />{t('can_sign_in')}
       </label>
     {:else}
       <label class="block">{t('email_language')}

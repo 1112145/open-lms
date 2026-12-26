@@ -10,7 +10,7 @@ export type Me = {
   name: string;
   role: Role;
   locale: 'en' | 'vi';
-  permissions: ('users.manage' | 'groups.manage' | 'courses.edit' | 'courses.edit_any')[];
+  permissions: ('users.manage' | 'groups.manage' | 'courses.edit' | 'courses.edit_any' | 'reports.view' | 'settings.manage')[];
 };
 
 export type User = {
@@ -35,12 +35,13 @@ export class ApiError extends Error {
 }
 
 export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+  const json = body !== undefined && !(body instanceof Blob);
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: json ? { 'Content-Type': 'application/json' } : {},
+      body: json ? JSON.stringify(body) : (body as Blob | undefined),
     });
   } catch {
     throw new ApiError(0, 'offline');
@@ -65,9 +66,9 @@ export type GroupDetail = {
   courses: { id: number; title: string; due_at: string | null }[];
 };
 
-export type LessonKind = 'page' | 'file' | 'embed';
+export type LessonKind = 'page' | 'file' | 'embed' | 'quiz';
 export type FileInfo = { id: string; name: string; content_type: string };
-export type Lesson = {
+type LessonBase = {
   id: number;
   title: string;
   kind: LessonKind;
@@ -75,6 +76,54 @@ export type Lesson = {
   url: string;
   file: FileInfo | null;
   must_play: boolean;
+};
+/** A lesson as its author sees it. */
+export type Lesson = LessonBase & { quiz: QuizSettings | null };
+/** A lesson as a learner sees it. */
+export type OpenLesson = LessonBase & { quiz: MyQuiz | null };
+
+export type QuestionType = 'single' | 'multiple' | 'true_false' | 'gap' | 'match' | 'order';
+export type Question = {
+  id: number;
+  type: QuestionType;
+  prompt: string;
+  options?: string[];
+  correct?: number[];
+  matches?: string[];
+  accepted?: string[][];
+};
+/** Marks a gap in the text of a question. */
+export const blank = '___';
+export type QuizSettings = {
+  question_ids: number[];
+  draw: number;
+  shuffle: boolean;
+  time_limit: number;
+  max_attempts: number;
+  pass_score: number;
+  show_answers: boolean;
+};
+export type AttemptItem = {
+  id: number;
+  started_at: string;
+  submitted_at: string | null;
+  score: number | null;
+  passed: boolean;
+};
+export type MyQuiz = {
+  questions: number;
+  time_limit: number;
+  pass_score: number;
+  max_attempts: number;
+  used: number;
+  attempts: AttemptItem[];
+};
+export type Answer = { choices: number[] | null; texts: string[] | null };
+export type Attempt = AttemptItem & {
+  seconds_left: number | null;
+  questions: { type: QuestionType; prompt: string; options: string[]; matches: string[] }[];
+  answers: Answer[];
+  review: { points: number; solution: string[] }[] | null;
 };
 
 export type CourseItem = {

@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { ApiError, api, errorText } from '#lib/api.ts';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
 
   let password = $state('');
@@ -25,7 +26,7 @@
   }
 </script>
 
-<svelte:head><title>{t('choose_password')} · Open LMS</title></svelte:head>
+<svelte:head><title>{t('choose_password')} · {brand.name}</title></svelte:head>
 
 <h1 class="text-2xl font-semibold">{t('choose_password')}</h1>
 <form class="mt-6 space-y-4" onsubmit={submit}>

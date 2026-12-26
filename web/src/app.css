@@ -1,11 +1,18 @@
 @import 'tailwindcss';
 
+/* The brand color comes from the settings, see lib/brand.svelte.ts. */
+@theme {
+  --color-brand: #0f766e;
+  --color-brand-dark: color-mix(in oklab, var(--color-brand) 85%, black);
+  --color-brand-soft: color-mix(in oklab, var(--color-brand) 12%, white);
+}
+
 @layer base {
   body {
     @apply min-h-dvh bg-stone-50 text-stone-900;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-teal-700;
+    @apply outline-2 outline-offset-2 outline-brand;
   }
 }
 
@@ -14,13 +21,13 @@
     @apply mt-1 block w-full rounded-md border border-stone-400 bg-white px-3 py-2;
   }
   .button {
-    @apply inline-flex items-center justify-center rounded-md bg-teal-700 px-4 py-2 font-medium text-white hover:bg-teal-800 disabled:opacity-60;
+    @apply inline-flex items-center justify-center rounded-md bg-brand px-4 py-2 font-medium text-white hover:bg-brand-dark disabled:opacity-60;
   }
   .button-plain {
     @apply rounded-md border border-stone-400 bg-white px-4 py-2 font-medium hover:bg-stone-100 disabled:opacity-60;
   }
   .link {
-    @apply font-medium text-teal-800 underline underline-offset-2;
+    @apply font-medium text-brand-dark underline underline-offset-2;
   }
 }
 
@@ -49,6 +56,6 @@
     @apply h-auto max-w-full rounded-md;
   }
   a {
-    @apply text-teal-800 underline underline-offset-2;
+    @apply text-brand-dark underline underline-offset-2;
   }
 }

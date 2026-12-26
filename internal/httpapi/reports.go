@@ -19,14 +19,14 @@ type reportRow struct {
 	Overdue   int32  `json:"overdue"`
 }
 
-func replyReport(w http.ResponseWriter, rows []reportRow) error {
+func replyReport(w http.ResponseWriter, rows []reportRow, perPage int) error {
 	out := struct {
 		Rows []reportRow `json:"rows"`
 		Next *int64      `json:"next"`
 	}{Rows: append([]reportRow{}, rows...)}
-	if len(rows) > usersPerPage {
-		out.Rows = out.Rows[:usersPerPage]
-		out.Next = &out.Rows[usersPerPage-1].ID
+	if len(rows) > perPage {
+		out.Rows = out.Rows[:perPage]
+		out.Next = &out.Rows[perPage-1].ID
 	}
 	return reply(w, http.StatusOK, out)
 }
@@ -52,7 +52,7 @@ func (s *server) courseReport(w http.ResponseWriter, r *http.Request, u store.Us
 	for _, c := range rows {
 		out = append(out, reportRow{ID: c.ID, Name: c.Name, Assigned: c.Assigned, Completed: c.Completed, Overdue: c.Overdue})
 	}
-	return replyReport(w, out)
+	return replyReport(w, out, usersPerPage)
 }
 
 func (s *server) peopleReport(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -68,15 +68,18 @@ func (s *server) peopleReport(w http.ResponseWriter, r *http.Request, u store.Us
 	for _, p := range rows {
 		out = append(out, reportRow(p))
 	}
-	return replyReport(w, out)
+	return replyReport(w, out, usersPerPage)
 }
+
+// groupsPerReport is small because each group can stand for hundreds of people, who are all counted.
+const groupsPerReport = 20
 
 func (s *server) groupReport(w http.ResponseWriter, r *http.Request, u store.User) error {
 	after, err := queryID(r, "after", 0)
 	if err != nil {
 		return err
 	}
-	rows, err := s.q.GroupReport(r.Context(), store.GroupReportParams{BranchID: u.BranchID, AfterID: after, MaxRows: usersPerPage + 1})
+	rows, err := s.q.GroupReport(r.Context(), store.GroupReportParams{BranchID: u.BranchID, AfterID: after, MaxRows: groupsPerReport + 1})
 	if err != nil {
 		return err
 	}
@@ -84,7 +87,7 @@ func (s *server) groupReport(w http.ResponseWriter, r *http.Request, u store.Use
 	for _, g := range rows {
 		out = append(out, reportRow{ID: g.ID, Name: g.Name, Assigned: g.Assigned, Completed: g.Completed, Overdue: g.Overdue})
 	}
-	return replyReport(w, out)
+	return replyReport(w, out, groupsPerReport)
 }
 
 const exportBatch = 5000

@@ -7,6 +7,7 @@
   import LessonFile from '#lib/LessonFile.svelte';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
+  import Quiz from './Quiz.svelte';
 
   let { data }: PageProps = $props();
 
@@ -49,9 +50,9 @@
           <a
             href="/learn/{course.id}/{l.id}"
             aria-current={l.id === lesson.id ? 'page' : undefined}
-            class="flex gap-2 rounded-md px-3 py-2 {l.id === lesson.id ? 'bg-teal-100 font-medium' : 'hover:bg-stone-200'}"
+            class="flex gap-2 rounded-md px-3 py-2 {l.id === lesson.id ? 'bg-brand-soft font-medium' : 'hover:bg-stone-200'}"
           >
-            <span aria-hidden="true" class="text-teal-700">{l.done ? '✓' : '○'}</span>{l.title}
+            <span aria-hidden="true" class="text-brand-dark">{l.done ? '✓' : '○'}</span>{l.title}
             {#if l.done}<span class="sr-only">({t('lesson_done')})</span>{/if}
           </a>
         {/if}
@@ -82,7 +83,7 @@
 
   <article class="min-w-0">
     {#if course.completed_at}
-      <p class="mb-6 rounded-md bg-teal-50 p-3 text-teal-900" role="status">{t('course_done')}</p>
+      <p class="mb-6 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">{t('course_done')}</p>
     {/if}
     <h1 class="text-2xl font-semibold">{lesson.title}</h1>
     <!-- The server has removed everything unsafe from this text. -->
@@ -91,12 +92,15 @@
       <div class="mt-5">
         {#if lesson.file}<LessonFile file={lesson.file} onended={() => (played = lesson.id)} />{/if}
         {#if lesson.url}<LessonEmbed url={lesson.url} title={lesson.title} />{/if}
+        {#if lesson.quiz}<Quiz path="/api/my/courses/{course.id}/lessons/{lesson.id}" quiz={lesson.quiz} />{/if}
       </div>
     {/key}
     <div class="mt-8 border-t border-stone-300 pt-5">
       {#if blocked}<p id="blocked" class="mb-3 text-stone-700">{t('play_first')}</p>{/if}
       {#if action.error}<p class="mb-3 text-red-700" role="alert">{action.error}</p>{/if}
-      {#if !done}
+      {#if !done && lesson.quiz}
+        <p class="text-stone-700">{t('quiz_pass_first')}</p>
+      {:else if !done}
         <button
           class="button"
           disabled={blocked || action.busy}

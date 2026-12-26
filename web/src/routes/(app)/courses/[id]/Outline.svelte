@@ -18,6 +18,7 @@
     ['page', 'kind_page'],
     ['file', 'kind_file'],
     ['embed', 'kind_embed'],
+    ['quiz', 'kind_quiz'],
   ];
 
   const save = (chapters: Draft[]) =>
@@ -99,7 +100,7 @@
         <legend>{t('lesson_kind')}</legend>
         {#each kinds as [value, label] (value)}
           <label class="flex items-center gap-2">
-            <input type="radio" name="kind" class="accent-teal-700" {value} bind:group={kind} />{t(label)}
+            <input type="radio" name="kind" class="accent-brand" {value} bind:group={kind} />{t(label)}
           </label>
         {/each}
       </fieldset>
@@ -138,7 +139,7 @@
       <ol class="divide-y divide-stone-200">
         {#each chapter.lessons as lesson, j (lesson.id)}
           <li class="flex items-center gap-2 px-3 py-1.5">
-            <a class="min-w-0 grow px-2 py-1 text-teal-800 underline underline-offset-2" href="/courses/{course.id}/lessons/{lesson.id}">{lesson.title}</a>
+            <a class="min-w-0 grow px-2 py-1 text-brand-dark underline underline-offset-2" href="/courses/{course.id}/lessons/{lesson.id}">{lesson.title}</a>
             {@render arrows(
               lesson.title,
               (i > 0 || j > 0) && (() => moveLesson(i, j, -1)),

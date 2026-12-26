@@ -71,7 +71,7 @@
   {#if chosen.length}
     <ul class="mt-2 flex flex-wrap gap-2">
       {#each chosen as c (key(c))}
-        <li class="flex items-center gap-2 rounded-md bg-teal-50 px-2 py-1">
+        <li class="flex items-center gap-2 rounded-md bg-brand-soft px-2 py-1">
           {c.name}
           <button
             type="button"

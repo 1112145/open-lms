@@ -11,7 +11,7 @@
     aria-valuenow={value}
     class="h-2 overflow-hidden rounded-full bg-stone-200"
   >
-    <div class="h-full bg-teal-700" style:width="{max ? Math.min(100, (100 * value) / max) : 0}%"></div>
+    <div class="h-full bg-brand" style:width="{max ? Math.min(100, (100 * value) / max) : 0}%"></div>
   </div>
   <p class="mt-1 text-sm text-stone-600">{label}</p>
 </div>

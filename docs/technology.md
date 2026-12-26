@@ -57,12 +57,19 @@ In the first run the dashboard reached only 1,300 requests/second, because an in
 
 CI checks the read API and JavaScript targets on every change. The API check sends one request at a time inside the test program, so it catches slow queries and code but not problems under heavy load. Deployment currently interrupts service for a few seconds, so that target is not met yet.
 
+Reports were measured in the same way with 10,000 learners in 50 groups, 200,000 enrolments and 2 million progress rows: p95 is 11 ms by course, 1 ms by person and 18 ms by group, and an Excel file with 200,000 rows takes 1.2 seconds. They read the counters on enrolments and never the progress rows.
+
 ## Decisions made while building
 
 - Learners see a published copy of each course. Publishing replaces that copy in one step, so nobody sees half-finished changes. Someone who has completed a course stays completed when lessons are added later.
 - The number of completed lessons is stored with each assignment, so lists never count progress rows.
 - Any signed-in user of a branch can open an uploaded file if they have its address. The addresses are random and cannot be guessed, but someone who has had access to a file can pass the address on to a colleague.
 - Playing a recording to the end is checked in the browser only. A determined learner can get around it.
+
+- Each quiz attempt stores its own questions in the order that the learner saw. Grading stays correct when the quiz is changed later, and correct answers leave the server only after submission, if the instructor allows it.
+- The server decides when the time of a quiz is up. It allows 10 extra seconds for a slow connection. Later than that, only the answers saved in time count.
+- Every administrator change is logged in the same transaction as the change, so neither can exist without the other.
+- An import saves everybody or nobody. People who already have an account are left as they are.
 
 ## Build pipeline
 
@@ -72,7 +79,7 @@ In place since phase 0:
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
-5. Browser tests cover users, groups, and writing, assigning and completing a course, using the same executable that goes into the image.
+5. Browser tests cover users, imports, groups, reports, branding, and writing, assigning and completing courses and quizzes, using the same executable that goes into the image.
 6. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
 
 Planned: a larger set of browser tests that runs every night, once there are more pages to cover.

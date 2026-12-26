@@ -3,6 +3,7 @@
   import { Action } from '#lib/action.svelte.ts';
   import { api, type GroupDetail } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
+  import { brand } from '#lib/brand.svelte.ts';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import PeoplePicker, { type Choice } from '#lib/PeoplePicker.svelte';
   import type { PageProps } from './$types';
@@ -49,7 +50,7 @@
     });
 </script>
 
-<svelte:head><title>{group.name} · Open LMS</title></svelte:head>
+<svelte:head><title>{group.name} · {brand.name}</title></svelte:head>
 
 <p><a class="link" href="/groups">← {t('groups')}</a></p>
 <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -111,7 +112,7 @@
     <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
       {#each group.courses as course (course.id)}
         <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-          <a class="grow text-teal-800 underline underline-offset-2" href="/courses/{course.id}">{course.title}</a>
+          <a class="grow text-brand-dark underline underline-offset-2" href="/courses/{course.id}">{course.title}</a>
           {#if course.due_at}
             <span class="text-sm text-stone-600">{t('due', { date: formatDate(course.due_at) })}</span>
           {/if}

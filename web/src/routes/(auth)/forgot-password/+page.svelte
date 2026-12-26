@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, errorText } from '#lib/api.ts';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
 
   let email = $state('');
@@ -22,7 +23,7 @@
   }
 </script>
 
-<svelte:head><title>{t('forgot_password')} · Open LMS</title></svelte:head>
+<svelte:head><title>{t('forgot_password')} · {brand.name}</title></svelte:head>
 
 <h1 class="text-2xl font-semibold">{t('forgot_password')}</h1>
 {#if sent}

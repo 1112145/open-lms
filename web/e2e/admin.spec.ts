@@ -1,0 +1,46 @@
+import { expect, signInAsNewAdmin, test } from './helpers.ts';
+
+test('people are imported, and show up in reports and activity', async ({ page }) => {
+  const id = Date.now();
+  await signInAsNewAdmin(page, `Admin ${id}`);
+  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByRole('button', { name: 'Import' }).click();
+  const dialog = page.getByRole('dialog');
+  const send = (rows: string) =>
+    dialog.locator('input[type=file]').setInputFiles({
+      name: 'people.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(`Họ tên;Email;Nhóm\n${rows}`),
+    });
+  await send(`Đỗ An;not an address;`);
+  await expect(dialog.getByRole('listitem')).toHaveText('Row 2: This is not an email address (not an address)');
+  await send(`Đỗ An ${id};an-${id}@example.com;Kho ${id}\nBình;binh-${id}@example.com;`);
+  await expect(dialog.getByRole('status')).toHaveText('New people: 2');
+  await dialog.getByRole('button', { name: 'Add and send invitations' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Added 2 people');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByLabel('Search').fill(`do an ${id}`);
+  await expect(page.getByRole('button', { name: `Edit: Đỗ An ${id}` })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Reports' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Export to Excel' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^progress-.*\.xlsx$/);
+  await page.getByRole('link', { name: 'Activity' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: `Admin ${id} imported 2 users` })).toBeVisible();
+});
+
+test('the name and color are changed', async ({ page }) => {
+  await signInAsNewAdmin(page, 'Brand');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByLabel('Color of buttons and links').fill('#ffee00');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toContainText('hard to read');
+  await page.getByLabel('Color of buttons and links').fill('#1d4ed8');
+  await page.getByLabel('Name', { exact: true }).fill('Acme Academy');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveCSS('background-color', 'rgb(29, 78, 216)');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveTitle('Sign in · Acme Academy');
+});

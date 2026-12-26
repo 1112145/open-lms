@@ -1,0 +1,36 @@
+import { api } from './api.ts';
+
+export type Brand = { name: string; color: string; logo: string | null };
+
+let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', logo: null });
+
+/** The name, color and logo chosen in the settings. */
+export const brand = {
+  get name() {
+    return current.name;
+  },
+  get color() {
+    return current.color;
+  },
+  get logo() {
+    return current.logo;
+  },
+  set(value: Brand) {
+    current = value;
+    document.documentElement.style.setProperty('--color-brand', value.color);
+    const icon = document.querySelector('link[rel=icon]')!;
+    const href = value.logo ?? '/favicon.svg';
+    // Setting the same address again would load the picture again.
+    if (icon.getAttribute('href') !== href) icon.setAttribute('href', href);
+    localStorage.setItem('brand', JSON.stringify(value));
+  },
+};
+
+/** Pages wait for this only on the first visit. Later the last known brand is shown at once. */
+export async function loadBrand() {
+  const known = localStorage.getItem('brand');
+  if (known) brand.set(JSON.parse(known));
+  // A missing brand must not keep anyone from learning.
+  const latest = api<Brand>('GET', '/api/branding').then(brand.set, () => {});
+  if (!known) await latest;
+}

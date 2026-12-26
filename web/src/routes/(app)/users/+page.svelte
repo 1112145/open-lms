@@ -1,7 +1,9 @@
 <script lang="ts">
   import { api, errorText, type User, type UserPage } from '#lib/api.ts';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import SearchBox from '#lib/SearchBox.svelte';
+  import ImportForm from './ImportForm.svelte';
   import UserForm from './UserForm.svelte';
   import type { PageProps } from './$types';
 
@@ -11,6 +13,7 @@
   let list = $derived(data.first);
   /** The user being edited, "new" for a new one, or null when the form is closed. */
   let editing = $state<User | 'new' | null>(null);
+  let importing = $state(false);
   let query = $state('');
   let error = $state('');
   let busy = $state(false);
@@ -42,13 +45,19 @@
   const status = (u: User) => (u.disabled ? 'disabled' : u.invited ? 'invited' : 'active');
 </script>
 
-<svelte:head><title>{t('users')} · Open LMS</title></svelte:head>
+<svelte:head><title>{t('users')} · {brand.name}</title></svelte:head>
 
-<div class="flex items-center justify-between gap-4">
-  <h1 class="text-2xl font-semibold">{t('users')}</h1>
+<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+  <h1 class="mr-auto text-2xl font-semibold">{t('users')}</h1>
+  <a class="link" href="/api/users/export?format=xlsx" download>{t('export_excel')}</a>
+  <a class="link" href="/api/users/export?format=csv" download>{t('export_csv')}</a>
+  <button class="button-plain" onclick={() => (importing = true)}>{t('import')}</button>
   <button class="button" onclick={() => (editing = 'new')}>{t('add_user')}</button>
 </div>
 
+{#if importing}
+  <ImportForm onclose={() => (importing = false)} onsaved={async () => void (list = await load(query))} />
+{/if}
 {#if editing}
   {#key editing}
     <UserForm user={editing === 'new' ? null : editing} onsaved={saved} onclose={() => (editing = null)} />

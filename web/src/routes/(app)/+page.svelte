@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MyCourseItem } from '#lib/api.ts';
+  import { brand } from '#lib/brand.svelte.ts';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
@@ -9,7 +10,7 @@
   const overdue = (c: MyCourseItem) => !!c.due_at && !c.completed_at && new Date(c.due_at) < new Date();
 </script>
 
-<svelte:head><title>{t('my_courses')} · Open LMS</title></svelte:head>
+<svelte:head><title>{t('my_courses')} · {brand.name}</title></svelte:head>
 
 <h1 class="text-2xl font-semibold">{t('my_courses')}</h1>
 {#if data.courses.length === 0}
@@ -38,7 +39,7 @@
             >{t(course.completed_at ? 'review' : course.lessons_done ? 'continue_course' : 'start')}</a
           >
           {#if course.completed_at}
-            <span class="text-sm font-medium text-teal-800">{t('my_courses_done')}</span>
+            <span class="text-sm font-medium text-brand-dark">{t('my_courses_done')}</span>
           {:else if course.due_at}
             <span class="text-right text-sm {overdue(course) ? 'font-medium text-red-700' : 'text-stone-600'}">
               {t(overdue(course) ? 'overdue' : 'due', { date: formatDate(course.due_at) })}
