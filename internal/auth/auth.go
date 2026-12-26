@@ -27,10 +27,13 @@ const (
 	// EditCourses covers a person's own courses, including who they are assigned to.
 	EditCourses    Permission = "courses.edit"
 	EditAnyCourses Permission = "courses.edit_any"
+	// ViewReports covers everyone. Instructors see reports on their own courses without it.
+	ViewReports    Permission = "reports.view"
+	ManageSettings Permission = "settings.manage"
 )
 
 var permissions = map[Role][]Permission{
-	Admin:      {ManageUsers, ManageGroups, EditCourses, EditAnyCourses},
+	Admin:      {ManageUsers, ManageGroups, EditCourses, EditAnyCourses, ViewReports, ManageSettings},
 	Instructor: {EditCourses},
 	Learner:    {},
 }

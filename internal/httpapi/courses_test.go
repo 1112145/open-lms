@@ -393,9 +393,14 @@ func TestLearningSpeed(t *testing.T) {
 			SELECT c, c * 100 + l, l, 'Chapter', 'Lesson ' || l, 'page', '', '', false FROM generate_series(1, 100) c, generate_series(1, 20) l;
 		INSERT INTO enrollments (user_id, course_id, lessons_done)
 			SELECT u, (u * 7 + k * 5) % 100 + 1, 10 FROM generate_series(1, 5000) u, generate_series(0, 19) k;
+		INSERT INTO groups (branch_id, name) SELECT 1, 'Group ' || i FROM generate_series(1, 50) i;
+		INSERT INTO group_members (group_id, user_id) SELECT u % 50 + 1, u FROM generate_series(1, 5000) u;
 		INSERT INTO lesson_progress (user_id, course_id, lesson_id)
 			SELECT user_id, course_id, course_id * 100 + l FROM enrollments, generate_series(1, 10) l;
-		ANALYZE;`); err != nil {
+		`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.pool.Exec(t.Context(), "VACUUM ANALYZE"); err != nil {
 		t.Fatal(err)
 	}
 	c := a.signIn("admin@example.com")
@@ -408,6 +413,9 @@ func TestLearningSpeed(t *testing.T) {
 		{"POST", first + "/lessons/" + str(mine[0].ID*100+15) + "/complete"},
 		{"GET", fmt.Sprintf("/api/courses/%d/learners", mine[0].ID)},
 		{"GET", "/api/users?q=user+49"},
+		{"GET", "/api/reports/courses"},
+		{"GET", "/api/reports/people"},
+		{"GET", "/api/reports/groups"},
 	} {
 		times := make([]time.Duration, 200)
 		for i := range times {
@@ -422,4 +430,7 @@ func TestLearningSpeed(t *testing.T) {
 			t.Errorf("%s: p95 is %s, the target is 50ms", call.path, p95)
 		}
 	}
+	start := time.Now()
+	size := c.want(200, "", "GET", "/api/reports/export?format=xlsx", "").Body.Len()
+	t.Logf("exporting 100,000 rows: %s, %d KB", time.Since(start), size/1024)
 }

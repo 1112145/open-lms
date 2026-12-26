@@ -56,7 +56,7 @@ func newApp(t testing.TB, frontend fs.FS) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.cfg = config.Config{BaseURL: "https://lms.example.com", StorageDir: t.TempDir(), MaxUploadBytes: 1 << 20}
+	a.cfg = config.Config{BaseURL: "https://lms.example.com", StorageDir: t.TempDir(), MaxUploadBytes: 1 << 20, Location: time.UTC}
 	storage, err := files.New(a.cfg)
 	if err != nil {
 		t.Fatal(err)

@@ -87,8 +87,10 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.
 		if err != nil {
 			return err
 		}
-		_, err = s.jobs.InsertTx(r.Context(), tx, jobs.PasswordEmailArgs{Email: email, Invite: true}, nil)
-		return err
+		if _, err = s.jobs.InsertTx(r.Context(), tx, jobs.PasswordEmailArgs{Email: email, Invite: true}, nil); err != nil {
+			return err
+		}
+		return logEvent(r.Context(), s.q.WithTx(tx), actor, "user.created", name, details{"email": email, "role": in.Role})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "users_email_key" {
@@ -132,11 +134,21 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.
 		if !staysAdmin && len(admins) == 1 && slices.Contains(admins, id) {
 			return errLastAdmin
 		}
+		before, err := q.UserInBranch(r.Context(), store.UserInBranchParams{ID: id, BranchID: actor.BranchID})
+		if err != nil {
+			return err
+		}
 		updated, err = q.UpdateUser(r.Context(), store.UpdateUserParams{
 			ID: id, BranchID: actor.BranchID, Name: name, Role: *in.Role, Disabled: *in.Disabled,
 		})
-		if err != nil || !*in.Disabled {
+		if err != nil {
 			return err
+		}
+		if err := logEvent(r.Context(), q, actor, "user.updated", updated.Name, userChanges(before, updated)); err != nil {
+			return err
+		}
+		if !*in.Disabled {
+			return nil
 		}
 		return errors.Join(q.DeleteUserSessions(r.Context(), id), q.DeleteUserPasswordTokens(r.Context(), id))
 	})

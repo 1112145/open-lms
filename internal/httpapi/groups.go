@@ -84,7 +84,13 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request, u store.Use
 	if !ok {
 		return errInvalid
 	}
-	g, err := s.q.CreateGroup(r.Context(), store.CreateGroupParams{BranchID: u.BranchID, Name: name})
+	var g store.CreateGroupRow
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		if g, err = q.CreateGroup(r.Context(), store.CreateGroupParams{BranchID: u.BranchID, Name: name}); err != nil {
+			return err
+		}
+		return logEvent(r.Context(), q, u, "group.created", name, nil)
+	})
 	if err != nil {
 		return groupError(err)
 	}
@@ -154,7 +160,13 @@ func (s *server) renameGroup(w http.ResponseWriter, r *http.Request, u store.Use
 	if !ok {
 		return errInvalid
 	}
-	if _, err := s.q.RenameGroup(r.Context(), store.RenameGroupParams{ID: g.ID, BranchID: u.BranchID, Name: name}); err != nil {
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		if _, err := q.RenameGroup(r.Context(), store.RenameGroupParams{ID: g.ID, BranchID: u.BranchID, Name: name}); err != nil {
+			return err
+		}
+		return logEvent(r.Context(), q, u, "group.renamed", name, details{"before": g.Name})
+	})
+	if err != nil {
 		return groupError(err)
 	}
 	return noContent(w)
@@ -166,7 +178,13 @@ func (s *server) deleteGroup(w http.ResponseWriter, r *http.Request, u store.Use
 	if err != nil {
 		return err
 	}
-	if _, err := s.q.DeleteGroup(r.Context(), store.DeleteGroupParams{ID: g.ID, BranchID: u.BranchID}); err != nil {
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		if _, err := q.DeleteGroup(r.Context(), store.DeleteGroupParams{ID: g.ID, BranchID: u.BranchID}); err != nil {
+			return err
+		}
+		return logEvent(r.Context(), q, u, "group.deleted", g.Name, nil)
+	})
+	if err != nil {
 		return err
 	}
 	return noContent(w)
@@ -206,31 +224,40 @@ func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User
 		if err := sameBranch(ctx, q, u.BranchID, ids); err != nil {
 			return err
 		}
-		if err := q.AddGroupMembers(ctx, store.AddGroupMembersParams{GroupID: g.ID, UserIds: ids}); err != nil {
+		if err := s.joinGroup(ctx, tx, g.ID, ids); err != nil {
 			return err
 		}
-		courses, err := q.ListGroupCourses(ctx, g.ID)
-		if err != nil {
-			return err
-		}
-		// A fixed order, so that two requests cannot wait for each other.
-		slices.SortFunc(courses, func(a, b store.ListGroupCoursesRow) int { return int(a.ID - b.ID) })
-		for _, c := range courses {
-			due := c.DueAt
-			if due != nil && due.Before(time.Now()) {
-				// Nobody should be overdue on their first day in the group.
-				due = nil
-			}
-			if err := s.enroll(ctx, tx, c.ID, ids, due); err != nil {
-				return err
-			}
-		}
-		return nil
+		return logEvent(ctx, q, u, "group.members_added", g.Name, details{"count": len(ids)})
 	})
 	if err != nil {
 		return err
 	}
 	return noContent(w)
+}
+
+// joinGroup adds people to a group, which must be locked, and gives them its courses.
+func (s *server) joinGroup(ctx context.Context, tx pgx.Tx, group int64, users []int64) error {
+	q := s.q.WithTx(tx)
+	if err := q.AddGroupMembers(ctx, store.AddGroupMembersParams{GroupID: group, UserIds: users}); err != nil {
+		return err
+	}
+	courses, err := q.ListGroupCourses(ctx, group)
+	if err != nil {
+		return err
+	}
+	// A fixed order, so that two requests cannot wait for each other.
+	slices.SortFunc(courses, func(a, b store.ListGroupCoursesRow) int { return int(a.ID - b.ID) })
+	for _, c := range courses {
+		due := c.DueAt
+		if due != nil && due.Before(time.Now()) {
+			// Nobody should be overdue on their first day in the group.
+			due = nil
+		}
+		if err := s.enroll(ctx, tx, c.ID, users, due); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *server) removeMember(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -242,12 +269,18 @@ func (s *server) removeMember(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
-	n, err := s.q.RemoveGroupMember(r.Context(), store.RemoveGroupMemberParams{GroupID: g.ID, UserID: user})
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		n, err := q.RemoveGroupMember(r.Context(), store.RemoveGroupMemberParams{GroupID: g.ID, UserID: user})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		return s.logPerson(r.Context(), q, u, "group.member_removed", g.Name, user)
+	})
 	if err != nil {
 		return err
-	}
-	if n == 0 {
-		return errNotFound
 	}
 	return noContent(w)
 }
@@ -342,7 +375,10 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		if err := s.enroll(ctx, tx, c.ID, people, in.DueAt); err != nil {
 			return err
 		}
-		return q.SetDueDate(ctx, store.SetDueDateParams{CourseID: c.ID, UserIds: people, DueAt: in.DueAt})
+		if err := q.SetDueDate(ctx, store.SetDueDateParams{CourseID: c.ID, UserIds: people, DueAt: in.DueAt}); err != nil {
+			return err
+		}
+		return logEvent(ctx, q, u, "course.assigned", c.Title, details{"count": len(people)})
 	})
 	if err != nil {
 		return err
@@ -394,12 +430,18 @@ func (s *server) unassign(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	n, err := s.q.Unenroll(r.Context(), store.UnenrollParams{UserID: user, CourseID: c.ID})
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		n, err := q.Unenroll(r.Context(), store.UnenrollParams{UserID: user, CourseID: c.ID})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		return s.logPerson(r.Context(), q, u, "course.unassigned", c.Title, user)
+	})
 	if err != nil {
 		return err
-	}
-	if n == 0 {
-		return errNotFound
 	}
 	return noContent(w)
 }

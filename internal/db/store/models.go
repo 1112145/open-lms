@@ -11,10 +11,13 @@ import (
 )
 
 type Branch struct {
-	ID        int64
-	Slug      string
-	Name      string
-	CreatedAt time.Time
+	ID          int64
+	Slug        string
+	Name        string
+	CreatedAt   time.Time
+	DisplayName string
+	Color       string
+	LogoID      *uuid.UUID
 }
 
 type Category struct {
@@ -58,6 +61,17 @@ type Enrollment struct {
 	CompletedAt  *time.Time
 }
 
+type Event struct {
+	ID         int64
+	BranchID   int64
+	CreatedAt  time.Time
+	ActorID    *int64
+	ActorName  string
+	Action     string
+	TargetName string
+	Details    []byte
+}
+
 type File struct {
 	ID          uuid.UUID
 	BranchID    int64
@@ -98,6 +112,7 @@ type Lesson struct {
 	FileID    *uuid.UUID
 	Url       string
 	MustPlay  bool
+	Quiz      []byte
 }
 
 type LessonProgress struct {
@@ -125,6 +140,28 @@ type PublishedLesson struct {
 	FileID       *uuid.UUID
 	Url          string
 	MustPlay     bool
+	Quiz         []byte
+}
+
+type Question struct {
+	ID       int64
+	CourseID int64
+	Content  []byte
+}
+
+type QuizAttempt struct {
+	ID          int64
+	UserID      int64
+	CourseID    int64
+	LessonID    int64
+	StartedAt   time.Time
+	Deadline    *time.Time
+	SubmittedAt *time.Time
+	Paper       []byte
+	Answers     []byte
+	Score       *int32
+	Passed      bool
+	Forgiven    bool
 }
 
 type Session struct {

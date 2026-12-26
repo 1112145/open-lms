@@ -16,6 +16,7 @@ import (
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/files"
+	"github.com/1112145/open-lms/internal/quiz"
 )
 
 type Client = river.Client[pgx.Tx]
@@ -137,7 +138,24 @@ type cleanupWorker struct {
 
 func (w *cleanupWorker) Work(ctx context.Context, _ *river.Job[CleanupArgs]) error {
 	q := store.New(w.pool)
-	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), w.unfinishedFiles(ctx, q))
+	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), w.unfinishedFiles(ctx, q), w.expiredAttempts(ctx, q))
+}
+
+// expiredAttempts grades quizzes whose time ran out while the learner was away.
+func (w *cleanupWorker) expiredAttempts(ctx context.Context, q *store.Queries) error {
+	attempts, err := q.ExpiredAttempts(ctx)
+	if err != nil {
+		return err
+	}
+	for _, a := range attempts {
+		err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+			return quiz.Finish(ctx, q.WithTx(tx), store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // unfinishedFiles removes uploads that were started but never finished.

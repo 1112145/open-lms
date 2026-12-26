@@ -102,6 +102,29 @@ func (s *server) routes() []route {
 		{"POST", "/api/files/{id}/finish", needs(auth.EditCourses), s.finishFile},
 		{"GET", "/api/files/{id}", signedIn, s.getFile},
 
+		{"GET", "/api/courses/{id}/questions", needs(auth.EditCourses), s.listQuestions},
+		{"POST", "/api/courses/{id}/questions", needs(auth.EditCourses), s.createQuestion},
+		{"PUT", "/api/courses/{id}/questions/{question}", needs(auth.EditCourses), s.updateQuestion},
+		{"DELETE", "/api/courses/{id}/questions/{question}", needs(auth.EditCourses), s.deleteQuestion},
+		{"GET", "/api/courses/{id}/learners/{user}/attempts", needs(auth.EditCourses), s.learnerAttempts},
+		{"POST", "/api/courses/{id}/learners/{user}/forgive", needs(auth.EditCourses), s.forgiveAttempts},
+		{"POST", "/api/my/courses/{id}/lessons/{lesson}/attempts", signedIn, s.startAttempt},
+		{"GET", "/api/my/attempts/{id}", signedIn, s.getAttempt},
+		{"PUT", "/api/my/attempts/{id}", signedIn, s.saveAttempt},
+		{"POST", "/api/my/attempts/{id}/submit", signedIn, s.submitAttempt},
+
+		{"GET", "/api/reports/courses", needs(auth.EditCourses), s.courseReport},
+		{"GET", "/api/reports/people", needs(auth.ViewReports), s.peopleReport},
+		{"GET", "/api/reports/groups", needs(auth.ViewReports), s.groupReport},
+		{"GET", "/api/reports/export", needs(auth.EditCourses), s.exportReport},
+		{"GET", "/api/events", needs(auth.ViewReports), s.listEvents},
+		{"POST", "/api/users/import", needs(auth.ManageUsers), s.importUsers},
+		{"GET", "/api/users/export", needs(auth.ManageUsers), s.exportUsers},
+
+		{"GET", "/api/branding", public, s.getBranding},
+		{"GET", "/api/branding/logo", public, s.getLogo},
+		{"PUT", "/api/branding", needs(auth.ManageSettings), s.setBranding},
+
 		{"GET", "/api/my/courses", signedIn, s.myCourses},
 		{"GET", "/api/my/courses/{id}", signedIn, s.myCourse},
 		{"GET", "/api/my/courses/{id}/lessons/{lesson}", signedIn, s.myLesson},
@@ -158,7 +181,12 @@ func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage fil
 
 func (s *server) wrap(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if rt.path != "/api/files/{id}/content" {
+		switch rt.path {
+		case "/api/files/{id}/content":
+			// Limited to the announced size instead.
+		case "/api/users/import":
+			r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+		default:
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		}
 		w.Header().Set("Cache-Control", "no-store")
@@ -209,6 +237,12 @@ var (
 	errBadURL           = apiError{http.StatusBadRequest, "bad_url"}
 	errTooLarge         = apiError{http.StatusRequestEntityTooLarge, "file_too_large"}
 	errUploadFailed     = apiError{http.StatusConflict, "upload_failed"}
+	errQuestionInUse    = apiError{http.StatusConflict, "question_in_use"}
+	errQuizNotPassed    = apiError{http.StatusConflict, "quiz_not_passed"}
+	errNoAttemptsLeft   = apiError{http.StatusConflict, "no_attempts_left"}
+	errAttemptOver      = apiError{http.StatusConflict, "attempt_over"}
+	errBadFile          = apiError{http.StatusBadRequest, "bad_file"}
+	errBadColor         = apiError{http.StatusBadRequest, "bad_color"}
 	errLocked           = apiError{http.StatusForbidden, "lesson_locked"}
 )
 

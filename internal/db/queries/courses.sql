@@ -85,7 +85,8 @@ DELETE FROM lessons WHERE id = @id AND course_id = @course_id;
 -- name: IncompleteLessons :many
 -- Lessons that learners could not open, because the file or address is missing.
 SELECT title FROM lessons
-WHERE course_id = @course_id AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = ''))
+WHERE course_id = @course_id AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = '')
+  OR (kind = 'quiz' AND coalesce(jsonb_array_length(quiz -> 'question_ids'), 0) = 0))
 ORDER BY position;
 
 -- name: ClearPublishedLessons :exec

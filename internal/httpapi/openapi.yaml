@@ -24,7 +24,7 @@ components:
         name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
         locale: { $ref: "#/components/schemas/Locale" }
-        permissions: { type: array, items: { type: string, enum: [users.manage, groups.manage, courses.edit, courses.edit_any] } }
+        permissions: { type: array, items: { type: string, enum: [users.manage, groups.manage, courses.edit, courses.edit_any, reports.view, settings.manage] } }
     User:
       type: object
       required: [id, email, name, role, disabled, invited, created_at]
@@ -46,7 +46,67 @@ components:
       properties: { id: { type: integer }, name: { type: string }, members: { type: integer } }
     Next: { type: [integer, "null"], description: Send this back to get the next page. Null on the last page. }
     Time: { type: [string, "null"], format: date-time }
-    Kind: { type: string, enum: [page, file, embed] }
+    Kind: { type: string, enum: [page, file, embed, quiz] }
+    Question:
+      type: object
+      required: [type, prompt]
+      properties:
+        type: { type: string, enum: [single, multiple, true_false, gap, match, order] }
+        prompt: { type: string, description: Gaps are written as three underscores. }
+        options: { type: array, items: { type: string } }
+        correct: { type: array, items: { type: integer } }
+        matches: { type: array, items: { type: string } }
+        accepted: { type: array, items: { type: array, items: { type: string } } }
+    QuizSettings:
+      type: object
+      required: [question_ids, draw, shuffle, time_limit, max_attempts, pass_score, show_answers]
+      properties:
+        question_ids: { type: array, items: { type: integer } }
+        draw: { type: integer, description: Ask this many random questions. 0 asks all of them. }
+        shuffle: { type: boolean }
+        time_limit: { type: integer, description: Minutes. 0 means no limit. }
+        max_attempts: { type: integer, description: 0 means no limit. }
+        pass_score: { type: integer, description: A percentage. }
+        show_answers: { type: boolean }
+    Answer:
+      type: object
+      required: [choices, texts]
+      properties: { choices: { type: [array, "null"], items: { type: integer } }, texts: { type: [array, "null"], items: { type: string } } }
+    AttemptItem:
+      type: object
+      required: [id, started_at, submitted_at, score, passed]
+      properties:
+        id: { type: integer }
+        started_at: { type: string, format: date-time }
+        submitted_at: { $ref: "#/components/schemas/Time" }
+        score: { type: [integer, "null"] }
+        passed: { type: boolean }
+    MyQuiz:
+      type: object
+      required: [questions, time_limit, pass_score, max_attempts, used, attempts]
+      properties:
+        questions: { type: integer }
+        time_limit: { type: integer }
+        pass_score: { type: integer }
+        max_attempts: { type: integer }
+        used: { type: integer, description: Attempts that count to the limit. }
+        attempts: { type: array, items: { $ref: "#/components/schemas/AttemptItem" } }
+    Attempt:
+      allOf:
+        - { $ref: "#/components/schemas/AttemptItem" }
+        - type: object
+          required: [course_id, lesson_id, seconds_left, questions, answers, review]
+          properties:
+            course_id: { type: integer }
+            lesson_id: { type: integer }
+            seconds_left: { type: [integer, "null"] }
+            questions: { type: array, items: { type: object, required: [type, prompt, options, matches], properties: { type: { type: string }, prompt: { type: string }, options: { type: array, items: { type: string } }, matches: { type: array, items: { type: string } } } } }
+            answers: { type: array, items: { $ref: "#/components/schemas/Answer" } }
+            review: { type: [array, "null"], items: { type: object, required: [points, solution], properties: { points: { type: integer }, solution: { type: array, items: { type: string } } } } }
+    Branding:
+      type: object
+      required: [name, color, logo]
+      properties: { name: { type: string }, color: { type: string }, logo: { type: [string, "null"] } }
     Created:
       type: object
       required: [id]
@@ -527,6 +587,7 @@ paths:
                 url: { type: string }
                 file_id: { type: [string, "null"], format: uuid }
                 must_play: { type: boolean }
+                quiz: { $ref: "#/components/schemas/QuizSettings" }
       responses:
         "200": { $ref: "#/components/responses/Lesson" }
         default: { $ref: "#/components/responses/Error" }
@@ -662,4 +723,145 @@ paths:
       parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
       responses:
         "200": { $ref: "#/components/responses/MyCourse" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/questions:
+    get:
+      summary: The question bank of a course
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: All questions., content: { application/json: { schema: { type: object, required: [questions], properties: { questions: { type: array, items: { allOf: [{ $ref: "#/components/schemas/Created" }, { $ref: "#/components/schemas/Question" }] } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Add a question
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Question" } } } }
+      responses:
+        "201": { description: The new question., content: { application/json: { schema: { $ref: "#/components/schemas/Created" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/questions/{question}:
+    put:
+      summary: Change a question. Learners see it after publishing
+      parameters: [{ $ref: "#/components/parameters/id" }, { name: question, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Question" } } } }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a question that no quiz uses
+      parameters: [{ $ref: "#/components/parameters/id" }, { name: question, in: path, required: true, schema: { type: integer } }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/learners/{user}/attempts:
+    get:
+      summary: Quiz attempts of one learner, newest first
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/user" }]
+      responses:
+        "200": { description: The attempts., content: { application/json: { schema: { type: object, required: [attempts], properties: { attempts: { type: array, items: { allOf: [{ $ref: "#/components/schemas/AttemptItem" }, { type: object, required: [title, forgiven], properties: { title: { type: string }, forgiven: { type: boolean } } }] } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/learners/{user}/forgive:
+    post:
+      summary: Let a learner start again with all quiz attempts
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/user" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/attempts:
+    post:
+      summary: Start a quiz, or continue the open attempt
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      responses:
+        "200": { description: The open attempt., content: { application/json: { schema: { $ref: "#/components/schemas/Attempt" } } } }
+        "201": { description: A new attempt., content: { application/json: { schema: { $ref: "#/components/schemas/Attempt" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/attempts/{id}:
+    get:
+      summary: An attempt, with the result once it is submitted
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The attempt., content: { application/json: { schema: { $ref: "#/components/schemas/Attempt" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Save answers without submitting them
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [answers], properties: { answers: { type: array, items: { $ref: "#/components/schemas/Answer" } } } } } } }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/attempts/{id}/submit:
+    post:
+      summary: Submit an attempt
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [answers], properties: { answers: { type: array, items: { $ref: "#/components/schemas/Answer" } } } } } } }
+      responses:
+        "200": { description: The result., content: { application/json: { schema: { $ref: "#/components/schemas/Attempt" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/courses:
+    get:
+      summary: Progress by course. Instructors see only their own
+      parameters: [{ $ref: "#/components/parameters/after" }]
+      responses:
+        "200": { description: One page., content: { application/json: { schema: { type: object, required: [rows, next], properties: { rows: { type: array, items: { type: object, required: [id, name, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/people:
+    get:
+      summary: Progress by person
+      parameters: [{ $ref: "#/components/parameters/after" }]
+      responses:
+        "200": { description: One page., content: { application/json: { schema: { type: object, required: [rows, next], properties: { rows: { type: array, items: { type: object, required: [id, name, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/groups:
+    get:
+      summary: Progress by group
+      parameters: [{ $ref: "#/components/parameters/after" }]
+      responses:
+        "200": { description: One page., content: { application/json: { schema: { type: object, required: [rows, next], properties: { rows: { type: array, items: { type: object, required: [id, name, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/export:
+    get:
+      summary: Download the progress of each person in each course
+      parameters: [{ name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }, { name: course, in: query, schema: { type: integer } }, { name: user, in: query, schema: { type: integer } }, { name: group, in: query, schema: { type: integer } }]
+      responses:
+        "200": { description: The file. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/events:
+    get:
+      summary: Who did what, newest first
+      parameters: [{ name: before, in: query, schema: { type: integer } }]
+      responses:
+        "200": { description: One page., content: { application/json: { schema: { type: object, required: [events, next], properties: { events: { type: array, items: { type: object, required: [id, created_at, actor_name, action, target_name, details], properties: { id: { type: integer }, created_at: { type: string, format: date-time }, actor_name: { type: string }, action: { type: string }, target_name: { type: string }, details: { type: object } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/users/import:
+    post:
+      summary: Add people from a CSV or Excel file. Nothing is saved if any row has a problem
+      parameters: [{ name: preview, in: query, description: Check the file without saving anything., schema: { type: string } }]
+      requestBody: { required: true, content: { application/octet-stream: {} } }
+      responses:
+        "200": { description: What happened, or would happen., content: { application/json: { schema: { type: object, required: [new, existing, saved, problems], properties: { new: { type: integer }, existing: { type: integer }, saved: { type: boolean }, problems: { type: array, items: { type: object, required: [row, error, value], properties: { row: { type: integer }, error: { type: string }, value: { type: string } } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/users/export:
+    get:
+      summary: Download all users
+      parameters: [{ name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }]
+      responses:
+        "200": { description: The file. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/branding:
+    get:
+      summary: Name, color and logo. Needs no session
+      responses:
+        "200": { description: The branding., content: { application/json: { schema: { $ref: "#/components/schemas/Branding" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change the branding
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, color], properties: { name: { type: string }, color: { type: string }, logo_id: { type: [string, "null"], format: uuid }, remove_logo: { type: boolean } } } } } }
+      responses:
+        "200": { description: The branding., content: { application/json: { schema: { $ref: "#/components/schemas/Branding" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/branding/logo:
+    get:
+      summary: The logo. Needs no session
+      responses:
+        "200": { description: The picture. }
+        "302": { description: The picture is on the storage service. }
         default: { $ref: "#/components/responses/Error" }

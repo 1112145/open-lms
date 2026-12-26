@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/quiz"
 )
 
 func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -84,11 +85,12 @@ func (s *server) myCourse(w http.ResponseWriter, r *http.Request, u store.User) 
 }
 
 // openLesson checks that the learner has the course and has reached the lesson.
-func openLesson(r *http.Request, q *store.Queries, user int64) (course, lesson int64, err error) {
+func openLesson(r *http.Request, q *store.Queries, user int64) (course int64, lesson myLesson, err error) {
 	if course, err = pathID(r, "id"); err != nil {
 		return
 	}
-	if lesson, err = pathID(r, "lesson"); err != nil {
+	id, err := pathID(r, "lesson")
+	if err != nil {
 		return
 	}
 	_, lessons, err := outline(r, q, user, course)
@@ -96,11 +98,11 @@ func openLesson(r *http.Request, q *store.Queries, user int64) (course, lesson i
 		return
 	}
 	for _, l := range lessons {
-		if l.ID == lesson {
+		if l.ID == id {
 			if l.Locked {
 				err = errLocked
 			}
-			return
+			return course, l, err
 		}
 	}
 	return course, lesson, errNotFound
@@ -111,12 +113,12 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	l, err := s.q.PublishedLesson(r.Context(), store.PublishedLessonParams{CourseID: course, LessonID: lesson})
+	l, err := s.q.PublishedLesson(r.Context(), store.PublishedLessonParams{CourseID: course, LessonID: lesson.ID})
 	if err != nil {
 		return err
 	}
 	// Remembered so that the learner can continue here next time.
-	if err := s.q.SetLastLesson(r.Context(), store.SetLastLessonParams{UserID: u.ID, CourseID: course, LessonID: &lesson}); err != nil {
+	if err := s.q.SetLastLesson(r.Context(), store.SetLastLessonParams{UserID: u.ID, CourseID: course, LessonID: &lesson.ID}); err != nil {
 		return err
 	}
 	out := struct {
@@ -127,7 +129,13 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		URL      string    `json:"url"`
 		File     *fileInfo `json:"file"`
 		MustPlay bool      `json:"must_play"`
-	}{l.LessonID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay}
+		Quiz     *myQuiz   `json:"quiz"`
+	}{l.LessonID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil}
+	if l.Kind == "quiz" {
+		if out.Quiz, err = s.quizState(r.Context(), u.ID, course, l); err != nil {
+			return err
+		}
+	}
 	if l.FileID != nil {
 		out.File = &fileInfo{*l.FileID, l.FileName, l.ContentType}
 	}
@@ -148,11 +156,11 @@ func (s *server) completeLesson(w http.ResponseWriter, r *http.Request, u store.
 		if err != nil {
 			return err
 		}
-		n, err := q.CompleteLesson(r.Context(), store.CompleteLessonParams{UserID: u.ID, CourseID: course, LessonID: lesson})
-		if err != nil || n == 0 {
-			return err
+		if lesson.Kind == "quiz" {
+			// Only passing the quiz completes it.
+			return errQuizNotPassed
 		}
-		return q.CountLesson(r.Context(), store.CountLessonParams{UserID: u.ID, CourseID: course})
+		return quiz.CompleteLesson(r.Context(), q, u.ID, course, lesson.ID)
 	})
 	if err != nil {
 		return err

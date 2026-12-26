@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/content"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/quiz"
 )
 
 const (
@@ -237,12 +239,18 @@ func (s *server) deleteCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	// A published course has learners and their results, so it cannot be deleted.
-	n, err := s.q.DeleteDraftCourse(r.Context(), c.ID)
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		n, err := q.DeleteDraftCourse(r.Context(), c.ID)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errPublished
+		}
+		return logEvent(r.Context(), q, u, "course.deleted", c.Title, nil)
+	})
 	if err != nil {
 		return err
-	}
-	if n == 0 {
-		return errPublished
 	}
 	return noContent(w)
 }
@@ -379,10 +387,16 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 		if n == 0 {
 			return errNoLessons
 		}
+		if err := publishQuizzes(ctx, q, c.ID); err != nil {
+			return err
+		}
 		if err := q.MarkPublished(ctx, store.MarkPublishedParams{ID: c.ID, LessonCount: int32(n)}); err != nil {
 			return err
 		}
-		return q.RecountProgress(ctx, store.RecountProgressParams{CourseID: c.ID, LessonCount: int32(n)})
+		if err := q.RecountProgress(ctx, store.RecountProgressParams{CourseID: c.ID, LessonCount: int32(n)}); err != nil {
+			return err
+		}
+		return logEvent(ctx, q, u, "course.published", c.Title, nil)
 	})
 	if err != nil {
 		return err
@@ -404,7 +418,7 @@ func (s *server) createLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	title, ok := cleanName(in.Title)
-	if !ok || !slices.Contains([]string{"page", "file", "embed"}, in.Kind) {
+	if !ok || !slices.Contains([]string{"page", "file", "embed", "quiz"}, in.Kind) {
 		return errInvalid
 	}
 	var id int64
@@ -450,14 +464,23 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		return err
 	}
 	out := struct {
-		ID       int64     `json:"id"`
-		Title    string    `json:"title"`
-		Kind     string    `json:"kind"`
-		Body     string    `json:"body"`
-		URL      string    `json:"url"`
-		File     *fileInfo `json:"file"`
-		MustPlay bool      `json:"must_play"`
-	}{l.ID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay}
+		ID       int64          `json:"id"`
+		Title    string         `json:"title"`
+		Kind     string         `json:"kind"`
+		Body     string         `json:"body"`
+		URL      string         `json:"url"`
+		File     *fileInfo      `json:"file"`
+		MustPlay bool           `json:"must_play"`
+		Quiz     *quiz.Settings `json:"quiz"`
+	}{l.ID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil}
+	if l.Kind == "quiz" {
+		out.Quiz = &quiz.Settings{QuestionIDs: []int64{}, PassScore: 80, Shuffle: true}
+		if l.Quiz != nil {
+			if err := json.Unmarshal(l.Quiz, out.Quiz); err != nil {
+				return err
+			}
+		}
+	}
 	if l.FileID != nil {
 		f, err := s.q.FileInBranch(r.Context(), store.FileInBranchParams{ID: *l.FileID, BranchID: u.BranchID})
 		if err != nil {
@@ -483,6 +506,7 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		URL      string
 		FileID   *uuid.UUID `json:"file_id"`
 		MustPlay bool       `json:"must_play"`
+		Quiz     *quiz.Settings
 	}](r)
 	if err != nil {
 		return err
@@ -502,6 +526,10 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		if update.Url, ok = content.EmbedURL(in.URL, own.Host); !ok {
 			return errBadURL
 		}
+	case l.Kind == "quiz" && in.Quiz != nil:
+		if !in.Quiz.Valid() {
+			return errInvalid
+		}
 	case l.Kind == "file" && in.FileID != nil:
 		f, err := s.q.FileInBranch(r.Context(), store.FileInBranchParams{ID: *in.FileID, BranchID: u.BranchID})
 		if err != nil {
@@ -515,10 +543,16 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 	}
 	err = s.changeCourse(r, c.ID, func(q *store.Queries) error {
 		n, err := q.UpdateLesson(r.Context(), update)
-		if err == nil && n == 0 {
-			err = errNotFound
+		if err != nil {
+			return err
 		}
-		return err
+		if n == 0 {
+			return errNotFound
+		}
+		if l.Kind != "quiz" || in.Quiz == nil {
+			return nil
+		}
+		return saveQuiz(r.Context(), q, c.ID, l.ID, *in.Quiz)
 	})
 	if err != nil {
 		return err

@@ -33,7 +33,9 @@ SELECT course_id FROM enrollments WHERE user_id = @user_id AND course_id = @cour
 INSERT INTO lesson_progress (user_id, course_id, lesson_id) VALUES (@user_id, @course_id, @lesson_id)
 ON CONFLICT DO NOTHING;
 
--- name: CountLesson :exec
+-- name: CountLesson :one
+-- Returns true when this lesson completed the course.
 UPDATE enrollments e SET lessons_done = e.lessons_done + 1,
   completed_at = coalesce(e.completed_at, CASE WHEN e.lessons_done + 1 >= c.published_lesson_count THEN now() END)
-FROM courses c WHERE c.id = e.course_id AND e.user_id = @user_id AND e.course_id = @course_id;
+FROM courses c WHERE c.id = e.course_id AND e.user_id = @user_id AND e.course_id = @course_id
+RETURNING coalesce(e.completed_at = now(), false)::boolean AS completed;

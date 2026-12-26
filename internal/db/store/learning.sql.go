@@ -31,10 +31,11 @@ func (q *Queries) CompleteLesson(ctx context.Context, arg CompleteLessonParams) 
 	return result.RowsAffected(), nil
 }
 
-const countLesson = `-- name: CountLesson :exec
+const countLesson = `-- name: CountLesson :one
 UPDATE enrollments e SET lessons_done = e.lessons_done + 1,
   completed_at = coalesce(e.completed_at, CASE WHEN e.lessons_done + 1 >= c.published_lesson_count THEN now() END)
 FROM courses c WHERE c.id = e.course_id AND e.user_id = $1 AND e.course_id = $2
+RETURNING coalesce(e.completed_at = now(), false)::boolean AS completed
 `
 
 type CountLessonParams struct {
@@ -42,9 +43,12 @@ type CountLessonParams struct {
 	CourseID int64
 }
 
-func (q *Queries) CountLesson(ctx context.Context, arg CountLessonParams) error {
-	_, err := q.db.Exec(ctx, countLesson, arg.UserID, arg.CourseID)
-	return err
+// Returns true when this lesson completed the course.
+func (q *Queries) CountLesson(ctx context.Context, arg CountLessonParams) (bool, error) {
+	row := q.db.QueryRow(ctx, countLesson, arg.UserID, arg.CourseID)
+	var completed bool
+	err := row.Scan(&completed)
+	return completed, err
 }
 
 const lockEnrollment = `-- name: LockEnrollment :one
@@ -200,7 +204,7 @@ func (q *Queries) MyLessons(ctx context.Context, arg MyLessonsParams) ([]MyLesso
 }
 
 const publishedLesson = `-- name: PublishedLesson :one
-SELECT l.course_id, l.lesson_id, l.position, l.chapter_title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play, coalesce(f.name, '') AS file_name, coalesce(f.content_type, '') AS content_type
+SELECT l.course_id, l.lesson_id, l.position, l.chapter_title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play, l.quiz, coalesce(f.name, '') AS file_name, coalesce(f.content_type, '') AS content_type
 FROM published_lessons l LEFT JOIN files f ON f.id = l.file_id
 WHERE l.course_id = $1 AND l.lesson_id = $2
 `
@@ -221,6 +225,7 @@ type PublishedLessonRow struct {
 	FileID       *uuid.UUID
 	Url          string
 	MustPlay     bool
+	Quiz         []byte
 	FileName     string
 	ContentType  string
 }
@@ -239,6 +244,7 @@ func (q *Queries) PublishedLesson(ctx context.Context, arg PublishedLessonParams
 		&i.FileID,
 		&i.Url,
 		&i.MustPlay,
+		&i.Quiz,
 		&i.FileName,
 		&i.ContentType,
 	)

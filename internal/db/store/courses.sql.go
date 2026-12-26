@@ -210,7 +210,8 @@ func (q *Queries) EnsureCategory(ctx context.Context, arg EnsureCategoryParams) 
 
 const incompleteLessons = `-- name: IncompleteLessons :many
 SELECT title FROM lessons
-WHERE course_id = $1 AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = ''))
+WHERE course_id = $1 AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = '')
+  OR (kind = 'quiz' AND coalesce(jsonb_array_length(quiz -> 'question_ids'), 0) = 0))
 ORDER BY position
 `
 
@@ -236,7 +237,7 @@ func (q *Queries) IncompleteLessons(ctx context.Context, courseID int64) ([]stri
 }
 
 const lesson = `-- name: Lesson :one
-SELECT id, course_id, chapter_id, position, title, kind, body, file_id, url, must_play FROM lessons WHERE id = $1 AND course_id = $2
+SELECT id, course_id, chapter_id, position, title, kind, body, file_id, url, must_play, quiz FROM lessons WHERE id = $1 AND course_id = $2
 `
 
 type LessonParams struct {
@@ -258,6 +259,7 @@ func (q *Queries) Lesson(ctx context.Context, arg LessonParams) (Lesson, error) 
 		&i.FileID,
 		&i.Url,
 		&i.MustPlay,
+		&i.Quiz,
 	)
 	return i, err
 }
