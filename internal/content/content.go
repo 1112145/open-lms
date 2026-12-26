@@ -4,6 +4,7 @@ package content
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -30,11 +31,14 @@ func CleanHTML(s string) string { return policy.Sanitize(s) }
 var youtubeID = regexp.MustCompile(`^[\w-]{6,20}$`)
 
 // EmbedURL checks an address to show inside a lesson. YouTube links are turned into the form
-// that YouTube allows inside other pages. ownHost is refused, because an embedded page of our
-// own could act for the learner.
-func EmbedURL(raw, ownHost string) (string, bool) {
+// that YouTube allows inside other pages. The site's own hosts are refused, because an embedded
+// page of our own could act for the learner.
+func EmbedURL(raw string, own ...string) (string, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.EqualFold(u.Host, ownHost) {
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return "", false
+	}
+	if slices.ContainsFunc(own, func(host string) bool { return strings.EqualFold(u.Host, host) }) {
 		return "", false
 	}
 	var id string

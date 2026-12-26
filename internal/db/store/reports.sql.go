@@ -13,19 +13,25 @@ import (
 )
 
 const branding = `-- name: Branding :one
-SELECT display_name, color, logo_id FROM branches WHERE id = $1
+SELECT display_name, color, logo_id, domain FROM branches WHERE id = $1
 `
 
 type BrandingRow struct {
 	DisplayName string
 	Color       string
 	LogoID      *uuid.UUID
+	Domain      string
 }
 
 func (q *Queries) Branding(ctx context.Context, id int64) (BrandingRow, error) {
 	row := q.db.QueryRow(ctx, branding, id)
 	var i BrandingRow
-	err := row.Scan(&i.DisplayName, &i.Color, &i.LogoID)
+	err := row.Scan(
+		&i.DisplayName,
+		&i.Color,
+		&i.LogoID,
+		&i.Domain,
+	)
 	return i, err
 }
 
@@ -130,6 +136,17 @@ func (q *Queries) CreateUsers(ctx context.Context, arg CreateUsersParams) ([]Cre
 		return nil, err
 	}
 	return items, nil
+}
+
+const domain = `-- name: Domain :one
+SELECT domain FROM branches WHERE id = $1
+`
+
+func (q *Queries) Domain(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRow(ctx, domain, id)
+	var domain string
+	err := row.Scan(&domain)
+	return domain, err
 }
 
 const ensureGroup = `-- name: EnsureGroup :one
@@ -450,13 +467,14 @@ func (q *Queries) LogEvent(ctx context.Context, arg LogEventParams) error {
 }
 
 const mainBranding = `-- name: MainBranding :one
-SELECT b.display_name, b.color, f.id AS logo_id FROM branches b
+SELECT b.display_name, b.color, b.domain, f.id AS logo_id FROM branches b
 LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.slug = 'main'
 `
 
 type MainBrandingRow struct {
 	DisplayName string
 	Color       string
+	Domain      string
 	LogoID      *uuid.UUID
 }
 
@@ -464,7 +482,12 @@ type MainBrandingRow struct {
 func (q *Queries) MainBranding(ctx context.Context) (MainBrandingRow, error) {
 	row := q.db.QueryRow(ctx, mainBranding)
 	var i MainBrandingRow
-	err := row.Scan(&i.DisplayName, &i.Color, &i.LogoID)
+	err := row.Scan(
+		&i.DisplayName,
+		&i.Color,
+		&i.Domain,
+		&i.LogoID,
+	)
 	return i, err
 }
 
@@ -541,13 +564,14 @@ func (q *Queries) PeopleReport(ctx context.Context, arg PeopleReportParams) ([]P
 }
 
 const setBranding = `-- name: SetBranding :exec
-UPDATE branches SET display_name = $1, color = $2, logo_id = $3 WHERE id = $4
+UPDATE branches SET display_name = $1, color = $2, logo_id = $3, domain = $4 WHERE id = $5
 `
 
 type SetBrandingParams struct {
 	DisplayName string
 	Color       string
 	LogoID      *uuid.UUID
+	Domain      string
 	ID          int64
 }
 
@@ -556,6 +580,7 @@ func (q *Queries) SetBranding(ctx context.Context, arg SetBrandingParams) error 
 		arg.DisplayName,
 		arg.Color,
 		arg.LogoID,
+		arg.Domain,
 		arg.ID,
 	)
 	return err

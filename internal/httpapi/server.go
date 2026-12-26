@@ -70,6 +70,7 @@ func (s *server) routes() []route {
 		{"GET", "/api/users", needs(auth.ManageUsers), s.listUsers},
 		{"POST", "/api/users", needs(auth.ManageUsers), s.createUser},
 		{"PUT", "/api/users/{id}", needs(auth.ManageUsers), s.updateUser},
+		{"POST", "/api/users/{id}/password-link", needs(auth.ManageUsers), s.createPasswordLink},
 
 		{"GET", "/api/groups", needs(auth.ManageGroups), s.listGroups},
 		{"POST", "/api/groups", needs(auth.ManageGroups), s.createGroup},
@@ -243,6 +244,7 @@ var (
 	errAttemptOver      = apiError{http.StatusConflict, "attempt_over"}
 	errBadFile          = apiError{http.StatusBadRequest, "bad_file"}
 	errBadColor         = apiError{http.StatusBadRequest, "bad_color"}
+	errBadDomain        = apiError{http.StatusBadRequest, "bad_domain"}
 	errLocked           = apiError{http.StatusForbidden, "lesson_locked"}
 )
 
@@ -285,7 +287,7 @@ func decode[T any](r *http.Request) (T, error) {
 func (s *server) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
 		// The last address is the one our own proxy added.
-		all := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		all := strings.Split(strings.Join(r.Header.Values(s.cfg.ClientIPHeader), ","), ",")
 		if ip := strings.TrimSpace(all[len(all)-1]); ip != "" {
 			return ip
 		}

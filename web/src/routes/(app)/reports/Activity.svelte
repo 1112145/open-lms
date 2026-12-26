@@ -11,7 +11,18 @@
     actor_name: string;
     action: string;
     target_name: string;
-    details: { count?: number; person?: string; before?: string; role?: Role; disabled?: boolean };
+    details: {
+      count?: number;
+      names?: string[];
+      person?: string;
+      course?: string;
+      before?: string;
+      role?: Role;
+      disabled?: boolean;
+      color?: string;
+      domain?: string;
+      logo?: boolean;
+    };
   };
   type Page = { events: Event[]; next: number | null };
   let list = $state<Page>();
@@ -25,19 +36,22 @@
   onMount(() => void load());
 
   function describe(e: Event): string {
-    const key = `event_${e.action.replaceAll('.', '_')}`;
-    const { count = 0, person = '', before = '', role, disabled } = e.details;
+    const { count = 0, names = [], person = '', course = '', before = '', role, disabled, color, domain, logo } = e.details;
+    // One person is named in the sentence, and several are listed after it.
+    const one = count === 1 && names.length === 1;
+    const key = `event_${e.action.replaceAll('.', '_')}${one ? '_one' : ''}`;
     if (!(key in en)) return e.action;
-    const changes =
-      e.action !== 'user.updated'
-        ? []
-        : [
-            ...(before ? [t('change_name', { before })] : []),
-            ...(role ? [t('change_role', { role: t(role) })] : []),
-            ...(disabled === undefined ? [] : [t(disabled ? 'change_disabled' : 'change_enabled')]),
-          ];
-    const text = t(key as MessageKey, { target: e.target_name, count, person, before });
-    return changes.length ? `${text}: ${changes.join(', ')}` : text;
+    const more = [
+      ...(one ? [] : names),
+      ...(before && e.action !== 'group.renamed' ? [t('change_name', { before })] : []),
+      ...(role ? [e.action === 'user.created' ? t(role) : t('change_role', { role: t(role) })] : []),
+      ...(disabled === undefined ? [] : [t(disabled ? 'change_disabled' : 'change_enabled')]),
+      ...(color ? [t('change_color', { color })] : []),
+      ...(domain === undefined ? [] : [t(domain ? 'change_domain' : 'change_no_domain', { domain })]),
+      ...(logo === undefined ? [] : [t(logo ? 'change_logo' : 'change_no_logo')]),
+    ];
+    const text = t(key as MessageKey, { target: e.target_name, count, person: one ? names[0]! : person, course, before });
+    return more.length ? `${text}: ${more.join(', ')}` : text;
   }
 </script>
 

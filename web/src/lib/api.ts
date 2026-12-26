@@ -182,22 +182,62 @@ export type MyCourse = {
   lessons: MyLesson[];
 };
 
+type UploadTarget = { url: string; headers: Record<string, string>; parts: boolean };
+
 /** Uploads a file and reports progress from 0 to 1. */
 export async function upload(file: File, onprogress: (part: number) => void): Promise<FileInfo> {
-  const { id, upload } = await api<{ id: string; upload: { url: string; headers: Record<string, string> } }>(
-    'POST',
-    '/api/files',
-    { name: file.name, content_type: file.type || 'application/octet-stream', size: file.size },
-  );
+  const { id, upload } = await api<{ id: string; upload: UploadTarget }>('POST', '/api/files', {
+    name: file.name,
+    content_type: file.type || 'application/octet-stream',
+    size: file.size,
+  });
+  const report = (bytes: number) => onprogress(bytes / file.size);
+  await (upload.parts ? sendParts(upload, file, report) : send(upload, upload.url, file, report));
+  return api<FileInfo>('POST', `/api/files/${id}/finish`);
+}
+
+function send({ headers }: UploadTarget, url: string, body: Blob, onprogress: (bytes: number) => void): Promise<void> {
   // fetch cannot report how much has been sent.
-  await new Promise<void>((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', upload.url);
-    for (const [name, value] of Object.entries(upload.headers)) xhr.setRequestHeader(name, value);
-    xhr.upload.onprogress = (e) => onprogress(e.loaded / e.total);
+    xhr.open('PUT', url);
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (e) => onprogress(e.loaded);
     xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new ApiError(xhr.status, 'upload_failed')));
     xhr.onerror = () => reject(new ApiError(0, 'upload_failed'));
-    xhr.send(file);
+    xhr.send(body);
   });
-  return api<FileInfo>('POST', `/api/files/${id}/finish`);
+}
+
+const KB = 1024;
+const MB = 1024 * KB;
+
+/**
+ * Sends a file in parts, because proxies often limit the size and duration of a request. The parts
+ * grow until one takes about ten seconds. A part that fails is sent again in smaller pieces.
+ */
+async function sendParts(target: UploadTarget, file: File, onprogress: (bytes: number) => void) {
+  let size = 256 * KB;
+  let largest = 32 * MB;
+  let failures = 0;
+  for (let offset = 0; offset < file.size; ) {
+    const part = file.slice(offset, offset + size);
+    const start = performance.now();
+    try {
+      await send(target, `${target.url}?offset=${offset}`, part, (bytes) => onprogress(offset + bytes));
+    } catch (err) {
+      const { status } = err as ApiError;
+      const temporary = [0, 408, 413, 429].includes(status) || status >= 500;
+      if (!temporary || ++failures > 5) throw err;
+      size = Math.max(Math.round(size / 4), 64 * KB);
+      // A proxy does not accept requests as large as this one.
+      if (status === 413) largest = size;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (failures - 1)));
+      continue;
+    }
+    failures = 0;
+    offset += part.size;
+    const seconds = (performance.now() - start) / 1000;
+    size = Math.round(Math.min(Math.max(size * Math.min(10 / seconds, 4), 64 * KB), largest));
+  }
 }

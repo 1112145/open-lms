@@ -1,7 +1,7 @@
 -- name: MyCourses :many
 SELECT c.id, c.published_title AS title, c.published_description AS description, c.published_lesson_count AS lesson_count,
-  e.lessons_done, e.due_at, e.completed_at, coalesce(k.name, '') AS category
-FROM enrollments e JOIN courses c ON c.id = e.course_id LEFT JOIN categories k ON k.id = c.category_id
+  e.lessons_done, e.due_at, e.completed_at, c.published_category AS category
+FROM enrollments e JOIN courses c ON c.id = e.course_id
 WHERE e.user_id = @user_id AND c.published_at IS NOT NULL
 ORDER BY (e.completed_at IS NOT NULL), e.due_at NULLS LAST, c.id;
 

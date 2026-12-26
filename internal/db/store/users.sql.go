@@ -9,29 +9,29 @@ import (
 	"context"
 )
 
-const activeUserIDs = `-- name: ActiveUserIDs :many
-SELECT id FROM users WHERE id = ANY($1::bigint[]) AND branch_id = $2 AND disabled_at IS NULL
+const activeUserNames = `-- name: ActiveUserNames :many
+SELECT name FROM users WHERE id = ANY($1::bigint[]) AND branch_id = $2 AND disabled_at IS NULL ORDER BY name
 `
 
-type ActiveUserIDsParams struct {
+type ActiveUserNamesParams struct {
 	Ids      []int64
 	BranchID int64
 }
 
-// Keeps only the users of this branch who can still sign in.
-func (q *Queries) ActiveUserIDs(ctx context.Context, arg ActiveUserIDsParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, activeUserIDs, arg.Ids, arg.BranchID)
+// Only of the users of this branch who can still sign in.
+func (q *Queries) ActiveUserNames(ctx context.Context, arg ActiveUserNamesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeUserNames, arg.Ids, arg.BranchID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []int64
+	var items []string
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var name string
+		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

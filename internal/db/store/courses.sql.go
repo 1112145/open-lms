@@ -47,7 +47,7 @@ func (q *Queries) CopyDraftLessons(ctx context.Context, courseID int64) (int64, 
 }
 
 const courseInBranch = `-- name: CourseInBranch :one
-SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count FROM courses WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count, published_category FROM courses WHERE id = $1 AND branch_id = $2
 `
 
 type CourseInBranchParams struct {
@@ -74,6 +74,7 @@ func (q *Queries) CourseInBranch(ctx context.Context, arg CourseInBranchParams) 
 		&i.PublishedDescription,
 		&i.PublishedOrdered,
 		&i.PublishedLessonCount,
+		&i.PublishedCategory,
 	)
 	return i, err
 }
@@ -433,8 +434,9 @@ func (q *Queries) LockEnrollments(ctx context.Context, courseID int64) error {
 
 const markPublished = `-- name: MarkPublished :exec
 UPDATE courses SET published_at = now(), published_title = title, published_description = description,
-  published_ordered = ordered, published_lesson_count = $1
-WHERE id = $2
+  published_ordered = ordered, published_lesson_count = $1,
+  published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), '')
+WHERE courses.id = $2
 `
 
 type MarkPublishedParams struct {

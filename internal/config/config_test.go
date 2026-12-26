@@ -11,8 +11,13 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.BaseURL != "https://lms.example.com" || !c.SecureCookies() || !c.TrustProxy || c.ListenAddr != ":8080" {
+	if c.BaseURL != "https://lms.example.com" || !c.SecureCookies() || !c.TrustProxy || c.ListenAddr != ":8080" || c.ClientIPHeader != "X-Forwarded-For" {
 		t.Errorf("unexpected config: %+v", c)
+	}
+	for domain, want := range map[string]string{"": "https://lms.example.com", "hoc.example.vn:8443": "https://hoc.example.vn:8443"} {
+		if got := c.SiteURL(domain); got != want {
+			t.Errorf("domain %q: got %s", domain, got)
+		}
 	}
 }
 

@@ -26,7 +26,10 @@ test('an administrator signs in and manages users', async ({ page }) => {
   const row = page.getByRole('row').filter({ hasText: `binh${id}@example.com` });
   await expect(row).toContainText('Invited');
 
+  // The link can be passed on by hand when email does not work.
   await row.getByRole('button', { name: 'Edit' }).click();
+  await form.getByRole('button', { name: 'Create a link' }).click();
+  await expect(form.getByLabel('Link for choosing a password')).toHaveValue(/^http:\/\/localhost:8090\/set-password#.{20}/);
   await form.getByLabel('Role').selectOption('instructor');
   await form.getByLabel('Can sign in').uncheck();
   await form.getByRole('button', { name: 'Save' }).click();

@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -302,6 +304,52 @@ func TestEvents(t *testing.T) {
 	}
 }
 
+// Reads the log like the page does, from the newest entry.
+func (c *client) events() []string {
+	c.a.t.Helper()
+	out := parse[struct {
+		Events []struct {
+			Action  string
+			Target  string `json:"target_name"`
+			Details json.RawMessage
+		}
+	}](c.a.t, c.want(200, "", "GET", "/api/events", ""))
+	var lines []string
+	for _, e := range out.Events {
+		lines = append(lines, e.Action+" "+e.Target+" "+string(e.Details))
+	}
+	return lines
+}
+
+func TestEventsNameWhoIsAffected(t *testing.T) {
+	a := newApp(t, nil)
+	a.addUser("admin@example.com", auth.Admin)
+	admin := a.signIn("admin@example.com")
+	person := func(name string) string {
+		return str(parse[created](t, admin.want(201, "", "POST", "/api/users", fmt.Sprintf(`{"email":"%s@example.com","name":%q,"role":"learner","locale":"vi"}`, name, name))).ID)
+	}
+	an, binh := person("An"), person("Binh")
+	kho := str(parse[created](t, admin.want(201, "", "POST", "/api/groups", `{"name":"Kho"}`)).ID)
+	path, id, _ := admin.newCourse(1)
+	admin.want(200, "", "POST", path+"/publish", "")
+	admin.want(204, "", "POST", "/api/groups/"+kho+"/members", `{"user_ids":[`+an+`]}`)
+	admin.assign(path, binh, kho)
+	admin.want(204, "", "DELETE", "/api/groups/"+kho+"/courses/"+str(id), "")
+	want := []string{
+		`group.course_removed Kho {"course":"An toàn lao động"}`,
+		`course.assigned An toàn lao động {"count":2,"names":["Kho","Binh"]}`,
+		`group.members_added Kho {"count":1,"names":["An"]}`,
+		`course.published An toàn lao động {}`,
+		`course.created An toàn lao động {}`,
+	}
+	if got := admin.events()[:len(want)]; !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if d := affected(30, make([]string, 30)); len(d["names"].([]string)) != 21 || d["count"] != 30 {
+		t.Errorf("a long list was not shortened: %v", d)
+	}
+}
+
 func TestBranding(t *testing.T) {
 	a := newApp(t, nil)
 	a.addUser("admin@example.com", auth.Admin)
@@ -329,6 +377,47 @@ func TestBranding(t *testing.T) {
 	if w := visitor.want(http.StatusOK, "", "GET", "/api/branding/logo", ""); !bytes.Equal(w.Body.Bytes(), png) || w.Header().Get("Content-Type") != "image/png" {
 		t.Errorf("wrong logo: %v", w.Header())
 	}
-	admin.want(200, "", "PUT", "/api/branding", `{"name":"Acme","color":"#1d4ed8","remove_logo":true}`)
+	admin.want(200, "", "PUT", "/api/branding", `{"name":"Acme Academy","color":"#1d4ed8","remove_logo":true}`)
 	visitor.want(404, "not_found", "GET", "/api/branding/logo", "")
+	want := []string{
+		`branding.changed Acme Academy {"logo":false}`,
+		`branding.changed Acme Academy {"before":"Acme"}`,
+		`branding.changed Acme {"logo":true,"color":"#1d4ed8","before":"Open LMS"}`,
+	}
+	if got := admin.events()[:len(want)]; !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestDomain(t *testing.T) {
+	a := newApp(t, nil)
+	a.addUser("admin@example.com", auth.Admin)
+	admin := a.signIn("admin@example.com")
+	set := func(status int, code, domain string) {
+		t.Helper()
+		admin.want(status, code, "PUT", "/api/branding", fmt.Sprintf(`{"name":"Acme","color":"#1d4ed8","domain":%q}`, domain))
+	}
+	for _, bad := range []string{"https://hoc.example.vn", "hoc.example.vn/lms", "-hoc.example.vn", "hoc..vn", "hoc.example.vn:", "hoc example", "evil.example@hoc.example.vn", strings.Repeat("a.", 130) + "vn"} {
+		set(400, "bad_domain", bad)
+	}
+	set(200, "", " Hoc.example.vn ")
+	link := func() string {
+		return admin.want(200, "", "POST", "/api/users/1/password-link", "").Body.String()
+	}
+	if b := link(); !strings.Contains(b, `"https://hoc.example.vn/set-password#`) {
+		t.Errorf("the link does not use the domain: %s", b)
+	}
+	// Changing something else keeps the domain.
+	admin.want(200, "", "PUT", "/api/branding", `{"name":"Acme","color":"#1d4ed8"}`)
+	if b := admin.want(200, "", "GET", "/api/branding", "").Body.String(); !strings.Contains(b, `"domain":"hoc.example.vn"`) {
+		t.Error(b)
+	}
+	path, _, _ := admin.newCourse(0)
+	chapter := parse[courseView](t, admin.want(200, "", "GET", path, "")).Chapters[0].ID
+	embed := path + "/lessons/" + str(admin.addLesson(path, chapter, "Page", "embed"))
+	admin.want(400, "bad_url", "PUT", embed, `{"title":"Page","url":"https://hoc.example.vn/users"}`)
+	set(200, "", "")
+	if b := link(); !strings.Contains(b, `"https://lms.example.com/set-password#`) {
+		t.Errorf("the link does not use BASE_URL again: %s", b)
+	}
 }

@@ -23,7 +23,8 @@
 
   beforeNavigate((navigation) => {
     // Closing the tab makes the browser ask in its own words.
-    if (dirty && (navigation.willUnload || !confirm(t('unsaved')))) navigation.cancel();
+    const busy = dirty || percent !== undefined;
+    if (busy && (navigation.willUnload || !confirm(t('unsaved')))) navigation.cancel();
   });
 
   async function submit(event: SubmitEvent) {

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { api, errorText, roles, type User } from '#lib/api.ts';
+  import { Action } from '#lib/action.svelte.ts';
+  import { api, roles, type User } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
-  import { i18n, t } from '#lib/i18n.svelte.ts';
+  import { formatTime, i18n, t } from '#lib/i18n.svelte.ts';
 
   type Props = { user: User | null; onsaved: (user: User) => void; onclose: () => void };
   let { user, onsaved, onclose }: Props = $props();
@@ -17,24 +18,35 @@
       enabled: !user?.disabled,
     })),
   );
-  let error = $state('');
-  let busy = $state(false);
+  let password = $state<{ link: string; expires_at: string }>();
+  let copied = $state(false);
+  let linkField = $state<HTMLInputElement>();
+  const action = new Action();
 
-  async function submit(event: SubmitEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault();
-    busy = true;
-    error = '';
     const { email, name, role, locale, enabled } = form;
-    try {
+    void action.run(async () =>
       onsaved(
         user
           ? await api<User>('PUT', `/api/users/${user.id}`, { name, role, disabled: !enabled })
           : await api<User>('POST', '/api/users', { email, name, role, locale }),
-      );
-    } catch (err) {
-      error = errorText(err);
-    } finally {
-      busy = false;
+      ),
+    );
+  }
+
+  const createLink = () =>
+    action.run(async () => {
+      password = await api('POST', `/api/users/${user!.id}/password-link`);
+    });
+
+  async function copy() {
+    linkField!.select();
+    try {
+      await navigator.clipboard.writeText(password!.link);
+      copied = true;
+    } catch {
+      // Browsers allow this only over HTTPS. The link is selected now, so Ctrl+C copies it.
     }
   }
 </script>
@@ -64,10 +76,24 @@
         </select>
       </label>
     {/if}
-    {#if error}<p class="text-red-700" role="alert">{error}</p>{/if}
+    {#if user && !user.disabled}
+      <div class="rounded-md bg-stone-100 p-3 text-sm">
+        {#if password}
+          <label class="block font-medium">{t('password_link')}
+            <input class="field font-normal" readonly bind:this={linkField} value={password.link} onfocus={(e) => e.currentTarget.select()} />
+          </label>
+          <p class="mt-1 text-stone-600">{t('password_link_valid', { time: formatTime(password.expires_at) })}</p>
+          <button type="button" class="button-plain mt-2" onclick={copy}>{t(copied ? 'copied' : 'copy')}</button>
+        {:else}
+          <p>{t('password_link_hint')}</p>
+          <button type="button" class="button-plain mt-2" disabled={action.busy} onclick={createLink}>{t('create_password_link')}</button>
+        {/if}
+      </div>
+    {/if}
+    {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
     <div class="flex justify-end gap-3 pt-2">
       <button type="button" class="button-plain" onclick={onclose}>{t('cancel')}</button>
-      <button class="button" disabled={busy}>{t(user ? 'save' : 'send_invitation')}</button>
+      <button class="button" disabled={action.busy}>{t(user ? 'save' : 'send_invitation')}</button>
     </div>
   </form>
 </Dialog>

@@ -176,7 +176,7 @@ func TestSetPassword(t *testing.T) {
 	signedIn := a.signIn("an@example.com")
 	newLink := func(life time.Duration) string {
 		t.Helper()
-		link, err := jobs.PasswordLink(t.Context(), a.q, "", u.ID, life)
+		link, _, err := jobs.PasswordLink(t.Context(), a.q, a.cfg, u, life)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,6 +196,42 @@ func TestSetPassword(t *testing.T) {
 	signedIn.want(401, "not_signed_in", "GET", "/api/me", "")
 	c.want(401, "wrong_email_or_password", "POST", "/api/auth/login", `{"email":"an@example.com","password":"`+password+`"}`)
 	c.want(200, "", "POST", "/api/auth/login", `{"email":"an@example.com","password":"a brand new one"}`)
+}
+
+func TestPasswordLinkFromAdministrator(t *testing.T) {
+	a := newApp(t, nil)
+	a.addUser("admin@example.com", auth.Admin)
+	admin := a.signIn("admin@example.com")
+	an := parse[created](t, admin.want(201, "", "POST", "/api/users", `{"email":"an@example.com","name":"An","role":"learner","locale":"vi"}`)).ID
+	path := "/api/users/" + str(an)
+	link := func() (token string, life time.Duration) {
+		t.Helper()
+		out := parse[struct {
+			Link      string
+			ExpiresAt time.Time `json:"expires_at"`
+		}](t, admin.want(200, "", "POST", path+"/password-link", ""))
+		token, ok := strings.CutPrefix(out.Link, "https://lms.example.com/set-password#")
+		if !ok {
+			t.Errorf("unexpected link: %s", out.Link)
+		}
+		return token, time.Until(out.ExpiresAt).Round(time.Hour)
+	}
+	c := &client{a: a}
+	token, life := link()
+	if life != 7*24*time.Hour {
+		t.Errorf("an invited person's link works for %s", life)
+	}
+	c.want(204, "", "POST", "/api/auth/set-password", `{"token":"`+token+`","password":"`+password+`"}`)
+	a.signIn("an@example.com")
+	if _, life = link(); life != time.Hour {
+		t.Errorf("a link for a new password works for %s", life)
+	}
+	if b := admin.want(200, "", "GET", "/api/events", "").Body.String(); strings.Count(b, `"user.link_created"`) != 2 || strings.Contains(b, token) {
+		t.Errorf("unexpected log: %s", b)
+	}
+	admin.want(200, "", "PUT", path, `{"name":"An","role":"learner","disabled":true}`)
+	admin.want(400, "invalid_input", "POST", path+"/password-link", "")
+	admin.want(404, "not_found", "POST", "/api/users/9999/password-link", "")
 }
 
 func TestForgotPasswordRevealsNothing(t *testing.T) {
@@ -309,11 +345,19 @@ func TestClientIP(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "10.0.0.1:1234"
 	r.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.9")
-	if ip := (&server{}).clientIP(r); ip != "10.0.0.1" {
-		t.Errorf("without a trusted proxy: %s", ip)
-	}
-	if ip := (&server{cfg: config.Config{TrustProxy: true}}).clientIP(r); ip != "203.0.113.9" {
-		t.Errorf("behind a trusted proxy: %s", ip)
+	r.Header.Set("CF-Connecting-IP", "198.51.100.7")
+	for _, c := range []struct {
+		cfg  config.Config
+		want string
+	}{
+		{config.Config{ClientIPHeader: "X-Forwarded-For"}, "10.0.0.1"},
+		{config.Config{TrustProxy: true, ClientIPHeader: "X-Forwarded-For"}, "203.0.113.9"},
+		{config.Config{TrustProxy: true, ClientIPHeader: "CF-Connecting-IP"}, "198.51.100.7"},
+		{config.Config{TrustProxy: true, ClientIPHeader: "X-Real-IP"}, "10.0.0.1"},
+	} {
+		if ip := (&server{cfg: c.cfg}).clientIP(r); ip != c.want {
+			t.Errorf("%+v: got %s, want %s", c.cfg, ip, c.want)
+		}
 	}
 }
 

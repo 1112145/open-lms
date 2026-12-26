@@ -27,10 +27,10 @@ test('people are imported, and show up in reports and activity', async ({ page }
   await page.getByRole('link', { name: 'Export to Excel' }).click();
   expect((await download).suggestedFilename()).toMatch(/^progress-.*\.xlsx$/);
   await page.getByRole('link', { name: 'Activity' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: `Admin ${id} imported 2 users` })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: `Admin ${id} imported 2 users: Đỗ An ${id}, Bình` })).toBeVisible();
 });
 
-test('the name and color are changed', async ({ page }) => {
+test('the name, color and domain are changed', async ({ page }) => {
   await signInAsNewAdmin(page, 'Brand');
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByLabel('Color of buttons and links').fill('#ffee00');
@@ -38,8 +38,14 @@ test('the name and color are changed', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('hard to read');
   await page.getByLabel('Color of buttons and links').fill('#1d4ed8');
   await page.getByLabel('Name', { exact: true }).fill('Acme Academy');
+  await page.getByLabel('Your own domain').fill('not a domain');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert')).toContainText('not a domain');
+  // Other tests use the links as well, so this has to be the address they already have.
+  await page.getByLabel('Your own domain').fill('http://LOCALHOST:8090/users');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(page.getByLabel('Your own domain')).toHaveValue('localhost:8090');
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCSS('background-color', 'rgb(29, 78, 216)');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveTitle('Sign in · Acme Academy');

@@ -13,7 +13,7 @@ SELECT id, name FROM groups WHERE id = @id AND branch_id = @branch_id;
 -- name: LockGroup :one
 -- Assigning a course and adding a member both lock the group. Otherwise someone who joins at
 -- the moment a course is assigned could miss it.
-SELECT id FROM groups WHERE id = @id AND branch_id = @branch_id FOR NO KEY UPDATE;
+SELECT name FROM groups WHERE id = @id AND branch_id = @branch_id FOR NO KEY UPDATE;
 
 -- name: CreateGroup :one
 INSERT INTO groups (branch_id, name) VALUES (@branch_id, @name) RETURNING id, name;
@@ -48,6 +48,9 @@ ON CONFLICT (group_id, course_id) DO UPDATE SET due_at = excluded.due_at;
 -- name: RemoveGroupCourse :execrows
 DELETE FROM group_courses WHERE group_id = @group_id AND course_id = @course_id;
 
+-- name: CourseTitle :one
+SELECT title FROM courses WHERE id = @id;
+
 -- name: Enroll :many
 -- Returns only the people who did not have the course yet. Progress from an earlier
 -- assignment counts again.
@@ -76,7 +79,7 @@ FROM enrollments e JOIN users u ON u.id = e.user_id
 WHERE e.course_id = @course_id AND e.user_id > @after_id ORDER BY e.user_id LIMIT @max_rows;
 
 -- name: AssignmentEmail :one
-SELECT u.name, u.email, u.locale, c.id AS course_id, c.published_title AS title, e.due_at
-FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id
+SELECT u.name, u.email, u.locale, b.domain, c.id AS course_id, c.published_title AS title, e.due_at
+FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id JOIN branches b ON b.id = u.branch_id
 WHERE e.user_id = @user_id AND e.course_id = @course_id
   AND u.disabled_at IS NULL AND e.completed_at IS NULL AND c.published_at IS NOT NULL;

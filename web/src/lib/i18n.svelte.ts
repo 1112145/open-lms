@@ -13,9 +13,10 @@ export const i18n = {
     document.documentElement.lang = locale;
     localStorage.setItem('locale', locale);
   },
-  /** Before anyone signs in, use the language chosen last time on this device. */
+  /** Before anyone signs in, use the language chosen last time on this device, or the browser's. */
   restore() {
-    i18n.set(localStorage.getItem('locale') === 'vi' ? 'vi' : 'en');
+    const known = localStorage.getItem('locale') ?? navigator.language;
+    i18n.set(known.startsWith('vi') ? 'vi' : 'en');
   },
 };
 

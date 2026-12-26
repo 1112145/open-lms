@@ -5,7 +5,7 @@
   import { brand, type Brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
 
-  let form = $state(untrack(() => ({ name: brand.name, color: brand.color })));
+  let form = $state(untrack(() => ({ name: brand.name, color: brand.color, domain: brand.domain })));
   /** A newly chosen picture, or null to remove the current one. */
   let logo = $state<{ id: string; preview: string } | null>();
   let saved = $state(false);
@@ -25,8 +25,16 @@
       .finally(() => (input.value = ''));
   }
 
+  /** Accepts a pasted address, and writes a name with accents the way that computers expect it. */
+  function host(text: string): string {
+    const address = text.trim() && (text.includes('://') ? text : `https://${text}`);
+    // The server refuses anything that is not a domain.
+    return URL.canParse(address) ? new URL(address).host : text;
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    form.domain = host(form.domain);
     saved = await action.run(async () => {
       brand.set(await api<Brand>('PUT', '/api/branding', { ...form, logo_id: logo?.id ?? null, remove_logo: logo === null }));
       logo = undefined;
@@ -58,6 +66,12 @@
       </label>
       {#if picture}<button type="button" class="link" onclick={() => ((logo = null), (saved = false))}>{t('remove_logo')}</button>{/if}
     </div>
+  </div>
+  <div>
+    <label class="block">{t('domain')}
+      <input class="field" placeholder={location.host} spellcheck="false" autocapitalize="off" aria-describedby="domain-hint" bind:value={form.domain} />
+    </label>
+    <p id="domain-hint" class="mt-1 text-sm text-stone-600">{t('domain_hint')}</p>
   </div>
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   <div class="flex items-center gap-4">

@@ -102,19 +102,26 @@ func TestLearnACourse(t *testing.T) {
 	if v = parse[myCourseView](t, learner.want(200, "", "POST", lesson(1)+"/complete", "")); v.CompletedAt == nil {
 		t.Error("the course should be complete")
 	}
-	list := learner.want(200, "", "GET", "/api/my/courses", "").Body.String()
-	if !strings.Contains(list, `"lessons_done":2`) || !strings.Contains(list, `"lesson_count":2`) {
-		t.Error(list)
+	list := func() string { return learner.want(200, "", "GET", "/api/my/courses", "").Body.String() }
+	if b := list(); !strings.Contains(b, `"lessons_done":2`) || !strings.Contains(b, `"lesson_count":2`) {
+		t.Error(b)
 	}
 
 	// Changes stay hidden until they are published, and then the finished course stays finished.
 	chapter := parse[courseView](t, teacher.want(200, "", "GET", path, "")).Chapters[0].ID
 	teacher.addLesson(path, chapter, "New", "page")
 	teacher.want(204, "", "DELETE", path+"/lessons/"+str(lessons[1]), "")
+	teacher.want(204, "", "PUT", path, `{"title":"New title","description":"New text","category":"New category","ordered":true}`)
 	if v = parse[myCourseView](t, learner.want(200, "", "GET", my, "")); len(v.Lessons) != 2 || v.Lessons[1].Title != "Lesson 2" {
 		t.Errorf("the draft is visible to learners: %+v", v)
 	}
+	if b := list(); strings.Contains(b, "New") || !strings.Contains(b, `"category":"Compliance"`) {
+		t.Errorf("the draft is visible to learners: %s", b)
+	}
 	teacher.want(200, "", "POST", path+"/publish", "")
+	if b := list(); !strings.Contains(b, `"title":"New title"`) || !strings.Contains(b, `"category":"New category"`) {
+		t.Errorf("after publishing again: %s", b)
+	}
 	v = parse[myCourseView](t, learner.want(200, "", "GET", my, ""))
 	if len(v.Lessons) != 2 || v.Lessons[1].Title != "New" || v.Lessons[1].Done || v.CompletedAt == nil {
 		t.Errorf("after publishing again: %+v", v)
@@ -260,6 +267,7 @@ func TestGroups(t *testing.T) {
 	}
 	c.want(204, "", "DELETE", path+"/members/"+str(binh.ID), "")
 	c.want(204, "", "DELETE", path+"/courses/"+str(id), "")
+	c.want(404, "not_found", "DELETE", path+"/courses/"+str(id), "")
 	c.want(204, "", "DELETE", path, "")
 	if b := learners(); !strings.Contains(b, "binh@") {
 		t.Error("leaving a group should not remove courses")
@@ -279,6 +287,37 @@ func TestFiles(t *testing.T) {
 	if err != nil || len(left) == 0 {
 		t.Error("nothing was stored", err)
 	}
+}
+
+func TestFileInParts(t *testing.T) {
+	a := newApp(t, nil)
+	a.addUser("teacher@example.com", auth.Instructor)
+	c := a.signIn("teacher@example.com")
+	f := parse[struct {
+		ID     string
+		Upload files.Upload
+	}](t, c.want(201, "", "POST", "/api/files", `{"name":"a.pdf","content_type":"application/pdf","size":10}`))
+	if !f.Upload.Parts {
+		t.Fatal("the browser is not told that it may send parts")
+	}
+	send := func(status int, code string, offset int, part string) {
+		t.Helper()
+		c.want(status, code, "PUT", fmt.Sprintf("%s?offset=%d", f.Upload.URL, offset), part)
+	}
+	send(409, "upload_failed", 4, "4567") // The start is missing.
+	send(204, "", 0, "0123")
+	send(204, "", 4, "45xx") // Cut off by the network, so it is sent again.
+	send(204, "", 4, "4567")
+	c.want(409, "upload_failed", "POST", "/api/files/"+f.ID+"/finish", "")
+	send(409, "upload_failed", 8, "89 and more")
+	send(204, "", 8, "89")
+	send(400, "invalid_input", 10, "x")
+	send(400, "invalid_input", -1, "x")
+	c.want(200, "", "POST", "/api/files/"+f.ID+"/finish", "")
+	if got := c.want(200, "", "GET", "/api/files/"+f.ID, "").Body.String(); got != "0123456789" {
+		t.Errorf("got %q", got)
+	}
+	send(404, "not_found", 0, "0123456789") // A finished file cannot be replaced.
 }
 
 // Runs the same checks against a real S3-compatible service.
@@ -384,17 +423,17 @@ func TestLearningSpeed(t *testing.T) {
 	}
 	a := newApp(t, nil)
 	a.addUser("admin@example.com", auth.Admin)
-	// 5,000 learners with 20 of 100 courses each, 20 lessons per course: 1 million progress rows.
+	// 10,000 learners with 20 of 100 courses each, half of 20 lessons done: 2 million progress rows.
 	if _, err := a.pool.Exec(t.Context(), `
-		INSERT INTO users (branch_id, email, name, role) SELECT 1, 'user' || i || '@example.com', 'User ' || i, 'learner' FROM generate_series(1, 4999) i;
+		INSERT INTO users (branch_id, email, name, role) SELECT 1, 'user' || i || '@example.com', 'User ' || i, 'learner' FROM generate_series(1, 9999) i;
 		INSERT INTO courses (branch_id, owner_id, title, published_at, published_title, published_lesson_count)
 			SELECT 1, 1, 'Course ' || i, now(), 'Course ' || i, 20 FROM generate_series(1, 100) i;
 		INSERT INTO published_lessons (course_id, lesson_id, position, chapter_title, title, kind, body, url, must_play)
 			SELECT c, c * 100 + l, l, 'Chapter', 'Lesson ' || l, 'page', '', '', false FROM generate_series(1, 100) c, generate_series(1, 20) l;
 		INSERT INTO enrollments (user_id, course_id, lessons_done)
-			SELECT u, (u * 7 + k * 5) % 100 + 1, 10 FROM generate_series(1, 5000) u, generate_series(0, 19) k;
+			SELECT u, (u * 7 + k * 5) % 100 + 1, 10 FROM generate_series(1, 10000) u, generate_series(0, 19) k;
 		INSERT INTO groups (branch_id, name) SELECT 1, 'Group ' || i FROM generate_series(1, 50) i;
-		INSERT INTO group_members (group_id, user_id) SELECT u % 50 + 1, u FROM generate_series(1, 5000) u;
+		INSERT INTO group_members (group_id, user_id) SELECT u % 50 + 1, u FROM generate_series(1, 10000) u;
 		INSERT INTO lesson_progress (user_id, course_id, lesson_id)
 			SELECT user_id, course_id, course_id * 100 + l FROM enrollments, generate_series(1, 10) l;
 		`); err != nil {
@@ -432,5 +471,5 @@ func TestLearningSpeed(t *testing.T) {
 	}
 	start := time.Now()
 	size := c.want(200, "", "GET", "/api/reports/export?format=xlsx", "").Body.Len()
-	t.Logf("exporting 100,000 rows: %s, %d KB", time.Since(start), size/1024)
+	t.Logf("exporting 200,000 rows: %s, %d KB", time.Since(start), size/1024)
 }

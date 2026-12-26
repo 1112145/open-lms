@@ -26,8 +26,9 @@ func TestEmbedURL(t *testing.T) {
 		"http://example.com":                              "",
 		"javascript:alert(1)":                             "",
 		"https://lms.example.com/api/me":                  "",
+		"https://LMS.example.vn/":                         "",
 	} {
-		got, ok := EmbedURL(in, "lms.example.com")
+		got, ok := EmbedURL(in, "lms.example.com", "lms.example.vn")
 		if got != want || ok != (want != "") {
 			t.Errorf("%s: got %q, %v", in, got, ok)
 		}

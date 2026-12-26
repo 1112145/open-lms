@@ -32,6 +32,15 @@ func logEvent(ctx context.Context, q *store.Queries, actor store.User, action, t
 		Action: action, TargetName: target, Details: b})
 }
 
+// affected says how many people a change concerns and names them, or the groups they are in.
+// The list ends early, because an import can have thousands of people.
+func affected(count int, names []string) details {
+	if len(names) > 20 {
+		names = append(names[:20:20], "…")
+	}
+	return details{"count": count, "names": names}
+}
+
 // logPerson records a change that concerns one other person.
 func (s *server) logPerson(ctx context.Context, q *store.Queries, actor store.User, action, target string, person int64) error {
 	p, err := q.UserInBranch(ctx, store.UserInBranchParams{ID: person, BranchID: actor.BranchID})

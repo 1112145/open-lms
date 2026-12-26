@@ -123,7 +123,13 @@ func (s *server) createCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	if !ok {
 		return errInvalid
 	}
-	id, err := s.q.CreateCourse(r.Context(), store.CreateCourseParams{BranchID: u.BranchID, OwnerID: u.ID, Title: title})
+	var id int64
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		if id, err = q.CreateCourse(r.Context(), store.CreateCourseParams{BranchID: u.BranchID, OwnerID: u.ID, Title: title}); err != nil {
+			return err
+		}
+		return logEvent(r.Context(), q, u, "course.created", title, nil)
+	})
 	if err != nil {
 		return err
 	}
@@ -522,8 +528,12 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 	update := store.UpdateLessonParams{ID: l.ID, CourseID: c.ID, Title: title, Body: content.CleanHTML(in.Body)}
 	switch {
 	case l.Kind == "embed" && in.URL != "":
+		domain, err := s.q.Domain(r.Context(), u.BranchID)
+		if err != nil {
+			return err
+		}
 		own, _ := url.Parse(s.cfg.BaseURL)
-		if update.Url, ok = content.EmbedURL(in.URL, own.Host); !ok {
+		if update.Url, ok = content.EmbedURL(in.URL, own.Host, domain, r.Host); !ok {
 			return errBadURL
 		}
 	case l.Kind == "quiz" && in.Quiz != nil:

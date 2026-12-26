@@ -25,6 +25,8 @@ import (
 type Upload struct {
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers"`
+	// Parts is true when the file may be sent in several requests, see Disk.Save.
+	Parts bool `json:"parts"`
 }
 
 type Storage interface {
@@ -75,38 +77,33 @@ func (d *Disk) path(id uuid.UUID) string {
 }
 
 func (d *Disk) UploadTarget(_ context.Context, f store.File) (Upload, error) {
-	return Upload{URL: "/api/files/" + f.ID.String() + "/content", Headers: map[string]string{}}, nil
+	return Upload{URL: "/api/files/" + f.ID.String() + "/content", Headers: map[string]string{}, Parts: true}, nil
 }
 
-var ErrWrongSize = errors.New("the upload does not have the announced size")
+var ErrMissingPart = errors.New("an earlier part of the upload is missing")
 
-// Save writes the file under a temporary name first, so an interrupted upload leaves nothing.
-func (d *Disk) Save(f store.File, body io.Reader) (err error) {
+// Save writes one part of a file, starting at offset. Nobody can open the file before all of
+// it has arrived, so a part that was cut off is simply sent again. Nothing is ever removed:
+// the same part arriving twice, even at the same time, writes the same bytes to the same place.
+func (d *Disk) Save(f store.File, offset int64, body io.Reader) (err error) {
 	path := d.path(f.ID)
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "upload-*")
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
-		}
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(body, f.Size+1))
+	defer func() { err = errors.Join(err, file.Close()) }()
+	info, err := file.Stat()
 	if err != nil {
 		return err
 	}
-	if n != f.Size {
-		return ErrWrongSize
+	if offset > info.Size() {
+		return ErrMissingPart
 	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	_, err = io.Copy(io.NewOffsetWriter(file, offset), body)
+	return err
 }
 
 func (d *Disk) Size(_ context.Context, id uuid.UUID) (int64, error) {

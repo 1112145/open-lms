@@ -1,16 +1,20 @@
 import { api } from './api.ts';
 
-export type Brand = { name: string; color: string; logo: string | null };
+export type Brand = { name: string; color: string; domain: string; logo: string | null };
 
-let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', logo: null });
+let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', domain: '', logo: null });
 
-/** The name, color and logo chosen in the settings. */
+/** The name, color, domain and logo chosen in the settings. */
 export const brand = {
   get name() {
     return current.name;
   },
   get color() {
     return current.color;
+  },
+  /** The address in emails, or empty when it is the one from the installation. */
+  get domain() {
+    return current.domain;
   },
   get logo() {
     return current.logo;

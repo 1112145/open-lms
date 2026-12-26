@@ -18,6 +18,7 @@ type Branch struct {
 	DisplayName string
 	Color       string
 	LogoID      *uuid.UUID
+	Domain      string
 }
 
 type Category struct {
@@ -49,6 +50,7 @@ type Course struct {
 	PublishedDescription string
 	PublishedOrdered     bool
 	PublishedLessonCount int32
+	PublishedCategory    string
 }
 
 type Enrollment struct {

@@ -29,8 +29,8 @@ func NewClient(pool *pgxpool.Pool) (*Client, error) {
 // NewWorker returns a client that also runs jobs once started.
 func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, send SendFunc) (*Client, error) {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &passwordEmailWorker{pool: pool, baseURL: cfg.BaseURL, send: send})
-	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, baseURL: cfg.BaseURL, location: cfg.Location, send: send})
+	river.AddWorker(workers, &passwordEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &cleanupWorker{pool: pool, storage: storage})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:  slog.Default(),
@@ -63,9 +63,9 @@ const (
 
 type passwordEmailWorker struct {
 	river.WorkerDefaults[PasswordEmailArgs]
-	pool    *pgxpool.Pool
-	baseURL string
-	send    SendFunc
+	pool *pgxpool.Pool
+	cfg  config.Config
+	send SendFunc
 }
 
 func (w *passwordEmailWorker) Work(ctx context.Context, job *river.Job[PasswordEmailArgs]) error {
@@ -81,21 +81,24 @@ func (w *passwordEmailWorker) Work(ctx context.Context, job *river.Job[PasswordE
 	if job.Args.Invite {
 		life = InviteLinkLife
 	}
-	link, err := PasswordLink(ctx, q, w.baseURL, u.ID, life)
+	link, _, err := PasswordLink(ctx, q, w.cfg, u, life)
 	if err != nil {
 		return err
 	}
 	return w.send(ctx, passwordEmail(u, link, job.Args.Invite))
 }
 
-// PasswordLink creates a link for choosing a password. The token follows a #, so browsers
-// never send it to servers and it stays out of access logs.
-func PasswordLink(ctx context.Context, q *store.Queries, baseURL string, userID int64, life time.Duration) (string, error) {
+// PasswordLink creates a link for choosing a password, and returns when it expires. The token
+// follows a #, so browsers never send it to servers and it stays out of access logs.
+func PasswordLink(ctx context.Context, q *store.Queries, cfg config.Config, u store.User, life time.Duration) (string, time.Time, error) {
+	domain, err := q.Domain(ctx, u.BranchID)
+	if err != nil {
+		return "", time.Time{}, err
+	}
 	token, hash := auth.NewToken()
-	err := q.CreatePasswordToken(ctx, store.CreatePasswordTokenParams{
-		TokenHash: hash, UserID: userID, ExpiresAt: time.Now().Add(life),
-	})
-	return baseURL + "/set-password#" + token, err
+	expires := time.Now().Add(life)
+	err = q.CreatePasswordToken(ctx, store.CreatePasswordTokenParams{TokenHash: hash, UserID: u.ID, ExpiresAt: expires})
+	return cfg.SiteURL(domain) + "/set-password#" + token, expires, err
 }
 
 // AssignmentEmailArgs tells someone that they have a new course.
@@ -108,10 +111,9 @@ func (AssignmentEmailArgs) Kind() string { return "assignment_email" }
 
 type assignmentEmailWorker struct {
 	river.WorkerDefaults[AssignmentEmailArgs]
-	pool     *pgxpool.Pool
-	baseURL  string
-	location *time.Location
-	send     SendFunc
+	pool *pgxpool.Pool
+	cfg  config.Config
+	send SendFunc
 }
 
 func (w *assignmentEmailWorker) Work(ctx context.Context, job *river.Job[AssignmentEmailArgs]) error {
@@ -123,7 +125,7 @@ func (w *assignmentEmailWorker) Work(ctx context.Context, job *river.Job[Assignm
 	if err != nil {
 		return err
 	}
-	return w.send(ctx, assignmentEmail(a, w.baseURL, w.location))
+	return w.send(ctx, assignmentEmail(a, w.cfg.SiteURL(a.Domain), w.cfg.Location))
 }
 
 type CleanupArgs struct{}

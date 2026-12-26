@@ -14,8 +14,8 @@ import (
 )
 
 // The logo's address contains its file id, so browsers fetch a new logo right away.
-func brandingView(name, color string, logo *uuid.UUID) map[string]any {
-	v := map[string]any{"name": name, "color": color, "logo": nil}
+func brandingView(name, color, domain string, logo *uuid.UUID) map[string]any {
+	v := map[string]any{"name": name, "color": color, "domain": domain, "logo": nil}
 	if logo != nil {
 		v["logo"] = "/api/branding/logo?v=" + logo.String()
 	}
@@ -27,7 +27,7 @@ func (s *server) getBranding(w http.ResponseWriter, r *http.Request, _ store.Use
 	if err != nil {
 		return err
 	}
-	return reply(w, http.StatusOK, brandingView(b.DisplayName, b.Color, b.LogoID))
+	return reply(w, http.StatusOK, brandingView(b.DisplayName, b.Color, b.Domain, b.LogoID))
 }
 
 // getLogo is public, because the sign-in page shows it.
@@ -61,9 +61,14 @@ func readable(color string) bool {
 	return 1.05/(luminance+0.05) >= 4.5
 }
 
+// domainName matches a host name in lower case, with a port if the site needs one.
+var domainName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[1-9][0-9]{0,4})?$`)
+
 func (s *server) setBranding(w http.ResponseWriter, r *http.Request, u store.User) error {
 	in, err := decode[struct {
 		Name, Color string
+		// Domain is empty to go back to the address in BASE_URL. Without it, the domain stays.
+		Domain *string
 		// LogoID is a new logo. Without it, the logo stays unless RemoveLogo is set.
 		LogoID     *uuid.UUID `json:"logo_id"`
 		RemoveLogo bool       `json:"remove_logo"`
@@ -79,8 +84,20 @@ func (s *server) setBranding(w http.ResponseWriter, r *http.Request, u store.Use
 	if !hexColor.MatchString(color) || !readable(color) {
 		return errBadColor
 	}
+	var domain string
 	var logo *uuid.UUID
 	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		before, err := q.Branding(r.Context(), u.BranchID)
+		if err != nil {
+			return err
+		}
+		domain = before.Domain
+		if in.Domain != nil {
+			domain = strings.ToLower(strings.TrimSpace(*in.Domain))
+		}
+		if domain != "" && (len(domain) > 253 || !domainName.MatchString(domain)) {
+			return errBadDomain
+		}
 		switch {
 		case in.LogoID != nil:
 			f, err := q.FileInBranch(r.Context(), store.FileInBranchParams{ID: *in.LogoID, BranchID: u.BranchID})
@@ -92,19 +109,34 @@ func (s *server) setBranding(w http.ResponseWriter, r *http.Request, u store.Use
 			}
 			logo = &f.ID
 		case !in.RemoveLogo:
-			b, err := q.Branding(r.Context(), u.BranchID)
-			if err != nil {
-				return err
-			}
-			logo = b.LogoID
+			logo = before.LogoID
 		}
-		if err := q.SetBranding(r.Context(), store.SetBrandingParams{ID: u.BranchID, DisplayName: name, Color: color, LogoID: logo}); err != nil {
+		after := store.SetBrandingParams{ID: u.BranchID, DisplayName: name, Color: color, LogoID: logo, Domain: domain}
+		if err := q.SetBranding(r.Context(), after); err != nil {
 			return err
 		}
-		return logEvent(r.Context(), q, u, "branding.changed", name, nil)
+		return logEvent(r.Context(), q, u, "branding.changed", name, brandingChanges(before, after))
 	})
 	if err != nil {
 		return err
 	}
-	return reply(w, http.StatusOK, brandingView(name, color, logo))
+	return reply(w, http.StatusOK, brandingView(name, color, domain, logo))
+}
+
+// brandingChanges lists the new values of what changed.
+func brandingChanges(before store.BrandingRow, after store.SetBrandingParams) details {
+	d := details{}
+	if before.DisplayName != after.DisplayName {
+		d["before"] = before.DisplayName
+	}
+	if before.Color != after.Color {
+		d["color"] = after.Color
+	}
+	if before.Domain != after.Domain {
+		d["domain"] = after.Domain
+	}
+	if (before.LogoID == nil) != (after.LogoID == nil) || (after.LogoID != nil && *before.LogoID != *after.LogoID) {
+		d["logo"] = after.LogoID != nil
+	}
+	return d
 }

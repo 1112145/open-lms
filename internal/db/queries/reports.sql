@@ -73,15 +73,18 @@ INSERT INTO groups (branch_id, name) VALUES (@branch_id, @name)
 ON CONFLICT (branch_id, name) DO UPDATE SET name = excluded.name RETURNING id;
 
 -- name: Branding :one
-SELECT display_name, color, logo_id FROM branches WHERE id = @id;
+SELECT display_name, color, logo_id, domain FROM branches WHERE id = @id;
+
+-- name: Domain :one
+SELECT domain FROM branches WHERE id = @id;
 
 -- name: MainBranding :one
 -- The sign-in page has no user yet, so it shows the main branch.
-SELECT b.display_name, b.color, f.id AS logo_id FROM branches b
+SELECT b.display_name, b.color, b.domain, f.id AS logo_id FROM branches b
 LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.slug = 'main';
 
 -- name: SetBranding :exec
-UPDATE branches SET display_name = @display_name, color = @color, logo_id = sqlc.narg('logo_id') WHERE id = @id;
+UPDATE branches SET display_name = @display_name, color = @color, logo_id = sqlc.narg('logo_id'), domain = @domain WHERE id = @id;
 
 -- name: MainLogo :one
 SELECT f.* FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.slug = 'main' AND f.ready;

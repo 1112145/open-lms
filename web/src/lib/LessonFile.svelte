@@ -14,9 +14,13 @@
 {:else if file.content_type.startsWith('image/') && file.content_type !== 'image/svg+xml'}
   <img class="max-w-full rounded-md" {src} alt={file.name} />
 {:else if file.content_type === 'application/pdf'}
-  <!-- Phones often cannot show a PDF inside a page, so the link is always there. -->
   <iframe class="hidden h-[75dvh] w-full rounded-md border border-stone-300 sm:block" {src} title={file.name}></iframe>
-  <p class="mt-2"><a class="link" href={src} target="_blank">{t('open_new_tab')}: {file.name}</a></p>
+  <p class="mt-2 hidden sm:block"><a class="link" href={src} target="_blank">{t('open_new_tab')}: {file.name}</a></p>
+  <!-- Phones often cannot show a PDF inside a page, so there it opens on its own. -->
+  <div class="rounded-md border border-stone-300 bg-white p-4 sm:hidden">
+    <p class="font-medium wrap-anywhere">{file.name}</p>
+    <a class="button mt-3 w-full" href={src} target="_blank">{t('open_file')}</a>
+  </div>
 {:else}
   <p><a class="link" href={src} target="_blank">{t('download')}: {file.name}</a></p>
 {/if}

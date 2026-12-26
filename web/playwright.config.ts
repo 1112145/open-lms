@@ -14,6 +14,6 @@ export default defineConfig({
   webServer: {
     command: '../bin/open-lms migrate && exec ../bin/open-lms serve',
     url: 'http://localhost:8090/readyz',
-    env: { LISTEN_ADDR: ':8090', BASE_URL: 'http://localhost:8090' },
+    env: { LISTEN_ADDR: ':8090', BASE_URL: 'http://localhost:8090', STORAGE_DIR: '../data/e2e' },
   },
 });

@@ -190,13 +190,13 @@ func (s *server) deleteGroup(w http.ResponseWriter, r *http.Request, u store.Use
 	return noContent(w)
 }
 
-// sameBranch fails unless every id is an active user of the branch.
-func sameBranch(ctx context.Context, q *store.Queries, branch int64, ids []int64) error {
-	found, err := q.ActiveUserIDs(ctx, store.ActiveUserIDsParams{Ids: ids, BranchID: branch})
-	if err == nil && len(found) != len(ids) {
+// activeNames returns the users' names. It fails unless every id is an active user of the branch.
+func activeNames(ctx context.Context, q *store.Queries, branch int64, ids []int64) ([]string, error) {
+	names, err := q.ActiveUserNames(ctx, store.ActiveUserNamesParams{Ids: ids, BranchID: branch})
+	if err == nil && len(names) != len(ids) {
 		err = errInvalid
 	}
-	return err
+	return names, err
 }
 
 // addMembers also gives the new members the group's courses.
@@ -221,13 +221,14 @@ func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User
 		if _, err := q.LockGroup(ctx, store.LockGroupParams{ID: g.ID, BranchID: u.BranchID}); err != nil {
 			return err
 		}
-		if err := sameBranch(ctx, q, u.BranchID, ids); err != nil {
+		names, err := activeNames(ctx, q, u.BranchID, ids)
+		if err != nil {
 			return err
 		}
 		if err := s.joinGroup(ctx, tx, g.ID, ids); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, u, "group.members_added", g.Name, details{"count": len(ids)})
+		return logEvent(ctx, q, u, "group.members_added", g.Name, affected(len(ids), names))
 	})
 	if err != nil {
 		return err
@@ -295,12 +296,22 @@ func (s *server) removeGroupCourse(w http.ResponseWriter, r *http.Request, u sto
 	if err != nil {
 		return err
 	}
-	n, err := s.q.RemoveGroupCourse(r.Context(), store.RemoveGroupCourseParams{GroupID: g.ID, CourseID: course})
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		n, err := q.RemoveGroupCourse(r.Context(), store.RemoveGroupCourseParams{GroupID: g.ID, CourseID: course})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		title, err := q.CourseTitle(r.Context(), course)
+		if err != nil {
+			return err
+		}
+		return logEvent(r.Context(), q, u, "group.course_removed", g.Name, details{"course": title})
+	})
 	if err != nil {
 		return err
-	}
-	if n == 0 {
-		return errNotFound
 	}
 	return noContent(w)
 }
@@ -355,13 +366,16 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	ctx := r.Context()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		if err := sameBranch(ctx, q, u.BranchID, people); err != nil {
+		names, err := activeNames(ctx, q, u.BranchID, people)
+		if err != nil {
 			return err
 		}
-		for _, g := range groups {
-			if _, err := q.LockGroup(ctx, store.LockGroupParams{ID: g, BranchID: u.BranchID}); err != nil {
+		for i, g := range groups {
+			name, err := q.LockGroup(ctx, store.LockGroupParams{ID: g, BranchID: u.BranchID})
+			if err != nil {
 				return err
 			}
+			names = slices.Insert(names, i, name)
 			if err := q.SetGroupCourse(ctx, store.SetGroupCourseParams{GroupID: g, CourseID: c.ID, DueAt: in.DueAt}); err != nil {
 				return err
 			}
@@ -378,7 +392,7 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		if err := q.SetDueDate(ctx, store.SetDueDateParams{CourseID: c.ID, UserIds: people, DueAt: in.DueAt}); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, u, "course.assigned", c.Title, details{"count": len(people)})
+		return logEvent(ctx, q, u, "course.assigned", c.Title, affected(len(people), names))
 	})
 	if err != nil {
 		return err

@@ -99,8 +99,9 @@ FROM lessons l JOIN chapters c ON c.id = l.chapter_id WHERE l.course_id = @cours
 
 -- name: MarkPublished :exec
 UPDATE courses SET published_at = now(), published_title = title, published_description = description,
-  published_ordered = ordered, published_lesson_count = @lesson_count
-WHERE id = @id;
+  published_ordered = ordered, published_lesson_count = @lesson_count,
+  published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), '')
+WHERE courses.id = @id;
 
 -- name: LockEnrollments :exec
 -- Makes RecountProgress wait for lessons that are being completed right now.

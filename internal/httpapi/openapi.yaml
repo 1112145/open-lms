@@ -105,8 +105,12 @@ components:
             review: { type: [array, "null"], items: { type: object, required: [points, solution], properties: { points: { type: integer }, solution: { type: array, items: { type: string } } } } }
     Branding:
       type: object
-      required: [name, color, logo]
-      properties: { name: { type: string }, color: { type: string }, logo: { type: [string, "null"] } }
+      required: [name, color, domain, logo]
+      properties:
+        name: { type: string }
+        color: { type: string }
+        domain: { type: string, description: Links in emails point here. Empty when they use BASE_URL. }
+        logo: { type: [string, "null"] }
     Created:
       type: object
       required: [id]
@@ -331,6 +335,13 @@ paths:
                 disabled: { type: boolean }
       responses:
         "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/users/{id}/password-link:
+    post:
+      summary: Create the link that lets a user choose a password, to pass on without email
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The link. It works once., content: { application/json: { schema: { type: object, required: [link, expires_at], properties: { link: { type: string }, expires_at: { type: string, format: date-time } } } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/groups:
     get:
@@ -654,7 +665,10 @@ paths:
                 size: { type: integer }
       responses:
         "201":
-          description: PUT the file to upload.url with these headers, then call finish.
+          description: >
+            PUT the file to upload.url with these headers, then call finish. If upload.parts is
+            true, the file may also be sent in several requests, one after the other, that add
+            ?offset= with the number of bytes sent before.
           content:
             application/json:
               schema:
@@ -662,12 +676,14 @@ paths:
                 required: [id, upload]
                 properties:
                   id: { type: string, format: uuid }
-                  upload: { type: object, required: [url, headers], properties: { url: { type: string }, headers: { type: object, additionalProperties: { type: string } } } }
+                  upload: { type: object, required: [url, headers, parts], properties: { url: { type: string }, headers: { type: object, additionalProperties: { type: string } }, parts: { type: boolean } } }
         default: { $ref: "#/components/responses/Error" }
   /api/files/{id}/content:
     put:
-      summary: Receive a file, when files are kept on local disk
-      parameters: [{ $ref: "#/components/parameters/file" }]
+      summary: Receive a file or a part of it, when files are kept on local disk
+      parameters:
+        - { $ref: "#/components/parameters/file" }
+        - { name: offset, in: query, description: Where the part starts. Anything received from there on before is replaced., schema: { type: integer, minimum: 0, default: 0 } }
       requestBody: { required: true, content: { application/octet-stream: {} } }
       responses:
         "204": { $ref: "#/components/responses/Saved" }
@@ -848,13 +864,13 @@ paths:
         default: { $ref: "#/components/responses/Error" }
   /api/branding:
     get:
-      summary: Name, color and logo. Needs no session
+      summary: Name, color, domain and logo. Needs no session
       responses:
         "200": { description: The branding., content: { application/json: { schema: { $ref: "#/components/schemas/Branding" } } } }
         default: { $ref: "#/components/responses/Error" }
     put:
       summary: Change the branding
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, color], properties: { name: { type: string }, color: { type: string }, logo_id: { type: [string, "null"], format: uuid }, remove_logo: { type: boolean } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, color], properties: { name: { type: string }, color: { type: string }, domain: { type: string, description: A host name without https://. Left out to keep the current one. }, logo_id: { type: [string, "null"], format: uuid }, remove_logo: { type: boolean } } } } } }
       responses:
         "200": { description: The branding., content: { application/json: { schema: { $ref: "#/components/schemas/Branding" } } } }
         default: { $ref: "#/components/responses/Error" }

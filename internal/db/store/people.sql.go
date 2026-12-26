@@ -25,8 +25,8 @@ func (q *Queries) AddGroupMembers(ctx context.Context, arg AddGroupMembersParams
 }
 
 const assignmentEmail = `-- name: AssignmentEmail :one
-SELECT u.name, u.email, u.locale, c.id AS course_id, c.published_title AS title, e.due_at
-FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id
+SELECT u.name, u.email, u.locale, b.domain, c.id AS course_id, c.published_title AS title, e.due_at
+FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id JOIN branches b ON b.id = u.branch_id
 WHERE e.user_id = $1 AND e.course_id = $2
   AND u.disabled_at IS NULL AND e.completed_at IS NULL AND c.published_at IS NOT NULL
 `
@@ -40,6 +40,7 @@ type AssignmentEmailRow struct {
 	Name     string
 	Email    string
 	Locale   string
+	Domain   string
 	CourseID int64
 	Title    string
 	DueAt    *time.Time
@@ -52,11 +53,23 @@ func (q *Queries) AssignmentEmail(ctx context.Context, arg AssignmentEmailParams
 		&i.Name,
 		&i.Email,
 		&i.Locale,
+		&i.Domain,
 		&i.CourseID,
 		&i.Title,
 		&i.DueAt,
 	)
 	return i, err
+}
+
+const courseTitle = `-- name: CourseTitle :one
+SELECT title FROM courses WHERE id = $1
+`
+
+func (q *Queries) CourseTitle(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRow(ctx, courseTitle, id)
+	var title string
+	err := row.Scan(&title)
+	return title, err
 }
 
 const createGroup = `-- name: CreateGroup :one
@@ -334,7 +347,7 @@ func (q *Queries) ListLearners(ctx context.Context, arg ListLearnersParams) ([]L
 }
 
 const lockGroup = `-- name: LockGroup :one
-SELECT id FROM groups WHERE id = $1 AND branch_id = $2 FOR NO KEY UPDATE
+SELECT name FROM groups WHERE id = $1 AND branch_id = $2 FOR NO KEY UPDATE
 `
 
 type LockGroupParams struct {
@@ -344,11 +357,11 @@ type LockGroupParams struct {
 
 // Assigning a course and adding a member both lock the group. Otherwise someone who joins at
 // the moment a course is assigned could miss it.
-func (q *Queries) LockGroup(ctx context.Context, arg LockGroupParams) (int64, error) {
+func (q *Queries) LockGroup(ctx context.Context, arg LockGroupParams) (string, error) {
 	row := q.db.QueryRow(ctx, lockGroup, arg.ID, arg.BranchID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+	var name string
+	err := row.Scan(&name)
+	return name, err
 }
 
 const removeGroupCourse = `-- name: RemoveGroupCourse :execrows

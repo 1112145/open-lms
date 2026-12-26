@@ -35,7 +35,7 @@ func TestPasswordEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sent []Message
-	w := &passwordEmailWorker{pool: pool, baseURL: "https://lms.example.com", send: func(_ context.Context, m Message) error {
+	w := &passwordEmailWorker{pool: pool, cfg: config.Config{BaseURL: "https://lms.example.com"}, send: func(_ context.Context, m Message) error {
 		sent = append(sent, m)
 		return nil
 	}}
@@ -53,11 +53,18 @@ func TestPasswordEmail(t *testing.T) {
 	if len(sent) != 1 || !strings.Contains(sent[0].Body, "https://lms.example.com/set-password#") || !strings.Contains(sent[0].Body, "Chào An") {
 		t.Fatalf("unexpected email: %+v", sent)
 	}
+	if _, err := pool.Exec(ctx, "UPDATE branches SET domain = 'hoc.example.vn'"); err != nil {
+		t.Fatal(err)
+	}
+	work("an@example.com")
+	if len(sent) != 2 || !strings.Contains(sent[1].Body, "https://hoc.example.vn/set-password#") {
+		t.Fatalf("the email does not use the domain from the settings: %+v", sent)
+	}
 	if _, err := q.UpdateUser(ctx, store.UpdateUserParams{ID: u.ID, BranchID: branch, Name: "An", Role: "learner", Disabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	work("an@example.com")
-	if len(sent) != 1 {
+	if len(sent) != 2 {
 		t.Error("a disabled user got an email")
 	}
 }
@@ -157,7 +164,7 @@ func TestAssignmentEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sent []Message
-	w := &assignmentEmailWorker{pool: pool, baseURL: "https://lms.example.com", location: loc, send: func(_ context.Context, m Message) error {
+	w := &assignmentEmailWorker{pool: pool, cfg: config.Config{BaseURL: "https://lms.example.com", Location: loc}, send: func(_ context.Context, m Message) error {
 		sent = append(sent, m)
 		return nil
 	}}
@@ -169,10 +176,16 @@ func TestAssignmentEmail(t *testing.T) {
 		!strings.Contains(sent[0].Body, "https://lms.example.com/learn/1") {
 		t.Fatalf("unexpected email: %+v", sent)
 	}
+	if _, err := pool.Exec(ctx, "UPDATE branches SET domain = 'hoc.example.vn'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Work(ctx, job); err != nil || !strings.Contains(sent[len(sent)-1].Body, "https://hoc.example.vn/learn/1") {
+		t.Fatalf("the email does not use the domain from the settings: %+v, %v", sent, err)
+	}
 	if _, err := pool.Exec(ctx, "DELETE FROM enrollments"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Work(ctx, job); err != nil || len(sent) != 1 {
+	if err := w.Work(ctx, job); err != nil || len(sent) != 2 {
 		t.Errorf("someone who no longer has the course got an email: %v", err)
 	}
 }

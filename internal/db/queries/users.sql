@@ -38,6 +38,6 @@ SELECT * FROM users
 WHERE branch_id = @branch_id AND search LIKE '%' || search_text(@query::text) || '%' AND id > @after_id
 ORDER BY id LIMIT @max_rows;
 
--- name: ActiveUserIDs :many
--- Keeps only the users of this branch who can still sign in.
-SELECT id FROM users WHERE id = ANY(@ids::bigint[]) AND branch_id = @branch_id AND disabled_at IS NULL;
+-- name: ActiveUserNames :many
+-- Only of the users of this branch who can still sign in.
+SELECT name FROM users WHERE id = ANY(@ids::bigint[]) AND branch_id = @branch_id AND disabled_at IS NULL ORDER BY name;

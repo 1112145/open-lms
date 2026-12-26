@@ -40,8 +40,8 @@ func passwordEmail(u store.User, link string, invite bool) Message {
 	return Message{To: u.Email, Subject: subject, Body: fmt.Sprintf(body, u.Name, link)}
 }
 
-func assignmentEmail(a store.AssignmentEmailRow, baseURL string, loc *time.Location) Message {
-	link := fmt.Sprintf("%s/learn/%d", baseURL, a.CourseID)
+func assignmentEmail(a store.AssignmentEmailRow, site string, loc *time.Location) Message {
+	link := fmt.Sprintf("%s/learn/%d", site, a.CourseID)
 	due := ""
 	if a.Locale == "vi" {
 		if a.DueAt != nil {

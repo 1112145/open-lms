@@ -216,7 +216,7 @@ func (s *server) saveImport(r *http.Request, q *store.Queries, tx pgx.Tx, u stor
 	if _, err := s.jobs.InsertManyTx(ctx, tx, emails); err != nil {
 		return err
 	}
-	return logEvent(ctx, q, u, "user.imported", "", details{"count": len(people)})
+	return logEvent(ctx, q, u, "user.imported", "", affected(len(people), users.Names))
 }
 
 func (s *server) exportUsers(w http.ResponseWriter, r *http.Request, u store.User) error {

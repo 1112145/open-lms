@@ -102,6 +102,40 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.
 	return reply(w, http.StatusCreated, toUser(created))
 }
 
+// createPasswordLink gives an administrator the link that is normally sent by email, to pass on
+// when email does not arrive or is not set up.
+func (s *server) createPasswordLink(w http.ResponseWriter, r *http.Request, actor store.User) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Link      string    `json:"link"`
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		u, err := q.UserInBranch(r.Context(), store.UserInBranchParams{ID: id, BranchID: actor.BranchID})
+		if err != nil {
+			return err
+		}
+		if u.DisabledAt != nil {
+			return errInvalid
+		}
+		life := jobs.ResetLinkLife
+		if u.PasswordHash == nil {
+			life = jobs.InviteLinkLife
+		}
+		if out.Link, out.ExpiresAt, err = jobs.PasswordLink(r.Context(), q, s.cfg, u, life); err != nil {
+			return err
+		}
+		return logEvent(r.Context(), q, actor, "user.link_created", u.Name, nil)
+	})
+	if err != nil {
+		return err
+	}
+	return reply(w, http.StatusOK, out)
+}
+
 func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.User) error {
 	id, err := pathID(r, "id")
 	if err != nil {

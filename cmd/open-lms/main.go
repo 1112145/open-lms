@@ -151,7 +151,7 @@ func createAdmin(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, arg
 		if err != nil {
 			return err
 		}
-		link, err = jobs.PasswordLink(ctx, q, cfg.BaseURL, u.ID, jobs.InviteLinkLife)
+		link, _, err = jobs.PasswordLink(ctx, q, cfg, u, jobs.InviteLinkLife)
 		return err
 	})
 	if err != nil {

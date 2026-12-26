@@ -14,13 +14,14 @@ import (
 
 type Config struct {
 	DatabaseURL string
-	// BaseURL is the public address, without a trailing slash. It is used in email links.
+	// BaseURL is the public address, without a trailing slash. See SiteURL.
 	BaseURL    string
 	ListenAddr string
-	// TrustProxy takes the client address from X-Forwarded-For. Turn it on only behind a
+	// TrustProxy takes the client address from ClientIPHeader. Turn it on only behind a
 	// reverse proxy, because clients can otherwise choose the address themselves.
-	TrustProxy bool
-	SMTP       SMTP
+	TrustProxy     bool
+	ClientIPHeader string
+	SMTP           SMTP
 	// Location is used to write dates in emails.
 	Location *time.Location
 	// StorageDir holds uploaded files, unless S3.Endpoint is set.
@@ -40,6 +41,16 @@ type SMTP struct {
 // SecureCookies reports whether the site is served over HTTPS.
 func (c Config) SecureCookies() bool { return strings.HasPrefix(c.BaseURL, "https://") }
 
+// SiteURL returns the address for links to the site, without a trailing slash. The domain is
+// the one from the settings, or empty.
+func (c Config) SiteURL(domain string) string {
+	if domain == "" {
+		return c.BaseURL
+	}
+	scheme, _, _ := strings.Cut(c.BaseURL, "://")
+	return scheme + "://" + domain
+}
+
 // Load returns every problem at once, so that a deployment can be fixed in one go.
 func Load() (Config, error) { return load(os.Getenv) }
 
@@ -55,6 +66,8 @@ func load(getenv func(string) string) (Config, error) {
 		DatabaseURL: getenv("DATABASE_URL"),
 		BaseURL:     strings.TrimRight(or("BASE_URL", "http://localhost:8080"), "/"),
 		ListenAddr:  or("LISTEN_ADDR", ":8080"),
+		// Cloudflare, for example, puts the address in CF-Connecting-IP.
+		ClientIPHeader: or("CLIENT_IP_HEADER", "X-Forwarded-For"),
 		SMTP: SMTP{
 			Host:     or("SMTP_HOST", "localhost"),
 			Port:     or("SMTP_PORT", "1025"),
