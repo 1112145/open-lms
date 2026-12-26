@@ -1,0 +1,50 @@
+# Runs the whole system on one server. Copy .env.example to .env first.
+x-app: &app
+  image: open-lms
+  environment: &env
+    DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?set it in .env}@db:5432/postgres
+    BASE_URL: ${BASE_URL:?set it in .env}
+    TRUST_PROXY: ${TRUST_PROXY:-false}
+    SMTP_HOST: ${SMTP_HOST:?set it in .env}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_FROM: ${SMTP_FROM:?set it in .env}
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+
+services:
+  web:
+    <<: *app
+    # Reachable from this server only. Put a reverse proxy with HTTPS in front of it.
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD", "/open-lms", "health"]
+      interval: 10s
+      start_period: 5s
+
+  worker:
+    <<: *app
+    command: worker
+
+  migrate:
+    <<: *app
+    command: migrate
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["db:/var/lib/postgresql"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:

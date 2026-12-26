@@ -1,0 +1,16 @@
+# Database and mail catcher for development. Mail is shown at http://localhost:8025.
+name: open-lms-dev
+services:
+  db:
+    image: postgres:18
+    environment: { POSTGRES_PASSWORD: postgres }
+    ports: ["127.0.0.1:5432:5432"]
+    # Speed matters more than safety for data that can be recreated.
+    command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 1s
+      retries: 60
+  mail:
+    image: axllent/mailpit
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]

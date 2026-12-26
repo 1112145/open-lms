@@ -1,0 +1,24 @@
+import { en, vi, type MessageKey } from './messages.ts';
+
+export type Locale = 'en' | 'vi';
+
+let current = $state<Locale>('en');
+
+export const i18n = {
+  get locale() {
+    return current;
+  },
+  set(locale: Locale) {
+    current = locale;
+    document.documentElement.lang = locale;
+    localStorage.setItem('locale', locale);
+  },
+  /** Before anyone signs in, use the language chosen last time on this device. */
+  restore() {
+    i18n.set(localStorage.getItem('locale') === 'vi' ? 'vi' : 'en');
+  },
+};
+
+export function t(key: MessageKey): string {
+  return (current === 'vi' ? vi : en)[key];
+}

@@ -1,0 +1,175 @@
+openapi: 3.1.0
+info:
+  title: Open LMS API
+  version: "0"
+  description: >
+    Internal API used by the web frontend. It may change without notice until the public API
+    is released. Errors have the form {"error": "code"}.
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: session, description: Named __Host-session over HTTPS. }
+  schemas:
+    Role: { type: string, enum: [admin, instructor, learner] }
+    Locale: { type: string, enum: [en, vi] }
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string } }
+    Me:
+      type: object
+      required: [id, email, name, role, locale, permissions]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        locale: { $ref: "#/components/schemas/Locale" }
+        permissions: { type: array, items: { type: string, enum: [users.manage] } }
+    User:
+      type: object
+      required: [id, email, name, role, disabled, invited, created_at]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        disabled: { type: boolean }
+        invited: { type: boolean, description: True until the user chooses a password. }
+        created_at: { type: string, format: date-time }
+  responses:
+    Error:
+      description: The request was refused.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Me:
+      description: The signed-in user.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } }
+    User:
+      description: The saved user.
+      content: { application/json: { schema: { $ref: "#/components/schemas/User" } } }
+security:
+  - session: []
+paths:
+  /api/auth/login:
+    post:
+      summary: Sign in and receive a session cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties: { email: { type: string }, password: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Me" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/logout:
+    post:
+      summary: End the session
+      security: []
+      responses:
+        "204": { description: Signed out. }
+  /api/auth/forgot-password:
+    post:
+      summary: Email a password link, if the address belongs to a user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: { email: { type: string } }
+      responses:
+        "204": { description: Accepted. The answer is the same for unknown addresses. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/set-password:
+    post:
+      summary: Choose a password with the token from an email link
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties: { token: { type: string }, password: { type: string, minLength: 10 } }
+      responses:
+        "204": { description: Saved. Every session of the user has ended. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/me:
+    get:
+      summary: The signed-in user
+      responses:
+        "200": { $ref: "#/components/responses/Me" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/me/locale:
+    put:
+      summary: Change the interface language
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locale]
+              properties: { locale: { $ref: "#/components/schemas/Locale" } }
+      responses:
+        "204": { description: Saved. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/users:
+    get:
+      summary: List users, 50 at a time
+      parameters:
+        - { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
+      responses:
+        "200":
+          description: One page of users.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users, next]
+                properties:
+                  users: { type: array, items: { $ref: "#/components/schemas/User" } }
+                  next: { type: [integer, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a user and email an invitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, name, role, locale]
+              properties:
+                email: { type: string }
+                name: { type: string, maxLength: 200 }
+                role: { $ref: "#/components/schemas/Role" }
+                locale: { $ref: "#/components/schemas/Locale" }
+      responses:
+        "201": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/users/{id}:
+    put:
+      summary: Change a user's name, role or access
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role, disabled]
+              properties:
+                name: { type: string, maxLength: 200 }
+                role: { $ref: "#/components/schemas/Role" }
+                disabled: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }

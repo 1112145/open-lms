@@ -55,11 +55,17 @@ In the first run the dashboard reached only 1,300 requests/second, because an in
 | CI for one change, with a warm cache | under 3 minutes |
 | Deployment | under 1 minute, with no downtime |
 
+CI checks the read API and JavaScript targets on every change. The API check sends one request at a time inside the test program, so it catches slow queries and code but not problems under heavy load. Deployment currently interrupts service for a few seconds, so that target is not met yet.
+
 ## Build pipeline
 
-1. Backend and frontend run in parallel. A change to only one of them skips the other.
+In place since phase 0:
+
+1. Backend and frontend jobs run in parallel. Changes that touch neither, such as documentation, skip both.
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
-4. Tests use a real PostgreSQL, cloned from a template database, and run in parallel.
-5. Each change runs browser tests for a few main flows only. The full set runs every night.
-6. CI fails when a main endpoint exceeds its query limit, or when a query scans a whole large table.
+4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
+5. A browser test covers sign-in and user management, using the same executable that goes into the image.
+6. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
+
+Planned: a larger set of browser tests that runs every night, once there are more pages to cover.

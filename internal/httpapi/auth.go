@@ -1,0 +1,173 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/1112145/open-lms/internal/auth"
+	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/jobs"
+)
+
+const sessionLife = 14 * 24 * time.Hour
+
+func (s *server) cookie(value string, maxAge int) *http.Cookie {
+	secure := s.cfg.SecureCookies()
+	name := "session"
+	if secure {
+		// Browsers accept this prefix only from the exact host, over HTTPS.
+		name = "__Host-session"
+	}
+	return &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
+}
+
+func (s *server) currentUser(r *http.Request) (store.User, error) {
+	c, err := r.Cookie(s.cookie("", 0).Name)
+	if err != nil {
+		return store.User{}, errUnauthorized
+	}
+	row, err := s.q.UserBySession(r.Context(), auth.HashToken(c.Value))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.User{}, errUnauthorized
+	}
+	return row.User, err
+}
+
+func (s *server) login(w http.ResponseWriter, r *http.Request, _ store.User) error {
+	in, err := decode[struct{ Email, Password string }](r)
+	if err != nil {
+		return err
+	}
+	email, ok := auth.NormalizeEmail(in.Email)
+	if !ok {
+		return errBadLogin
+	}
+	ip := s.clientIP(r)
+	account := ip + " " + email
+	if !s.loginByAccount.Allow(account) || !s.loginByIP.Allow(ip) {
+		return errRateLimited
+	}
+	u, err := s.q.UserByEmail(r.Context(), email)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	match, err := auth.CheckPassword(r.Context(), u.PasswordHash, in.Password)
+	if err != nil {
+		return err
+	}
+	if !match || u.DisabledAt != nil {
+		s.loginByAccount.Add(account)
+		s.loginByIP.Add(ip)
+		return errBadLogin
+	}
+	token, hash := auth.NewToken()
+	if err := s.q.CreateSession(r.Context(), store.CreateSessionParams{
+		TokenHash: hash, UserID: u.ID, ExpiresAt: time.Now().Add(sessionLife),
+	}); err != nil {
+		return err
+	}
+	http.SetCookie(w, s.cookie(token, int(sessionLife.Seconds())))
+	return reply(w, http.StatusOK, toMe(u))
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request, _ store.User) error {
+	if c, err := r.Cookie(s.cookie("", 0).Name); err == nil {
+		if err := s.q.DeleteSession(r.Context(), auth.HashToken(c.Value)); err != nil {
+			return err
+		}
+	}
+	http.SetCookie(w, s.cookie("", -1))
+	return noContent(w)
+}
+
+// forgotPassword answers the same way whether or not the address is known.
+func (s *server) forgotPassword(w http.ResponseWriter, r *http.Request, _ store.User) error {
+	in, err := decode[struct{ Email string }](r)
+	if err != nil {
+		return err
+	}
+	email, ok := auth.NormalizeEmail(in.Email)
+	if !ok {
+		return errInvalid
+	}
+	ip := s.clientIP(r)
+	if !s.resetByIP.Allow(ip) {
+		return errRateLimited
+	}
+	s.resetByIP.Add(ip)
+	if _, err := s.jobs.Insert(r.Context(), jobs.PasswordEmailArgs{Email: email}, nil); err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
+func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.User) error {
+	in, err := decode[struct{ Token, Password string }](r)
+	if err != nil {
+		return err
+	}
+	if !auth.ValidPassword(in.Password) {
+		return errWeakPassword
+	}
+	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		id, err := q.UsePasswordToken(r.Context(), auth.HashToken(in.Token))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errBadLink
+		}
+		if err != nil {
+			return err
+		}
+		// Hashed only after the link is known to be good, because hashing is expensive.
+		hash, err := auth.HashPassword(r.Context(), in.Password)
+		if err != nil {
+			return err
+		}
+		return errors.Join(
+			q.SetPassword(r.Context(), store.SetPasswordParams{ID: id, PasswordHash: &hash}),
+			q.DeleteUserPasswordTokens(r.Context(), id),
+			q.DeleteUserSessions(r.Context(), id),
+		)
+	})
+	if err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
+type me struct {
+	ID          int64             `json:"id"`
+	Email       string            `json:"email"`
+	Name        string            `json:"name"`
+	Role        string            `json:"role"`
+	Locale      string            `json:"locale"`
+	Permissions []auth.Permission `json:"permissions"`
+}
+
+func toMe(u store.User) me {
+	return me{u.ID, u.Email, u.Name, u.Role, u.Locale, auth.Role(u.Role).Permissions()}
+}
+
+func (s *server) me(w http.ResponseWriter, _ *http.Request, u store.User) error {
+	return reply(w, http.StatusOK, toMe(u))
+}
+
+func validLocale(l string) bool { return l == "en" || l == "vi" }
+
+func (s *server) setLocale(w http.ResponseWriter, r *http.Request, u store.User) error {
+	in, err := decode[struct{ Locale string }](r)
+	if err != nil {
+		return err
+	}
+	if !validLocale(in.Locale) {
+		return errInvalid
+	}
+	if err := s.q.SetLocale(r.Context(), store.SetLocaleParams{ID: u.ID, Locale: in.Locale}); err != nil {
+		return err
+	}
+	return noContent(w)
+}
