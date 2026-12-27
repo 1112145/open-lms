@@ -39,6 +39,7 @@ type Certificate struct {
 	Title     string
 	IssuedAt  time.Time
 	ExpiresAt *time.Time
+	RenewedAt *time.Time
 }
 
 type CertificateDesign struct {
@@ -81,6 +82,8 @@ type Course struct {
 	ValidMonths            *int32
 	PublishedCertificateID *int64
 	PublishedValidMonths   *int32
+	ReassignDays           *int32
+	PublishedReassignDays  *int32
 }
 
 type Enrollment struct {
@@ -195,6 +198,7 @@ type QuizAttempt struct {
 	Score       *int32
 	Passed      bool
 	Forgiven    bool
+	Archived    bool
 }
 
 type Session struct {

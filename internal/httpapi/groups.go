@@ -226,7 +226,7 @@ func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User
 		if err := c.JoinGroup(ctx, g.ID, ids); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, u, "group.members_added", g.Name, affected(len(ids), names))
+		return logEvent(ctx, q, u, "group.members_added", g.Name, enroll.Affected(len(ids), names))
 	})
 	if err != nil {
 		return err
@@ -345,7 +345,7 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		if err := q.SetDueDate(ctx, store.SetDueDateParams{CourseID: course.ID, UserIds: people, DueAt: in.DueAt}); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, u, "course.assigned", course.Title, affected(len(people), names))
+		return logEvent(ctx, q, u, "course.assigned", course.Title, enroll.Affected(len(people), names))
 	})
 	if err != nil {
 		return err

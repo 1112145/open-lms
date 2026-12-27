@@ -10,9 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/certificate"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/files"
+	"github.com/1112145/open-lms/internal/jobs"
 )
 
 // upload stores a file and returns its id.
@@ -163,7 +167,7 @@ func TestCertificates(t *testing.T) {
 		ExpiresAt *time.Time `json:"expires_at"`
 	}
 	mine := parse[struct{ Certificates []item }](t, anClient.want(200, "", "GET", "/api/my/certificates", "")).Certificates
-	if len(mine) != 1 || mine[0].Code != code || mine[0].Title != "An toàn" || mine[0].ExpiresAt == nil || !mine[0].ExpiresAt.Equal(mine[0].IssuedAt.AddDate(1, 0, 0)) {
+	if len(mine) != 1 || mine[0].Code != code || mine[0].Title != "An toàn" || mine[0].ExpiresAt == nil || mine[0].ExpiresAt.Format(time.DateTime) != mine[0].IssuedAt.AddDate(1, 0, 0).Format(time.DateOnly)+" 23:59:59" {
 		t.Errorf("got %+v", mine)
 	}
 
@@ -202,4 +206,84 @@ func TestCertificates(t *testing.T) {
 		visitor.want(404, "not_found", "GET", "/api/certificates/0000-0000-0000", "")
 	}
 	visitor.want(429, "too_many_attempts", "GET", "/api/certificates/0000-0000-0000", "")
+}
+
+func TestRenewACertificate(t *testing.T) {
+	f := newQuiz(t, `"max_attempts":1`)
+	f.a.addUser("admin@example.com", auth.Admin)
+	template := parse[created](t, f.a.signIn("admin@example.com").want(201, "", "POST", "/api/certificate-templates", `{"name":"Standard"}`)).ID
+	set := func(status int, code, days string) {
+		t.Helper()
+		f.teacher.want(status, code, "PUT", f.path, fmt.Sprintf(
+			`{"title":"An toàn","description":"","category":"","ordered":false,"certificate_id":%d,"valid_months":1,"reassign_days":%s}`, template, days))
+	}
+	set(400, "invalid_input", "-1")
+	set(400, "invalid_input", "28") // The course would come back as soon as it is completed.
+	set(204, "", "27")
+	f.teacher.want(200, "", "POST", f.path+"/publish", "")
+	queue, err := jobs.NewClient(f.a.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renew := func() {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), f.a.pool, func(tx pgx.Tx) error {
+			return enroll.In(tx, queue, time.UTC).Renew(t.Context(), 1)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass := func() {
+		t.Helper()
+		f.learner.want(200, "", "POST", "/api/my/attempts/"+str(f.start().ID)+"/submit", rightAnswers)
+	}
+	type view struct {
+		DueAt       *time.Time `json:"due_at"`
+		CompletedAt *time.Time `json:"completed_at"`
+		RenewBefore *time.Time `json:"renew_before"`
+	}
+	my := func() view {
+		t.Helper()
+		return parse[view](t, f.learner.want(200, "", "GET", "/api/my/courses/1", ""))
+	}
+
+	pass()
+	first := f.learner.certificateOf()
+	if renew(); first == "" || f.learner.certificateOf() != first {
+		t.Fatalf("the certificate %q was renewed too early", first)
+	}
+	if _, err := f.a.pool.Exec(t.Context(), "UPDATE certificates SET expires_at = expires_at - interval '8 days'"); err != nil {
+		t.Fatal(err)
+	}
+	renew()
+	if v := my(); v.CompletedAt != nil || v.RenewBefore == nil || v.DueAt == nil || !v.DueAt.Equal(*v.RenewBefore) {
+		t.Errorf("after the renewal: %+v", v)
+	}
+	// The only attempt was used, but it no longer counts.
+	if b := f.learner.want(200, "", "GET", f.my, "").Body.String(); !strings.Contains(b, `"used":0,"attempts":[]`) || strings.Contains(b, `"done":true`) {
+		t.Error(b)
+	}
+	pass()
+	second := f.learner.certificateOf()
+	if v := my(); second == "" || second == first || v.CompletedAt == nil {
+		t.Errorf("no new certificate: %q, %+v", second, v)
+	}
+	if renew(); f.learner.certificateOf() != second {
+		t.Error("the new certificate was renewed at once")
+	}
+	if b := f.learner.want(200, "", "GET", "/api/my/certificates", "").Body.String(); !strings.Contains(b, first) || !strings.Contains(b, second) {
+		t.Error(b)
+	}
+	if b := f.teacher.want(200, "", "GET", f.path+"/learners/"+str(f.user)+"/attempts", "").Body.String(); strings.Count(b, `"passed":true`) != 2 {
+		t.Errorf("the instructor should see both attempts: %s", b)
+	}
+	// Certificates that no longer expire are not renewed.
+	set(204, "", "null")
+	f.teacher.want(200, "", "POST", f.path+"/publish", "")
+	if _, err := f.a.pool.Exec(t.Context(), "UPDATE certificates SET expires_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	if renew(); my().CompletedAt == nil {
+		t.Error("the course was assigned again although that is off")
+	}
 }

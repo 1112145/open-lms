@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/1112145/open-lms/internal/auth"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/sheet"
 )
@@ -345,7 +346,7 @@ func TestEventsNameWhoIsAffected(t *testing.T) {
 	if got := admin.events()[:len(want)]; !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if d := affected(30, make([]string, 30)); len(d["names"].([]string)) != 21 || d["count"] != 30 {
+	if d := enroll.Affected(30, make([]string, 30)); len(d["names"].([]string)) != 21 || d["count"] != 30 {
 		t.Errorf("a long list was not shortened: %v", d)
 	}
 }

@@ -1,9 +1,12 @@
 -- name: MyCourses :many
+-- renew_before is set when the course was assigned again because a certificate expires then.
 SELECT c.id, c.published_title AS title, c.published_description AS description, c.published_lesson_count AS lesson_count,
   e.lessons_done, e.due_at, e.completed_at, c.published_category AS category,
   coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
-    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
+    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate,
+  r.expires_at AS renew_before
 FROM enrollments e JOIN courses c ON c.id = e.course_id
+LEFT JOIN certificates r ON r.user_id = e.user_id AND r.course_id = e.course_id AND r.renewed_at = e.assigned_at
 WHERE e.user_id = @user_id AND c.published_at IS NOT NULL
 ORDER BY (e.completed_at IS NOT NULL), e.due_at NULLS LAST, c.id;
 
@@ -11,8 +14,10 @@ ORDER BY (e.completed_at IS NOT NULL), e.due_at NULLS LAST, c.id;
 SELECT c.id, c.published_title AS title, c.published_description AS description, c.published_ordered AS ordered,
   c.published_lesson_count AS lesson_count, e.lessons_done, e.last_lesson_id, e.due_at, e.completed_at,
   coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
-    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
+    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate,
+  r.expires_at AS renew_before
 FROM enrollments e JOIN courses c ON c.id = e.course_id
+LEFT JOIN certificates r ON r.user_id = e.user_id AND r.course_id = e.course_id AND r.renewed_at = e.assigned_at
 WHERE e.user_id = @user_id AND e.course_id = @course_id AND c.published_at IS NOT NULL;
 
 -- name: MyLessons :many

@@ -19,10 +19,12 @@ type Changes struct {
 	Q    *store.Queries
 	tx   pgx.Tx
 	jobs *river.Client[pgx.Tx]
+	// loc decides when a day ends.
+	loc *time.Location
 }
 
-func In(tx pgx.Tx, jobs *river.Client[pgx.Tx]) *Changes {
-	return &Changes{Q: store.New(tx), tx: tx, jobs: jobs}
+func In(tx pgx.Tx, jobs *river.Client[pgx.Tx], loc *time.Location) *Changes {
+	return &Changes{Q: store.New(tx), tx: tx, jobs: jobs, loc: loc}
 }
 
 // AssignmentEmailArgs tells someone that they have a new course.
@@ -44,14 +46,19 @@ func (c *Changes) Enroll(ctx context.Context, course int64, users []int64, due *
 		return err
 	}
 	// Some may have completed the course during an earlier assignment.
-	if err := c.Q.IssueCertificates(ctx, store.IssueCertificatesParams{CourseID: course, UserIds: added}); err != nil {
+	if err := c.IssueCertificates(ctx, course, added); err != nil {
 		return err
 	}
-	emails := make([]river.InsertManyParams, len(added))
-	for i, id := range added {
+	return c.tell(ctx, course, added)
+}
+
+// tell queues the emails about a new course.
+func (c *Changes) tell(ctx context.Context, course int64, users []int64) error {
+	emails := make([]river.InsertManyParams, len(users))
+	for i, id := range users {
 		emails[i].Args = AssignmentEmailArgs{UserID: id, CourseID: course}
 	}
-	_, err = c.jobs.InsertManyFastTx(ctx, c.tx, emails)
+	_, err := c.jobs.InsertManyFastTx(ctx, c.tx, emails)
 	return err
 }
 

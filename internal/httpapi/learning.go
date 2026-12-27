@@ -24,6 +24,9 @@ func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User)
 		Category    string     `json:"category"`
 		// Certificate is the code of the learner's certificate, or empty.
 		Certificate string `json:"certificate"`
+		// RenewBefore is set when the course was assigned again because an earlier certificate
+		// expires at that time.
+		RenewBefore *time.Time `json:"renew_before"`
 	}
 	out := []item{}
 	for _, c := range rows {
@@ -81,8 +84,9 @@ func (s *server) myCourse(w http.ResponseWriter, r *http.Request, u store.User) 
 		DueAt        *time.Time `json:"due_at"`
 		CompletedAt  *time.Time `json:"completed_at"`
 		Certificate  string     `json:"certificate"`
+		RenewBefore  *time.Time `json:"renew_before"`
 		Lessons      []myLesson `json:"lessons"`
-	}{c.ID, c.Title, c.Description, c.LastLessonID, c.DueAt, c.CompletedAt, c.Certificate, lessons})
+	}{c.ID, c.Title, c.Description, c.LastLessonID, c.DueAt, c.CompletedAt, c.Certificate, c.RenewBefore, lessons})
 }
 
 // openLesson checks that the learner has the course and has reached the lesson.

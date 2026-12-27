@@ -39,12 +39,13 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	river.AddWorker(workers, &remindWorker{pool: pool, cfg: cfg, jobs: client})
 	river.AddWorker(workers, &reminderEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &overdueEmailWorker{pool: pool, cfg: cfg, send: send})
-	river.AddWorker(workers, &cleanupWorker{pool: pool, jobs: client, storage: storage})
+	river.AddWorker(workers, &renewWorker{pool: pool, cfg: cfg, jobs: client})
+	river.AddWorker(workers, &cleanupWorker{pool: pool, cfg: cfg, jobs: client, storage: storage})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:       slog.Default(),
 		Workers:      workers,
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
-		PeriodicJobs: []*river.PeriodicJob{hourly(CleanupArgs{}), hourly(RemindArgs{})},
+		PeriodicJobs: []*river.PeriodicJob{hourly(CleanupArgs{}), hourly(RemindArgs{}), hourly(RenewArgs{})},
 	})
 }
 
@@ -138,6 +139,7 @@ func (CleanupArgs) Kind() string { return "cleanup" }
 type cleanupWorker struct {
 	river.WorkerDefaults[CleanupArgs]
 	pool    *pgxpool.Pool
+	cfg     config.Config
 	jobs    *Client
 	storage files.Storage
 }
@@ -155,7 +157,7 @@ func (w *cleanupWorker) expiredAttempts(ctx context.Context, q *store.Queries) e
 	}
 	for _, a := range attempts {
 		err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
-			return enroll.In(tx, w.jobs).FinishQuiz(ctx, store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
+			return enroll.In(tx, w.jobs, w.cfg.Location).FinishQuiz(ctx, store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
 		})
 		if err != nil {
 			return err

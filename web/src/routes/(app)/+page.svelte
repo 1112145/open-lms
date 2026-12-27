@@ -45,7 +45,7 @@
             <span class="text-sm font-medium text-brand-dark">{t('my_courses_done')}</span>
           {:else if course.due_at}
             <span class="text-right text-sm {overdue(course) ? 'font-medium text-red-700' : 'text-stone-600'}">
-              {t(overdue(course) ? 'overdue' : 'due', { date: formatDate(course.due_at) })}
+              {t(overdue(course) ? 'overdue' : course.renew_before ? 'renew_by' : 'due', { date: formatDate(course.due_at) })}
             </span>
           {/if}
         </div>

@@ -20,7 +20,7 @@ func (s *server) tx(r *http.Request, work func(q *store.Queries, tx pgx.Tx) erro
 // change is a transaction in which people may receive or complete courses.
 func (s *server) change(r *http.Request, work func(q *store.Queries, c *enroll.Changes) error) error {
 	return pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-		c := enroll.In(tx, s.jobs)
+		c := enroll.In(tx, s.jobs, s.cfg.Location)
 		return work(c.Q, c)
 	})
 }
@@ -39,15 +39,6 @@ func logEvent(ctx context.Context, q *store.Queries, actor store.User, action, t
 	}
 	return q.LogEvent(ctx, store.LogEventParams{BranchID: actor.BranchID, ActorID: &actor.ID, ActorName: actor.Name,
 		Action: action, TargetName: target, Details: b})
-}
-
-// affected says how many people a change concerns and names them, or the groups they are in.
-// The list ends early, because an import can have thousands of people.
-func affected(count int, names []string) details {
-	if len(names) > 20 {
-		names = append(names[:20:20], "…")
-	}
-	return details{"count": count, "names": names}
 }
 
 // logPerson records a change that concerns one other person.

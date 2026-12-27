@@ -18,7 +18,7 @@ ORDER BY c.id DESC LIMIT @max_rows;
 SELECT * FROM courses WHERE id = @id AND branch_id = @branch_id;
 
 -- name: LockCourse :one
-SELECT id FROM courses WHERE id = @id FOR NO KEY UPDATE;
+SELECT branch_id, published_title FROM courses WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: CreateCourse :one
 INSERT INTO courses (branch_id, owner_id, title) VALUES (@branch_id, @owner_id, @title) RETURNING id;
@@ -26,7 +26,7 @@ INSERT INTO courses (branch_id, owner_id, title) VALUES (@branch_id, @owner_id, 
 -- name: UpdateCourse :exec
 UPDATE courses SET title = @title, description = @description, ordered = @ordered,
   category_id = sqlc.narg('category_id'), certificate_id = sqlc.narg('certificate_id'), valid_months = sqlc.narg('valid_months'),
-  updated_at = now()
+  reassign_days = sqlc.narg('reassign_days'), updated_at = now()
 WHERE id = @id;
 
 -- name: TouchCourse :exec
@@ -102,7 +102,8 @@ FROM lessons l JOIN chapters c ON c.id = l.chapter_id WHERE l.course_id = @cours
 UPDATE courses SET published_at = now(), published_title = title, published_description = description,
   published_ordered = ordered, published_lesson_count = @lesson_count,
   published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), ''),
-  published_certificate_id = certificate_id, published_valid_months = valid_months
+  published_certificate_id = certificate_id, published_valid_months = valid_months,
+  published_reassign_days = CASE WHEN valid_months IS NOT NULL THEN reassign_days END
 WHERE courses.id = @id;
 
 -- name: LockEnrollments :many

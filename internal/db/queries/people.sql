@@ -81,7 +81,8 @@ FROM enrollments e JOIN users u ON u.id = e.user_id
 WHERE e.course_id = @course_id AND e.user_id > @after_id ORDER BY e.user_id LIMIT @max_rows;
 
 -- name: AssignmentEmail :one
-SELECT u.name, u.email, u.locale, b.domain, c.id AS course_id, c.published_title AS title, e.due_at
+SELECT u.name, u.email, u.locale, b.domain, c.id AS course_id, c.published_title AS title, e.due_at, r.expires_at AS renew_before
 FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id JOIN branches b ON b.id = u.branch_id
+LEFT JOIN certificates r ON r.user_id = e.user_id AND r.course_id = e.course_id AND r.renewed_at = e.assigned_at
 WHERE e.user_id = @user_id AND e.course_id = @course_id
   AND u.disabled_at IS NULL AND e.completed_at IS NULL AND c.published_at IS NOT NULL;

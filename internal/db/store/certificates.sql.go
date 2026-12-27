@@ -11,7 +11,7 @@ import (
 )
 
 const certificate = `-- name: Certificate :one
-SELECT c.code, c.user_id, c.course_id, c.design_id, c.name, c.title, c.issued_at, c.expires_at, d.content, b.domain, u.branch_id, k.owner_id
+SELECT c.code, c.user_id, c.course_id, c.design_id, c.name, c.title, c.issued_at, c.expires_at, c.renewed_at, d.content, b.domain, u.branch_id, k.owner_id
 FROM certificates c JOIN certificate_designs d ON d.id = c.design_id
 JOIN users u ON u.id = c.user_id JOIN branches b ON b.id = u.branch_id JOIN courses k ON k.id = c.course_id
 WHERE c.code = $1
@@ -37,6 +37,7 @@ func (q *Queries) Certificate(ctx context.Context, code string) (CertificateRow,
 		&i.Certificate.Title,
 		&i.Certificate.IssuedAt,
 		&i.Certificate.ExpiresAt,
+		&i.Certificate.RenewedAt,
 		&i.Content,
 		&i.Domain,
 		&i.BranchID,
@@ -66,6 +67,30 @@ func (q *Queries) CertificateTemplate(ctx context.Context, arg CertificateTempla
 	var i CertificateTemplateRow
 	err := row.Scan(&i.ID, &i.Name, &i.Content)
 	return i, err
+}
+
+const coursesToRenew = `-- name: CoursesToRenew :many
+SELECT id FROM courses WHERE published_reassign_days IS NOT NULL ORDER BY id
+`
+
+func (q *Queries) CoursesToRenew(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.Query(ctx, coursesToRenew)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createCertificateDesign = `-- name: CreateCertificateDesign :one
@@ -118,10 +143,11 @@ const issueCertificates = `-- name: IssueCertificates :exec
 INSERT INTO certificates (code, user_id, course_id, design_id, name, title, issued_at, expires_at)
 SELECT upper(regexp_replace(left(replace(gen_random_uuid()::text, '-', ''), 12), '(....)(?=.)', '\1-', 'g')),
   e.user_id, c.id, t.design_id, u.name, c.published_title, e.completed_at,
-  e.completed_at + make_interval(months => c.published_valid_months)
+  ((e.completed_at AT TIME ZONE $1::text)::date + make_interval(months => c.published_valid_months)
+    + interval '1 day' - interval '1 second') AT TIME ZONE $1::text
 FROM courses c JOIN certificate_templates t ON t.id = c.published_certificate_id
 JOIN enrollments e ON e.course_id = c.id JOIN users u ON u.id = e.user_id
-WHERE c.id = $1 AND e.user_id = ANY($2::bigint[]) AND e.completed_at IS NOT NULL
+WHERE c.id = $2 AND e.user_id = ANY($3::bigint[]) AND e.completed_at IS NOT NULL
   AND NOT EXISTS (
     SELECT FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id AND x.issued_at >= e.completed_at
   )
@@ -129,15 +155,16 @@ FOR SHARE OF t
 `
 
 type IssueCertificatesParams struct {
+	Zone     string
 	CourseID int64
 	UserIds  []int64
 }
 
 // Gives a certificate to those of these people who have completed the course, unless they
-// already got one for it. The template is locked, because its old design may be deleted when it
-// is saved.
+// already got one for it. It is valid until the end of its last day. The template is locked,
+// because its old design may be deleted when it is saved.
 func (q *Queries) IssueCertificates(ctx context.Context, arg IssueCertificatesParams) error {
-	_, err := q.db.Exec(ctx, issueCertificates, arg.CourseID, arg.UserIds)
+	_, err := q.db.Exec(ctx, issueCertificates, arg.Zone, arg.CourseID, arg.UserIds)
 	return err
 }
 
@@ -217,6 +244,69 @@ func (q *Queries) MyCertificates(ctx context.Context, userID int64) ([]MyCertifi
 			&i.IssuedAt,
 			&i.ExpiresAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const renewEnrollments = `-- name: RenewEnrollments :many
+WITH due AS (
+  SELECT e.user_id, e.course_id, u.name, x.code,
+    CASE WHEN x.expires_at > now() THEN x.expires_at ELSE $1::timestamptz END AS due_at
+  FROM courses c
+  JOIN certificates x ON x.course_id = c.id AND x.renewed_at IS NULL
+    AND x.expires_at < now() + make_interval(days => c.published_reassign_days)
+  JOIN enrollments e ON e.user_id = x.user_id AND e.course_id = x.course_id
+  JOIN users u ON u.id = e.user_id
+  WHERE c.id = $2 AND e.completed_at IS NOT NULL AND u.disabled_at IS NULL
+    AND NOT EXISTS (
+      SELECT FROM certificates y WHERE y.user_id = x.user_id AND y.course_id = x.course_id AND y.issued_at > x.issued_at
+    )
+  ORDER BY e.user_id FOR UPDATE OF e
+), renewed AS (
+  UPDATE certificates x SET renewed_at = now() FROM due WHERE x.code = due.code
+), progress AS (
+  DELETE FROM lesson_progress p USING due WHERE p.user_id = due.user_id AND p.course_id = due.course_id
+), unfinished AS (
+  DELETE FROM quiz_attempts a USING due
+  WHERE a.user_id = due.user_id AND a.course_id = due.course_id AND a.submitted_at IS NULL
+), finished AS (
+  UPDATE quiz_attempts a SET archived = true FROM due
+  WHERE a.user_id = due.user_id AND a.course_id = due.course_id AND a.submitted_at IS NOT NULL
+)
+UPDATE enrollments e SET lessons_done = 0, completed_at = NULL, last_lesson_id = NULL, assigned_at = now(),
+  reminded_on = NULL, due_at = due.due_at
+FROM due WHERE e.user_id = due.user_id AND e.course_id = due.course_id
+RETURNING e.user_id, due.name
+`
+
+type RenewEnrollmentsParams struct {
+	LateDueAt time.Time
+	CourseID  int64
+}
+
+type RenewEnrollmentsRow struct {
+	UserID int64
+	Name   string
+}
+
+// Starts the course again for people whose latest certificate expires soon. It has to be
+// completed before that day, or by late_due_at if it has expired already.
+func (q *Queries) RenewEnrollments(ctx context.Context, arg RenewEnrollmentsParams) ([]RenewEnrollmentsRow, error) {
+	rows, err := q.db.Query(ctx, renewEnrollments, arg.LateDueAt, arg.CourseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RenewEnrollmentsRow
+	for rows.Next() {
+		var i RenewEnrollmentsRow
+		if err := rows.Scan(&i.UserID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

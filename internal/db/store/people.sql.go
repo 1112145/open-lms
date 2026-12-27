@@ -25,8 +25,9 @@ func (q *Queries) AddGroupMembers(ctx context.Context, arg AddGroupMembersParams
 }
 
 const assignmentEmail = `-- name: AssignmentEmail :one
-SELECT u.name, u.email, u.locale, b.domain, c.id AS course_id, c.published_title AS title, e.due_at
+SELECT u.name, u.email, u.locale, b.domain, c.id AS course_id, c.published_title AS title, e.due_at, r.expires_at AS renew_before
 FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id JOIN branches b ON b.id = u.branch_id
+LEFT JOIN certificates r ON r.user_id = e.user_id AND r.course_id = e.course_id AND r.renewed_at = e.assigned_at
 WHERE e.user_id = $1 AND e.course_id = $2
   AND u.disabled_at IS NULL AND e.completed_at IS NULL AND c.published_at IS NOT NULL
 `
@@ -37,13 +38,14 @@ type AssignmentEmailParams struct {
 }
 
 type AssignmentEmailRow struct {
-	Name     string
-	Email    string
-	Locale   string
-	Domain   string
-	CourseID int64
-	Title    string
-	DueAt    *time.Time
+	Name        string
+	Email       string
+	Locale      string
+	Domain      string
+	CourseID    int64
+	Title       string
+	DueAt       *time.Time
+	RenewBefore *time.Time
 }
 
 func (q *Queries) AssignmentEmail(ctx context.Context, arg AssignmentEmailParams) (AssignmentEmailRow, error) {
@@ -57,6 +59,7 @@ func (q *Queries) AssignmentEmail(ctx context.Context, arg AssignmentEmailParams
 		&i.CourseID,
 		&i.Title,
 		&i.DueAt,
+		&i.RenewBefore,
 	)
 	return i, err
 }

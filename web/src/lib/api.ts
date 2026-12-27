@@ -148,6 +148,7 @@ export type Course = {
   ordered: boolean;
   certificate_id: number | null;
   valid_months: number | null;
+  reassign_days: number | null;
   published_at: string | null;
   changed: boolean;
   chapters: Chapter[];
@@ -179,6 +180,8 @@ export type MyCourseItem = {
   category: string;
   /** The code of the certificate, or empty. */
   certificate: string;
+  /** Set when the course was assigned again because an earlier certificate expires then. */
+  renew_before: string | null;
 };
 export type Certificate = { code: string; title: string; issued_at: string; expires_at: string | null };
 export type CheckedCertificate = { code: string; name: string; course: string; issued_at: string; expires_at: string | null };
@@ -227,6 +230,7 @@ export type MyCourse = {
   due_at: string | null;
   completed_at: string | null;
   certificate: string;
+  renew_before: string | null;
   lessons: MyLesson[];
 };
 

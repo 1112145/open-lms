@@ -246,7 +246,7 @@ func (s *server) importUsers(w http.ResponseWriter, r *http.Request, u store.Use
 		if err != nil || out.Managers == 0 {
 			return err
 		}
-		return logEvent(ctx, q, u, "user.managers_set", "", affected(len(changed), changed))
+		return logEvent(ctx, q, u, "user.managers_set", "", enroll.Affected(len(changed), changed))
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "users_email_key" {
@@ -296,14 +296,14 @@ func (s *server) saveImport(r *http.Request, q *store.Queries, tx pgx.Tx, u stor
 		if err != nil {
 			return err
 		}
-		if err := enroll.In(tx, s.jobs).JoinGroup(ctx, group, unique(members[name])); err != nil {
+		if err := enroll.In(tx, s.jobs, s.cfg.Location).JoinGroup(ctx, group, unique(members[name])); err != nil {
 			return err
 		}
 	}
 	if _, err := s.jobs.InsertManyTx(ctx, tx, emails); err != nil {
 		return err
 	}
-	return logEvent(ctx, q, u, "user.imported", "", affected(len(people), users.Names))
+	return logEvent(ctx, q, u, "user.imported", "", enroll.Affected(len(people), users.Names))
 }
 
 func (s *server) exportUsers(w http.ResponseWriter, r *http.Request, u store.User) error {

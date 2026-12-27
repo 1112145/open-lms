@@ -57,8 +57,18 @@ func passwordEmail(u store.User, link string, invite bool) Message {
 
 func assignmentEmail(a store.AssignmentEmailRow, site string, loc *time.Location) Message {
 	m := Message{To: a.Email, Subject: pick(a.Locale, "You have a new course: ", "Bạn có khóa học mới: ") + a.Title}
-	m.Body = hello(a.Locale, a.Name) + fmt.Sprintf(pick(a.Locale,
-		"The course \"%s\" has been assigned to you.", "Bạn được giao khóa học \"%s\"."), a.Title) + "\n\n"
+	text := fmt.Sprintf(pick(a.Locale, "The course \"%s\" has been assigned to you.", "Bạn được giao khóa học \"%s\"."), a.Title)
+	if a.RenewBefore != nil {
+		m.Subject = pick(a.Locale, "Renew your certificate: ", "Gia hạn chứng chỉ: ") + a.Title
+		text = pick(a.Locale, "Your certificate for the course \"%s\" expires on %s. Take the course again to renew it.",
+			"Chứng chỉ khóa học \"%s\" của bạn hết hạn ngày %s. Hãy học lại khóa học để gia hạn.")
+		if a.RenewBefore.Before(time.Now()) {
+			text = pick(a.Locale, "Your certificate for the course \"%s\" expired on %s. Take the course again to renew it.",
+				"Chứng chỉ khóa học \"%s\" của bạn đã hết hạn ngày %s. Hãy học lại khóa học để gia hạn.")
+		}
+		text = fmt.Sprintf(text, a.Title, day(*a.RenewBefore, loc, a.Locale))
+	}
+	m.Body = hello(a.Locale, a.Name) + text + "\n\n"
 	if a.DueAt != nil {
 		m.Body += fmt.Sprintf(pick(a.Locale, "Please complete it by %s.", "Hạn hoàn thành: %s."), day(*a.DueAt, loc, a.Locale)) + "\n\n"
 	}

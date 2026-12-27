@@ -11,7 +11,7 @@ import (
 )
 
 const attempt = `-- name: Attempt :one
-SELECT id, user_id, course_id, lesson_id, started_at, deadline, submitted_at, paper, answers, score, passed, forgiven FROM quiz_attempts WHERE id = $1 AND user_id = $2
+SELECT id, user_id, course_id, lesson_id, started_at, deadline, submitted_at, paper, answers, score, passed, forgiven, archived FROM quiz_attempts WHERE id = $1 AND user_id = $2
 `
 
 type AttemptParams struct {
@@ -35,13 +35,14 @@ func (q *Queries) Attempt(ctx context.Context, arg AttemptParams) (QuizAttempt, 
 		&i.Score,
 		&i.Passed,
 		&i.Forgiven,
+		&i.Archived,
 	)
 	return i, err
 }
 
 const createAttempt = `-- name: CreateAttempt :one
 INSERT INTO quiz_attempts (user_id, course_id, lesson_id, deadline, paper)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, user_id, course_id, lesson_id, started_at, deadline, submitted_at, paper, answers, score, passed, forgiven
+VALUES ($1, $2, $3, $4, $5) RETURNING id, user_id, course_id, lesson_id, started_at, deadline, submitted_at, paper, answers, score, passed, forgiven, archived
 `
 
 type CreateAttemptParams struct {
@@ -74,6 +75,7 @@ func (q *Queries) CreateAttempt(ctx context.Context, arg CreateAttemptParams) (Q
 		&i.Score,
 		&i.Passed,
 		&i.Forgiven,
+		&i.Archived,
 	)
 	return i, err
 }
@@ -195,7 +197,7 @@ func (q *Queries) FinishAttempt(ctx context.Context, arg FinishAttemptParams) er
 
 const forgiveAttempts = `-- name: ForgiveAttempts :execrows
 UPDATE quiz_attempts SET forgiven = true
-WHERE user_id = $1 AND course_id = $2 AND submitted_at IS NOT NULL AND NOT passed AND NOT forgiven
+WHERE user_id = $1 AND course_id = $2 AND submitted_at IS NOT NULL AND NOT passed AND NOT forgiven AND NOT archived
 `
 
 type ForgiveAttemptsParams struct {
@@ -286,7 +288,7 @@ func (q *Queries) ListQuestions(ctx context.Context, courseID int64) ([]Question
 }
 
 const lockAttempt = `-- name: LockAttempt :one
-SELECT id, user_id, course_id, lesson_id, started_at, deadline, submitted_at, paper, answers, score, passed, forgiven FROM quiz_attempts WHERE id = $1 FOR UPDATE
+SELECT id, user_id, course_id, lesson_id, started_at, deadline, submitted_at, paper, answers, score, passed, forgiven, archived FROM quiz_attempts WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockAttempt(ctx context.Context, id int64) (QuizAttempt, error) {
@@ -305,13 +307,14 @@ func (q *Queries) LockAttempt(ctx context.Context, id int64) (QuizAttempt, error
 		&i.Score,
 		&i.Passed,
 		&i.Forgiven,
+		&i.Archived,
 	)
 	return i, err
 }
 
 const myAttempts = `-- name: MyAttempts :many
 SELECT id, started_at, deadline, submitted_at, score, passed, forgiven FROM quiz_attempts
-WHERE user_id = $1 AND course_id = $2 AND lesson_id = $3 ORDER BY id
+WHERE user_id = $1 AND course_id = $2 AND lesson_id = $3 AND NOT archived ORDER BY id
 `
 
 type MyAttemptsParams struct {

@@ -15,6 +15,7 @@
       ordered: course.ordered,
       certificate_id: course.certificate_id,
       valid_months: course.valid_months,
+      reassign_days: course.reassign_days,
     })),
   );
   let saved = $state(false);
@@ -75,6 +76,22 @@
       </label>
       <p id="valid-hint" class="mt-1 text-sm text-stone-600">{t('valid_months_hint')}</p>
     </div>
+    {#if form.valid_months}
+      <div>
+        <label class="block">{t('reassign_days')}
+          <!-- With more days, learners would get the course back as soon as they complete it. -->
+          <input
+            class="field"
+            type="number"
+            min="0"
+            max={form.valid_months * 28 - 1}
+            aria-describedby="reassign-hint"
+            bind:value={form.reassign_days}
+          />
+        </label>
+        <p id="reassign-hint" class="mt-1 text-sm text-stone-600">{t('reassign_days_hint')}</p>
+      </div>
+    {/if}
   {/if}
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   <div class="flex items-center gap-4">

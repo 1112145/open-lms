@@ -18,6 +18,7 @@ import (
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/content"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/quiz"
 )
 
@@ -172,14 +173,15 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		Category    string `json:"category"`
 		Ordered     bool   `json:"ordered"`
 		// CertificateID is the template of the certificate, which is valid for ValidMonths or
-		// does not expire.
+		// does not expire. The course is assigned again ReassignDays before that, or never.
 		CertificateID *int64     `json:"certificate_id"`
 		ValidMonths   *int32     `json:"valid_months"`
+		ReassignDays  *int32     `json:"reassign_days"`
 		PublishedAt   *time.Time `json:"published_at"`
 		// Changed is true when learners do not see the latest version yet.
 		Changed  bool          `json:"changed"`
 		Chapters []chapterItem `json:"chapters"`
-	}{c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.PublishedAt,
+	}{c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, c.PublishedAt,
 		c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), []chapterItem{}}
 	if c.CategoryID != nil {
 		if out.Category, err = s.q.CategoryName(r.Context(), *c.CategoryID); err != nil {
@@ -208,6 +210,7 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		Ordered                      *bool
 		CertificateID                optional[int64] `json:"certificate_id"`
 		ValidMonths                  optional[int32] `json:"valid_months"`
+		ReassignDays                 optional[int32] `json:"reassign_days"`
 	}](r)
 	if err != nil {
 		return err
@@ -229,12 +232,19 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	if !in.ValidMonths.Given {
 		in.ValidMonths.Value = c.ValidMonths
 	}
+	if !in.ReassignDays.Given {
+		in.ReassignDays.Value = c.ReassignDays
+	}
 	if id := in.CertificateID.Value; id == nil {
 		in.ValidMonths.Value = nil
 	} else if _, err := s.q.CertificateTemplate(r.Context(), store.CertificateTemplateParams{ID: *id, BranchID: u.BranchID}); err != nil {
 		return err
 	}
 	if m := in.ValidMonths.Value; m != nil && (*m < 1 || *m > 1200) {
+		return errInvalid
+	}
+	// Otherwise people would get the course back as soon as they complete it.
+	if d, m := in.ReassignDays.Value, in.ValidMonths.Value; d != nil && (*d < 0 || m != nil && *d >= *m*28) {
 		return errInvalid
 	}
 	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
@@ -249,7 +259,7 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		}
 		if err := q.UpdateCourse(r.Context(), store.UpdateCourseParams{ID: c.ID, Title: title,
 			Description: strings.TrimSpace(*in.Description), Ordered: *in.Ordered, CategoryID: categoryID,
-			CertificateID: in.CertificateID.Value, ValidMonths: in.ValidMonths.Value}); err != nil {
+			CertificateID: in.CertificateID.Value, ValidMonths: in.ValidMonths.Value, ReassignDays: in.ReassignDays.Value}); err != nil {
 			return err
 		}
 		return q.DeleteEmptyCategories(r.Context(), c.BranchID)
@@ -388,8 +398,7 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 		return err
 	}
 	ctx := r.Context()
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
+	err = s.change(r, func(q *store.Queries, changes *enroll.Changes) error {
 		if _, err := q.LockCourse(ctx, c.ID); err != nil {
 			return err
 		}
@@ -425,7 +434,7 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 			return err
 		}
 		// The course may have a certificate only now.
-		if err := q.IssueCertificates(ctx, store.IssueCertificatesParams{CourseID: c.ID, UserIds: learners}); err != nil {
+		if err := changes.IssueCertificates(ctx, c.ID, learners); err != nil {
 			return err
 		}
 		return logEvent(ctx, q, u, "course.published", c.Title, nil)

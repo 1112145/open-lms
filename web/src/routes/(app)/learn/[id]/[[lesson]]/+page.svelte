@@ -88,6 +88,10 @@
         {t('course_done')}
         {#if course.certificate}<CertificateLink code={course.certificate} of={course.title} />{/if}
       </p>
+    {:else if course.renew_before}
+      <p class="mb-6 rounded-md bg-brand-soft p-3 text-brand-dark">
+        {t(new Date(course.renew_before) < new Date() ? 'renew_expired' : 'renew_soon', { date: formatDate(course.renew_before) })}
+      </p>
     {/if}
     <h1 class="text-2xl font-semibold">{lesson.title}</h1>
     <!-- The server has removed everything unsafe from this text. -->

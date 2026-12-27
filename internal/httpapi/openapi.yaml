@@ -123,6 +123,7 @@ components:
         from_hour: { type: integer, description: Emails go out after this hour. }
         time_zone: { type: string }
     Certificate: { type: string, description: "The code of the learner's certificate for the course, or empty." }
+    RenewBefore: { type: [string, "null"], format: date-time, description: Set when the course was assigned again because an earlier certificate expires at this time. }
     CertificateDesign:
       type: object
       description: Positions and widths are in millimeters, from the top left corner of an A4 page.
@@ -155,7 +156,7 @@ components:
       properties: { id: { type: integer } }
     Course:
       type: object
-      required: [id, title, description, category, ordered, certificate_id, valid_months, published_at, changed, chapters]
+      required: [id, title, description, category, ordered, certificate_id, valid_months, reassign_days, published_at, changed, chapters]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -164,6 +165,7 @@ components:
         ordered: { type: boolean, description: Lessons must be taken in order. }
         certificate_id: { type: [integer, "null"], description: The template of the certificate for completing the course. }
         valid_months: { type: [integer, "null"], description: How long the certificate is valid. Null means that it does not expire. }
+        reassign_days: { type: [integer, "null"], description: How many days before the certificate expires the course is assigned again. Null means never. }
         published_at: { $ref: "#/components/schemas/Time" }
         changed: { type: boolean, description: The draft has changes that learners do not see yet. }
         chapters:
@@ -197,7 +199,7 @@ components:
         must_play: { type: boolean, description: The recording must be played before the lesson can be completed. }
     MyCourse:
       type: object
-      required: [id, title, description, last_lesson_id, due_at, completed_at, certificate, lessons]
+      required: [id, title, description, last_lesson_id, due_at, completed_at, certificate, renew_before, lessons]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -206,6 +208,7 @@ components:
         due_at: { $ref: "#/components/schemas/Time" }
         completed_at: { $ref: "#/components/schemas/Time" }
         certificate: { $ref: "#/components/schemas/Certificate" }
+        renew_before: { $ref: "#/components/schemas/RenewBefore" }
         lessons:
           type: array
           items:
@@ -570,6 +573,7 @@ paths:
                 ordered: { type: boolean }
                 certificate_id: { type: [integer, "null"], description: Left out to keep the current one. }
                 valid_months: { type: [integer, "null"], minimum: 1, maximum: 1200, description: Left out to keep the current one. }
+                reassign_days: { type: [integer, "null"], minimum: 0, description: Less than 28 days for each month that the certificate is valid. Left out to keep the current one. }
       responses:
         "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
@@ -851,7 +855,7 @@ paths:
                 type: object
                 required: [courses]
                 properties:
-                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category, certificate], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string }, certificate: { $ref: "#/components/schemas/Certificate" } } } }
+                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category, certificate, renew_before], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string }, certificate: { $ref: "#/components/schemas/Certificate" }, renew_before: { $ref: "#/components/schemas/RenewBefore" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/my/courses/{id}:
     get:

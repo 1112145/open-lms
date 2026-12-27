@@ -47,7 +47,7 @@ func (q *Queries) CopyDraftLessons(ctx context.Context, courseID int64) (int64, 
 }
 
 const courseInBranch = `-- name: CourseInBranch :one
-SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count, published_category, certificate_id, valid_months, published_certificate_id, published_valid_months FROM courses WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count, published_category, certificate_id, valid_months, published_certificate_id, published_valid_months, reassign_days, published_reassign_days FROM courses WHERE id = $1 AND branch_id = $2
 `
 
 type CourseInBranchParams struct {
@@ -79,6 +79,8 @@ func (q *Queries) CourseInBranch(ctx context.Context, arg CourseInBranchParams) 
 		&i.ValidMonths,
 		&i.PublishedCertificateID,
 		&i.PublishedValidMonths,
+		&i.ReassignDays,
+		&i.PublishedReassignDays,
 	)
 	return i, err
 }
@@ -416,14 +418,19 @@ func (q *Queries) ListLessons(ctx context.Context, courseID int64) ([]ListLesson
 }
 
 const lockCourse = `-- name: LockCourse :one
-SELECT id FROM courses WHERE id = $1 FOR NO KEY UPDATE
+SELECT branch_id, published_title FROM courses WHERE id = $1 FOR NO KEY UPDATE
 `
 
-func (q *Queries) LockCourse(ctx context.Context, id int64) (int64, error) {
+type LockCourseRow struct {
+	BranchID       int64
+	PublishedTitle string
+}
+
+func (q *Queries) LockCourse(ctx context.Context, id int64) (LockCourseRow, error) {
 	row := q.db.QueryRow(ctx, lockCourse, id)
-	var id_2 int64
-	err := row.Scan(&id_2)
-	return id_2, err
+	var i LockCourseRow
+	err := row.Scan(&i.BranchID, &i.PublishedTitle)
+	return i, err
 }
 
 const lockEnrollments = `-- name: LockEnrollments :many
@@ -455,7 +462,8 @@ const markPublished = `-- name: MarkPublished :exec
 UPDATE courses SET published_at = now(), published_title = title, published_description = description,
   published_ordered = ordered, published_lesson_count = $1,
   published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), ''),
-  published_certificate_id = certificate_id, published_valid_months = valid_months
+  published_certificate_id = certificate_id, published_valid_months = valid_months,
+  published_reassign_days = CASE WHEN valid_months IS NOT NULL THEN reassign_days END
 WHERE courses.id = $2
 `
 
@@ -610,8 +618,8 @@ func (q *Queries) UpdateChapter(ctx context.Context, arg UpdateChapterParams) (i
 const updateCourse = `-- name: UpdateCourse :exec
 UPDATE courses SET title = $1, description = $2, ordered = $3,
   category_id = $4, certificate_id = $5, valid_months = $6,
-  updated_at = now()
-WHERE id = $7
+  reassign_days = $7, updated_at = now()
+WHERE id = $8
 `
 
 type UpdateCourseParams struct {
@@ -621,6 +629,7 @@ type UpdateCourseParams struct {
 	CategoryID    *int64
 	CertificateID *int64
 	ValidMonths   *int32
+	ReassignDays  *int32
 	ID            int64
 }
 
@@ -632,6 +641,7 @@ func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) erro
 		arg.CategoryID,
 		arg.CertificateID,
 		arg.ValidMonths,
+		arg.ReassignDays,
 		arg.ID,
 	)
 	return err

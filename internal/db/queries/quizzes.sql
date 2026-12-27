@@ -21,7 +21,7 @@ UPDATE published_lessons SET quiz = @quiz WHERE course_id = @course_id AND lesso
 
 -- name: MyAttempts :many
 SELECT id, started_at, deadline, submitted_at, score, passed, forgiven FROM quiz_attempts
-WHERE user_id = @user_id AND course_id = @course_id AND lesson_id = @lesson_id ORDER BY id;
+WHERE user_id = @user_id AND course_id = @course_id AND lesson_id = @lesson_id AND NOT archived ORDER BY id;
 
 -- name: CreateAttempt :one
 INSERT INTO quiz_attempts (user_id, course_id, lesson_id, deadline, paper)
@@ -52,4 +52,4 @@ WHERE a.user_id = @user_id AND a.course_id = @course_id ORDER BY a.id DESC LIMIT
 -- name: ForgiveAttempts :execrows
 -- Lets the learner start again from zero. Finished attempts stay on record.
 UPDATE quiz_attempts SET forgiven = true
-WHERE user_id = @user_id AND course_id = @course_id AND submitted_at IS NOT NULL AND NOT passed AND NOT forgiven;
+WHERE user_id = @user_id AND course_id = @course_id AND submitted_at IS NOT NULL AND NOT passed AND NOT forgiven AND NOT archived;
