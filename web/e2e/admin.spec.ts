@@ -51,3 +51,19 @@ test('the name, color and domain are changed', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveTitle('Sign in · Acme Academy');
 });
+
+test('reminders are changed', async ({ page }) => {
+  await signInAsNewAdmin(page, 'Reminders');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('link', { name: 'Reminders' }).click();
+  await expect(page.getByLabel('7 days before', { exact: true })).toBeChecked();
+  await page.getByLabel('3 days before', { exact: true }).check();
+  await page.getByLabel('1 day before').uncheck();
+  await page.getByLabel('Email learners and their managers').selectOption('Every day');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.reload();
+  await expect(page.getByLabel('3 days before', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('1 day before')).not.toBeChecked();
+  await expect(page.getByLabel('Email learners and their managers')).toHaveValue('1');
+});

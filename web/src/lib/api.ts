@@ -162,6 +162,8 @@ export type TeamMember = Person & {
   courses: Pick<MyCourseItem, 'id' | 'title' | 'lesson_count' | 'lessons_done' | 'due_at' | 'completed_at'>[];
 };
 
+export type Reminders = { days: number[]; overdue_every: number; from_hour: number; time_zone: string };
+
 export type MyCourseItem = {
   id: number;
   title: string;

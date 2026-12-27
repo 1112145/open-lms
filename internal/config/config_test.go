@@ -33,3 +33,10 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalIsNotATimeZone(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "postgres://x", "BASE_URL": "https://lms.example.com", "TIME_ZONE": "Local"}
+	if _, err := load(func(k string) string { return env[k] }); err == nil || !strings.Contains(err.Error(), "TIME_ZONE") {
+		t.Errorf("the database does not know this name: %v", err)
+	}
+}

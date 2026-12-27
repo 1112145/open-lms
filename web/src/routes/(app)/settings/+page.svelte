@@ -44,7 +44,6 @@
 
 <svelte:head><title>{t('settings')} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{t('settings')}</h1>
 <form class="mt-6 max-w-lg space-y-5" onsubmit={submit} oninput={() => (saved = false)}>
   <h2 class="text-lg font-semibold">{t('branding')}</h2>
   <div>

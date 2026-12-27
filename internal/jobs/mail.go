@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net"
 	"net/smtp"
+	"strings"
 	"time"
 
 	"github.com/1112145/open-lms/internal/config"
@@ -21,40 +22,88 @@ type Message struct {
 
 type SendFunc func(context.Context, Message) error
 
-func passwordEmail(u store.User, link string, invite bool) Message {
-	var subject, body string
-	switch {
-	case u.Locale == "vi" && invite:
-		subject = "Bạn được mời tham gia hệ thống đào tạo"
-		body = "Chào %s,\n\nBạn đã có tài khoản trên hệ thống đào tạo. Hãy chọn mật khẩu để bắt đầu. Liên kết này dùng được trong 7 ngày:\n\n%s\n"
-	case u.Locale == "vi":
-		subject = "Đặt lại mật khẩu"
-		body = "Chào %s,\n\nHãy mở liên kết này để chọn mật khẩu mới. Liên kết dùng được trong 1 giờ:\n\n%s\n\nNếu bạn không yêu cầu việc này, hãy bỏ qua email.\n"
-	case invite:
-		subject = "You have been invited to the training system"
-		body = "Hello %s,\n\nAn account on the training system has been created for you. Choose a password to get started. This link works for 7 days:\n\n%s\n"
-	default:
-		subject = "Reset your password"
-		body = "Hello %s,\n\nOpen this link to choose a new password. It works for 1 hour:\n\n%s\n\nIf you did not ask for this, you can ignore this email.\n"
+// pick returns the text in the language of the reader.
+func pick(locale, en, vi string) string {
+	if locale == "vi" {
+		return vi
 	}
-	return Message{To: u.Email, Subject: subject, Body: fmt.Sprintf(body, u.Name, link)}
+	return en
+}
+
+func hello(locale, name string) string { return pick(locale, "Hello ", "Chào ") + name + ",\n\n" }
+
+func day(t time.Time, loc *time.Location, locale string) string {
+	return t.In(loc).Format(pick(locale, "2 January 2006", "02/01/2006"))
+}
+
+func passwordEmail(u store.User, link string, invite bool) Message {
+	m := Message{To: u.Email, Subject: pick(u.Locale, "Reset your password", "Đặt lại mật khẩu")}
+	if invite {
+		m.Subject = pick(u.Locale, "You have been invited to the training system", "Bạn được mời tham gia hệ thống đào tạo")
+		m.Body = hello(u.Locale, u.Name) + pick(u.Locale,
+			"An account on the training system has been created for you. Choose a password to get started. This link works for 7 days:",
+			"Bạn đã có tài khoản trên hệ thống đào tạo. Hãy chọn mật khẩu để bắt đầu. Liên kết này dùng được trong 7 ngày:") +
+			"\n\n" + link + "\n"
+		return m
+	}
+	m.Body = hello(u.Locale, u.Name) + pick(u.Locale,
+		"Open this link to choose a new password. It works for 1 hour:",
+		"Hãy mở liên kết này để chọn mật khẩu mới. Liên kết dùng được trong 1 giờ:") +
+		"\n\n" + link + "\n\n" + pick(u.Locale,
+		"If you did not ask for this, you can ignore this email.",
+		"Nếu bạn không yêu cầu việc này, hãy bỏ qua email.") + "\n"
+	return m
 }
 
 func assignmentEmail(a store.AssignmentEmailRow, site string, loc *time.Location) Message {
-	link := fmt.Sprintf("%s/learn/%d", site, a.CourseID)
-	due := ""
-	if a.Locale == "vi" {
-		if a.DueAt != nil {
-			due = "Hạn hoàn thành: " + a.DueAt.In(loc).Format("02/01/2006") + ".\n\n"
-		}
-		return Message{To: a.Email, Subject: "Bạn có khóa học mới: " + a.Title,
-			Body: fmt.Sprintf("Chào %s,\n\nBạn được giao khóa học \"%s\".\n\n%sBắt đầu học tại đây:\n\n%s\n", a.Name, a.Title, due, link)}
-	}
+	m := Message{To: a.Email, Subject: pick(a.Locale, "You have a new course: ", "Bạn có khóa học mới: ") + a.Title}
+	m.Body = hello(a.Locale, a.Name) + fmt.Sprintf(pick(a.Locale,
+		"The course \"%s\" has been assigned to you.", "Bạn được giao khóa học \"%s\"."), a.Title) + "\n\n"
 	if a.DueAt != nil {
-		due = "Please complete it by " + a.DueAt.In(loc).Format("2 January 2006") + ".\n\n"
+		m.Body += fmt.Sprintf(pick(a.Locale, "Please complete it by %s.", "Hạn hoàn thành: %s."), day(*a.DueAt, loc, a.Locale)) + "\n\n"
 	}
-	return Message{To: a.Email, Subject: "You have a new course: " + a.Title,
-		Body: fmt.Sprintf("Hello %s,\n\nThe course \"%s\" has been assigned to you.\n\n%sStart here:\n\n%s\n", a.Name, a.Title, due, link)}
+	m.Body += pick(a.Locale, "Start here:", "Bắt đầu học tại đây:") + fmt.Sprintf("\n\n%s/learn/%d\n", site, a.CourseID)
+	return m
+}
+
+func reminderEmail(to store.ContactRow, courses []store.DueCoursesRow, site string, now time.Time, loc *time.Location) Message {
+	var overdue, soon strings.Builder
+	for _, c := range courses {
+		part := &soon
+		if c.DueAt.Before(now) {
+			part = &overdue
+		}
+		fmt.Fprintf(part, "- %s, %s %s\n  %s/learn/%d\n", c.Title, pick(to.Locale, "due", "hạn"), day(c.DueAt, loc, to.Locale), site, c.ID)
+	}
+	m := Message{To: to.Email, Subject: pick(to.Locale, "Your courses are due soon", "Khóa học của bạn sắp đến hạn"), Body: hello(to.Locale, to.Name)}
+	if overdue.Len() > 0 {
+		m.Subject = pick(to.Locale, "You have overdue courses", "Bạn có khóa học đã quá hạn")
+		m.Body += pick(to.Locale, "These courses are overdue:", "Các khóa học đã quá hạn:") + "\n\n" + overdue.String()
+	}
+	if overdue.Len() > 0 && soon.Len() > 0 {
+		m.Body += "\n"
+	}
+	if soon.Len() > 0 {
+		m.Body += pick(to.Locale, "These courses are due soon:", "Các khóa học sắp đến hạn:") + "\n\n" + soon.String()
+	}
+	return m
+}
+
+func overdueEmail(to store.ContactRow, courses []store.OverdueInTeamRow, site string, loc *time.Location) Message {
+	const shown = 100
+	var list strings.Builder
+	for i, c := range courses {
+		if i == shown {
+			fmt.Fprintf(&list, pick(to.Locale, "- and %d more\n", "- và %d mục khác\n"), len(courses)-shown)
+			break
+		}
+		fmt.Fprintf(&list, "- %s: %s, %s %s\n", c.Name, c.Title, pick(to.Locale, "due", "hạn"), day(c.DueAt, loc, to.Locale))
+	}
+	return Message{To: to.Email, Subject: pick(to.Locale, "Overdue courses in your team", "Khóa học quá hạn trong đội của bạn"),
+		Body: hello(to.Locale, to.Name) +
+			pick(to.Locale, "People who report to you have overdue courses:", "Những người báo cáo cho bạn có khóa học đã quá hạn:") +
+			"\n\n" + list.String() + "\n" +
+			pick(to.Locale, "See the progress of your team here:", "Xem tiến độ của cả đội tại đây:") + "\n\n" + site + "/team\n"}
 }
 
 // SMTP returns a sender. It uses TLS on port 465, and otherwise STARTTLS when the server

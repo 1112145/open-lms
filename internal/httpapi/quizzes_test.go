@@ -389,6 +389,29 @@ func TestBranding(t *testing.T) {
 	}
 }
 
+func TestReminderSettings(t *testing.T) {
+	a := newApp(t, nil)
+	a.addUser("admin@example.com", auth.Admin)
+	admin := a.signIn("admin@example.com")
+	const path = "/api/settings/reminders"
+	if b := admin.want(200, "", "GET", path, "").Body.String(); !strings.Contains(b, `"days":[7,1]`) || !strings.Contains(b, `"overdue_every":7`) || !strings.Contains(b, `"time_zone":"UTC"`) {
+		t.Error(b)
+	}
+	for _, bad := range []string{`{}`, `{"days":[1]}`, `{"overdue_every":7}`, `{"days":[-1],"overdue_every":7}`, `{"days":[91],"overdue_every":7}`,
+		`{"days":[1],"overdue_every":-1}`, `{"days":[0,1,2,3,4,5,6,7,8,9,10],"overdue_every":7}`} {
+		admin.want(400, "invalid_input", "PUT", path, bad)
+	}
+	if b := admin.want(200, "", "PUT", path, `{"days":[1,14,0,14],"overdue_every":3}`).Body.String(); !strings.Contains(b, `"days":[14,1,0]`) || !strings.Contains(b, `"overdue_every":3`) {
+		t.Error(b)
+	}
+	if b := admin.want(200, "", "PUT", path, `{"days":[],"overdue_every":0}`).Body.String(); !strings.Contains(b, `"days":[]`) {
+		t.Error(b)
+	}
+	if got := admin.events()[0]; got != "reminders.changed  {}" {
+		t.Error(got)
+	}
+}
+
 func TestDomain(t *testing.T) {
 	a := newApp(t, nil)
 	a.addUser("admin@example.com", auth.Admin)

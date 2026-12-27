@@ -36,15 +36,21 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &passwordEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &remindWorker{pool: pool, cfg: cfg, jobs: client})
+	river.AddWorker(workers, &reminderEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &overdueEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &cleanupWorker{pool: pool, jobs: client, storage: storage})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Logger:  slog.Default(),
-		Workers: workers,
-		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
-		PeriodicJobs: []*river.PeriodicJob{river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
-			func() (river.JobArgs, *river.InsertOpts) { return CleanupArgs{}, nil },
-			&river.PeriodicJobOpts{RunOnStart: true})},
+		Logger:       slog.Default(),
+		Workers:      workers,
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		PeriodicJobs: []*river.PeriodicJob{hourly(CleanupArgs{}), hourly(RemindArgs{})},
 	})
+}
+
+func hourly(args river.JobArgs) *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
+		func() (river.JobArgs, *river.InsertOpts) { return args, nil }, &river.PeriodicJobOpts{RunOnStart: true})
 }
 
 // PasswordEmailArgs asks for an email with a link to choose a password. The address may be

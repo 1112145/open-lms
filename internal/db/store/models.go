@@ -8,17 +8,20 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Branch struct {
-	ID          int64
-	Slug        string
-	Name        string
-	CreatedAt   time.Time
-	DisplayName string
-	Color       string
-	LogoID      *uuid.UUID
-	Domain      string
+	ID           int64
+	Slug         string
+	Name         string
+	CreatedAt    time.Time
+	DisplayName  string
+	Color        string
+	LogoID       *uuid.UUID
+	Domain       string
+	ReminderDays []int32
+	OverdueEvery int32
 }
 
 type Category struct {
@@ -61,6 +64,7 @@ type Enrollment struct {
 	LessonsDone  int32
 	LastLessonID *int64
 	CompletedAt  *time.Time
+	RemindedOn   pgtype.Date
 }
 
 type Event struct {

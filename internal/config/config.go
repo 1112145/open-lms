@@ -101,6 +101,9 @@ func load(getenv func(string) string) (Config, error) {
 	var err error
 	if c.Location, err = time.LoadLocation(or("TIME_ZONE", "UTC")); err != nil {
 		errs = append(errs, fmt.Errorf("TIME_ZONE: %w", err))
+	} else if c.Location == time.Local {
+		// The database needs the name too, and does not know this one.
+		errs = append(errs, errors.New("TIME_ZONE must be the name of a time zone, such as Europe/London"))
 	}
 	if c.TrustProxy, err = strconv.ParseBool(or("TRUST_PROXY", "false")); err != nil {
 		errs = append(errs, errors.New("TRUST_PROXY must be true or false"))

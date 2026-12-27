@@ -1,0 +1,19 @@
+<script lang="ts">
+  import { page } from '$app/state';
+  import { t } from '#lib/i18n.svelte.ts';
+  import Tabs from '#lib/Tabs.svelte';
+  import type { LayoutProps } from './$types';
+
+  let { children }: LayoutProps = $props();
+
+  let tabs = $derived(
+    [
+      { href: '/settings', label: t('general') },
+      { href: '/settings/reminders', label: t('reminders') },
+    ].map((tab) => ({ ...tab, current: tab.href === page.url.pathname })),
+  );
+</script>
+
+<h1 class="text-2xl font-semibold">{t('settings')}</h1>
+<Tabs label={t('settings')} {tabs} />
+{@render children()}

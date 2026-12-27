@@ -113,6 +113,14 @@ components:
         color: { type: string }
         domain: { type: string, description: Links in emails point here. Empty when they use BASE_URL. }
         logo: { type: [string, "null"] }
+    Reminders:
+      type: object
+      required: [days, overdue_every, from_hour, time_zone]
+      properties:
+        days: { type: array, items: { type: integer }, description: Learners are reminded this many days before the due date. }
+        overdue_every: { type: integer, description: Learners and their managers hear about overdue courses the day after the due date and then every so many days. 0 means never. }
+        from_hour: { type: integer, description: Emails go out after this hour. }
+        time_zone: { type: string }
     Created:
       type: object
       required: [id]
@@ -888,6 +896,18 @@ paths:
       parameters: [{ name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }]
       responses:
         "200": { description: The file. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/reminders:
+    get:
+      summary: When emails about due dates are sent
+      responses:
+        "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/Reminders" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change when emails about due dates are sent
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [days, overdue_every], properties: { days: { type: array, maxItems: 10, items: { type: integer, minimum: 0, maximum: 90 } }, overdue_every: { type: integer, minimum: 0, maximum: 365 } } } } } }
+      responses:
+        "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/Reminders" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/branding:
     get:

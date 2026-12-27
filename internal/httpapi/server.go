@@ -125,6 +125,8 @@ func (s *server) routes() []route {
 		{"GET", "/api/branding", public, s.getBranding},
 		{"GET", "/api/branding/logo", public, s.getLogo},
 		{"PUT", "/api/branding", needs(auth.ManageSettings), s.setBranding},
+		{"GET", "/api/settings/reminders", needs(auth.ManageSettings), s.getReminders},
+		{"PUT", "/api/settings/reminders", needs(auth.ManageSettings), s.setReminders},
 
 		{"GET", "/api/team", signedIn, s.teamReport},
 		{"GET", "/api/team/export", signedIn, s.exportTeam},
