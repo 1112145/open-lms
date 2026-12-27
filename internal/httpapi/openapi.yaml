@@ -199,6 +199,24 @@ components:
         user_ids: { type: array, items: { type: integer } }
         group_ids: { type: array, items: { type: integer } }
         due_at: { type: [string, "null"], format: date-time, description: "Null for as many days as the course or path allows, or no limit." }
+    SavedReport:
+      type: object
+      required: [id, name, content, courses, people, status, days, format, every, on_day, next_on, recipients, owner, stopped]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        content: { type: string, enum: [progress, certificates] }
+        courses: { type: object, required: [type], description: "The type all stands for every course that the owner may see. The name is only in answers.", properties: { type: { type: string, enum: [all, course, path] }, id: { type: integer }, name: { type: string } } }
+        people: { type: object, required: [type], description: "Everyone, a group, or all who report to a person, directly or through others.", properties: { type: { type: string, enum: [all, group, team] }, id: { type: integer }, name: { type: string } } }
+        status: { type: string, enum: ["", completed, open, overdue, valid, expiring, expired], description: "The first four are for progress. Certificates have valid, expiring and expired, or none. Expiring also has those that have expired." }
+        days: { type: [integer, "null"], minimum: 1, maximum: 3650, description: "Only what was completed in the last days, or how many days ahead to look for expiring certificates." }
+        format: { type: string, enum: [xlsx, csv] }
+        every: { type: string, enum: [never, day, week, month] }
+        on_day: { type: integer, description: "From 1, a Monday, to 7 for every week. For every month the day, where 31 also means the last day of shorter months. Otherwise 0." }
+        next_on: { type: [string, "null"], format: date, description: The day of the next email. }
+        recipients: { type: array, items: { $ref: "#/components/schemas/Person" } }
+        owner: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+        stopped: { type: boolean, description: The owner may not have reports anymore. Nobody gets this one until that changes. }
     Report:
       type: object
       required: [rows, next]
@@ -396,6 +414,24 @@ components:
     before: { name: before, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
     after: { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
   requestBodies:
+    SavedReport:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, content, courses, people, status, format, every, recipient_ids]
+            properties:
+              name: { type: string }
+              content: { type: string, enum: [progress, certificates] }
+              courses: { type: object, required: [type], description: "The type all stands for every course that the owner may see. The name is only in answers.", properties: { type: { type: string, enum: [all, course, path] }, id: { type: integer }, name: { type: string } } }
+              people: { type: object, required: [type], description: "Everyone, a group, or all who report to a person, directly or through others.", properties: { type: { type: string, enum: [all, group, team] }, id: { type: integer }, name: { type: string } } }
+              status: { type: string, enum: ["", completed, open, overdue, valid, expiring, expired], description: "The first four are for progress. Certificates have valid, expiring and expired, or none. Expiring also has those that have expired." }
+              days: { type: [integer, "null"], minimum: 1, maximum: 3650, description: "Only what was completed in the last days, or how many days ahead to look for expiring certificates." }
+              format: { type: string, enum: [xlsx, csv] }
+              every: { type: string, enum: [never, day, week, month] }
+              on_day: { type: integer, description: "From 1, a Monday, to 7 for every week. For every month the day, where 31 also means the last day of shorter months. Otherwise 0." }
+              recipient_ids: { type: array, maxItems: 50, items: { type: integer }, description: People who can sign in. A schedule needs at least one. }
     Upload:
       required: true
       content:
@@ -1524,6 +1560,46 @@ paths:
       parameters: [{ name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }, { name: course, in: query, schema: { type: integer } }, { name: path, in: query, schema: { type: integer } }, { name: user, in: query, schema: { type: integer } }, { name: group, in: query, schema: { type: integer } }]
       responses:
         "200": { description: The file. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/saved:
+    get:
+      summary: List the saved reports. Instructors see only their own
+      responses:
+        "200": { description: The reports., content: { application/json: { schema: { type: object, required: [reports], properties: { reports: { type: array, items: { $ref: "#/components/schemas/SavedReport" } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Save a report. It always shows what its owner may see
+      requestBody: { $ref: "#/components/requestBodies/SavedReport" }
+      responses:
+        "201": { description: The new report., content: { application/json: { schema: { $ref: "#/components/schemas/SavedReport" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/saved/{id}:
+    put:
+      summary: Change a saved report. Its owner stays the same
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { $ref: "#/components/requestBodies/SavedReport" }
+      responses:
+        "200": { description: The report., content: { application/json: { schema: { $ref: "#/components/schemas/SavedReport" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a saved report
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/saved/{id}/file:
+    get:
+      summary: Download a saved report as it is now
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The file. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/saved/{id}/send:
+    post:
+      summary: Send a saved report to its recipients right away
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
   /api/events:
     get:

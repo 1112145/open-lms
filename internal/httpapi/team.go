@@ -108,5 +108,5 @@ func (s *server) exportTeam(w http.ResponseWriter, r *http.Request, u store.User
 		return err
 	}
 	// The list must not be nil, because the query then returns everyone.
-	return s.sendReport(w, r, u, "team", store.ExportEnrollmentsParams{BranchID: u.BranchID, UserIds: append([]int64{}, ids...), MaxRows: exportBatch})
+	return s.sendReport(w, r, u, "team", store.ExportEnrollmentsParams{BranchID: u.BranchID, UserIds: append([]int64{}, ids...)})
 }

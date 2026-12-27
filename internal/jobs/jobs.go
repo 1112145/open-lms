@@ -47,12 +47,14 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	river.AddWorker(workers, &reminderEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &overdueEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &renewWorker{pool: pool, cfg: cfg, jobs: client})
+	river.AddWorker(workers, &reportsWorker{pool: pool, cfg: cfg, jobs: client})
+	river.AddWorker(workers, &reportEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &cleanupWorker{pool: pool, cfg: cfg, jobs: client, storage: storage})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:       slog.Default(),
 		Workers:      workers,
-		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
-		PeriodicJobs: []*river.PeriodicJob{hourly(CleanupArgs{}), hourly(RemindArgs{}), hourly(RenewArgs{})},
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, reportQueue: {MaxWorkers: 2}},
+		PeriodicJobs: []*river.PeriodicJob{hourly(CleanupArgs{}), hourly(RemindArgs{}), hourly(RenewArgs{}), hourly(ReportsArgs{})},
 	})
 }
 

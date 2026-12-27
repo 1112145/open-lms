@@ -148,9 +148,9 @@ func TestReminderEmails(t *testing.T) {
 	work()
 	past, future := time.Now().UTC().AddDate(0, 0, -3), time.Now().UTC().AddDate(0, 0, 3)
 	want := []Message{
-		{"an@example.com", "You have overdue courses", fmt.Sprintf("Hello An,\n\nThese courses are overdue:\n\n- Safety, due %s\n  https://lms.example.com/learn/1\n\n"+
+		{To: "an@example.com", Subject: "You have overdue courses", Body: fmt.Sprintf("Hello An,\n\nThese courses are overdue:\n\n- Safety, due %s\n  https://lms.example.com/learn/1\n\n"+
 			"These courses are due soon:\n\n- Fire, due %s\n  https://lms.example.com/learn/2\n", past.Format("2 January 2006"), future.Format("2 January 2006"))},
-		{"boss@example.com", "Khóa học quá hạn trong đội của bạn", fmt.Sprintf("Chào Bảo,\n\nNhững người báo cáo cho bạn có khóa học đã quá hạn:\n\n"+
+		{To: "boss@example.com", Subject: "Khóa học quá hạn trong đội của bạn", Body: fmt.Sprintf("Chào Bảo,\n\nNhững người báo cáo cho bạn có khóa học đã quá hạn:\n\n"+
 			"- An: Safety, hạn %s\n\nXem tiến độ của cả đội tại đây:\n\nhttps://lms.example.com/team\n", past.Format("02/01/2006"))},
 	}
 	if len(sent) != 2 || sent[0] != want[0] || sent[1] != want[1] {

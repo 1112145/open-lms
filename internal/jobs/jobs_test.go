@@ -89,7 +89,7 @@ func TestResetEmailsAreNotRepeated(t *testing.T) {
 
 func TestEncode(t *testing.T) {
 	body := strings.Repeat("Xin chào, đây là nội dung dài. ", 20)
-	m, err := mail.ReadMessage(bytes.NewReader(encode("lms@example.com", Message{"an@example.com", "Đặt lại mật khẩu", body}, time.Now())))
+	m, err := mail.ReadMessage(bytes.NewReader(encode("lms@example.com", Message{To: "an@example.com", Subject: "Đặt lại mật khẩu", Body: body}, time.Now())))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestSMTP(t *testing.T) {
 	}()
 	host, port, _ := net.SplitHostPort(l.Addr().String())
 	send := SMTP(config.SMTP{Host: host, Port: port, From: "lms@example.com"})
-	if err := send(t.Context(), Message{"an@example.com", "Hello", "Body"}); err != nil {
+	if err := send(t.Context(), Message{To: "an@example.com", Subject: "Hello", Body: "Body"}); err != nil {
 		t.Fatal(err)
 	}
 	got := <-received

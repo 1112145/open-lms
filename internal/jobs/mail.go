@@ -6,9 +6,13 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"mime"
+	"mime/multipart"
 	"net"
 	"net/smtp"
+	"net/textproto"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +23,12 @@ import (
 
 type Message struct {
 	To, Subject, Body string
+	File              *Attachment
+}
+
+type Attachment struct {
+	Name, Type string
+	Content    []byte
 }
 
 type SendFunc func(context.Context, Message) error
@@ -153,7 +163,9 @@ func overdueEmail(to store.ContactRow, courses []store.OverdueInTeamRow, site st
 // offers it. Go refuses to send the password over an unencrypted connection.
 func SMTP(c config.SMTP) SendFunc {
 	return func(ctx context.Context, m Message) error {
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		data := encode(c.From, m, time.Now())
+		// A slow connection has to manage 100 kB per second.
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second+time.Duration(len(data))*10*time.Microsecond)
 		defer cancel()
 		addr := net.JoinHostPort(c.Host, c.Port)
 		tlsConfig := &tls.Config{ServerName: c.Host}
@@ -196,7 +208,7 @@ func SMTP(c config.SMTP) SendFunc {
 		if err != nil {
 			return err
 		}
-		if _, err := w.Write(encode(c.From, m, time.Now())); err != nil {
+		if _, err := w.Write(data); err != nil {
 			return err
 		}
 		if err := w.Close(); err != nil {
@@ -210,14 +222,29 @@ func SMTP(c config.SMTP) SendFunc {
 
 func encode(from string, m Message, now time.Time) []byte {
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n", from, m.To,
+	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\n", from, m.To,
 		mime.BEncoding.Encode("utf-8", m.Subject), now.Format(time.RFC1123Z))
-	b.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
-	body := base64.StdEncoding.EncodeToString([]byte(m.Body))
-	for len(body) > 76 {
-		b.WriteString(body[:76] + "\r\n")
-		body = body[76:]
+	const text = "text/plain; charset=utf-8"
+	if m.File == nil {
+		b.WriteString("Content-Type: " + text + "\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+		writeBase64(&b, []byte(m.Body))
+		return b.Bytes()
 	}
-	b.WriteString(body + "\r\n")
+	parts := multipart.NewWriter(&b)
+	b.WriteString("Content-Type: multipart/mixed; boundary=" + parts.Boundary() + "\r\n\r\n")
+	// Writing to a buffer never fails.
+	w, _ := parts.CreatePart(textproto.MIMEHeader{"Content-Type": {text}, "Content-Transfer-Encoding": {"base64"}})
+	writeBase64(w, []byte(m.Body))
+	w, _ = parts.CreatePart(textproto.MIMEHeader{"Content-Type": {m.File.Type}, "Content-Transfer-Encoding": {"base64"},
+		"Content-Disposition": {mime.FormatMediaType("attachment", map[string]string{"filename": m.File.Name})}})
+	writeBase64(w, m.File.Content)
+	_ = parts.Close()
 	return b.Bytes()
+}
+
+// writeBase64 writes lines of 76 characters, the most that emails may have.
+func writeBase64(w io.Writer, content []byte) {
+	for line := range slices.Chunk(content, 57) {
+		_, _ = io.WriteString(w, base64.StdEncoding.EncodeToString(line)+"\r\n")
+	}
 }

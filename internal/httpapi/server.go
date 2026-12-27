@@ -160,6 +160,12 @@ func (s *server) routes() []route {
 		{"GET", "/api/reports/people", needs(auth.ViewReports), s.peopleReport},
 		{"GET", "/api/reports/groups", needs(auth.ViewReports), s.groupReport},
 		{"GET", "/api/reports/export", needs(auth.EditCourses), s.exportReport},
+		{"GET", "/api/reports/saved", needs(auth.EditCourses), s.listSavedReports},
+		{"POST", "/api/reports/saved", needs(auth.EditCourses), s.createSavedReport},
+		{"PUT", "/api/reports/saved/{id}", needs(auth.EditCourses), s.updateSavedReport},
+		{"DELETE", "/api/reports/saved/{id}", needs(auth.EditCourses), s.deleteSavedReport},
+		{"GET", "/api/reports/saved/{id}/file", needs(auth.EditCourses), s.downloadSavedReport},
+		{"POST", "/api/reports/saved/{id}/send", needs(auth.EditCourses), s.sendSavedReport},
 		{"GET", "/api/events", needs(auth.ViewReports), s.listEvents},
 		{"POST", "/api/users/import", needs(auth.ManageUsers), s.importUsers},
 		{"GET", "/api/users/export", needs(auth.ManageUsers), s.exportUsers},
@@ -327,6 +333,8 @@ var (
 	errCourseLocked     = apiError{http.StatusForbidden, "course_locked"}
 	errEmptyPath        = apiError{http.StatusConflict, "path_empty"}
 	errRuleExists       = apiError{http.StatusConflict, "rule_exists"}
+	errManyReports      = apiError{http.StatusConflict, "too_many_reports"}
+	errReportStopped    = apiError{http.StatusConflict, "report_stopped"}
 	errSignupClosed     = apiError{http.StatusForbidden, "signup_closed"}
 	errSignupDomain     = apiError{http.StatusForbidden, "signup_domain"}
 	errSignupWaiting    = apiError{http.StatusForbidden, "signup_waiting"}

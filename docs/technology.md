@@ -78,6 +78,8 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Sign-up is closed until an administrator opens it. The form gives the same answer for every address, so it does not reveal who has an account, and an account exists only once the link in the email has been opened.
 - With Google and Microsoft, an account is found by email address only on the first visit. After that the ID counts that the provider never changes. Google also has accounts with addresses that it does not manage, and Microsoft has organizations that can enter any address, so neither of those is accepted.
 - An announcement for groups whose groups have all been deleted is for nobody. It never reaches more people than intended.
+- A saved report shows what the person who set it up may see on that day, and it is no longer sent once this person may not see reports. A report about a group is deleted together with the group, so it never shows more people than intended.
+- Reports by email have a queue of their own, so that a large file never holds up an invitation or a password link.
 - Answers to an anonymous survey are stored without a name or a time, and in random order. No page and no export can tell who wrote what. Only someone with direct access to the database who knows how PostgreSQL stores rows could still find out.
 - Nobody is reminded or overdue while their work waits for a grade. A pass is final, because it may already have completed the course.
 - An administrator can create the link that lets someone choose a password, because email does not always arrive. The log shows who created a link and for whom.

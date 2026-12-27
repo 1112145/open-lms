@@ -27,6 +27,7 @@
       logo?: boolean;
       rule?: Rule;
       score?: number;
+      recipients?: string[];
     };
   };
   type Page = { events: Event[]; next: number | null };
@@ -41,7 +42,7 @@
   onMount(() => void load());
 
   function describe(e: Event): string {
-    const { count = 0, names = [], person = '', course = '', path = '', before = '', role, disabled, manager, color, domain, logo, rule, score } = e.details;
+    const { count = 0, names = [], person = '', course = '', path = '', before = '', role, disabled, manager, color, domain, logo, rule, score, recipients } = e.details;
     // One person is named in the sentence, and several are listed after it.
     const one = count === 1 && names.length === 1;
     const key = `event_${e.action.replaceAll('.', '_')}${one ? '_one' : ''}`;
@@ -56,6 +57,7 @@
       ...(domain === undefined ? [] : [t(domain ? 'change_domain' : 'change_no_domain', { domain })]),
       ...(rule ? [describeRule(rule)] : []),
       ...(score === undefined ? [] : [`${score}%`]),
+      ...(recipients?.length ? [t('change_recipients', { names: recipients.join(', ') })] : []),
       ...(logo === undefined ? [] : [t(logo ? 'change_logo' : 'change_no_logo')]),
     ];
     const text = t(key as MessageKey, { target: e.target_name, count, person: one ? names[0]! : person, course, path, before });

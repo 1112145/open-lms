@@ -7,6 +7,7 @@
   import type { PageProps } from './$types';
   import Activity from './Activity.svelte';
   import Progress from './Progress.svelte';
+  import Saved from './Saved.svelte';
 
   let { data }: PageProps = $props();
 
@@ -15,10 +16,11 @@
     ['paths', 'paths'],
     ['people', 'report_people'],
     ['groups', 'groups'],
+    ['saved', 'saved_reports'],
     ['activity', 'activity'],
   ] as const satisfies [string, MessageKey][];
   // Instructors see only their own courses and learning paths.
-  let tabs = $derived(data.everyone ? all : all.slice(0, 2));
+  let tabs = $derived(data.everyone ? all : all.filter(([name]) => ['courses', 'paths', 'saved'].includes(name)));
   let tab = $derived((tabs.find(([name]) => name === page.url.searchParams.get('tab')) ?? all[0])[0]);
 </script>
 
@@ -29,6 +31,8 @@
 
 {#if tab === 'activity'}
   <Activity />
+{:else if tab === 'saved'}
+  <Saved everyone={data.everyone} />
 {:else}
   {#key tab}<Progress by={tab} />{/key}
 {/if}

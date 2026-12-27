@@ -124,3 +124,50 @@ test('a rule assigns a course to people who join a group', async ({ page }) => {
   await expect(page.getByText(`The system followed a rule and assigned the course ${course} to Admin`)).toBeVisible();
   await expect(page.getByText(`Admin added a rule: ${rule}`)).toBeVisible();
 });
+
+test('a report is saved, changed and downloaded', async ({ page }) => {
+  const id = Date.now();
+  const course = `Forklift ${id}`;
+  await newCourse(await newAdminApi(page.request), course);
+  await signInAsNewAdmin(page, `Reporter ${id}`);
+  await page.goto('/reports?tab=saved');
+  await page.getByRole('button', { name: 'New report' }).click();
+  const dialog = page.getByRole('dialog');
+  const name = `Expiring soon ${id}`;
+  await dialog.getByLabel('Name of the report').fill(name);
+  await dialog.getByRole('combobox', { name: 'Content' }).selectOption('Certificates that expire soon');
+  await expect(dialog.getByLabel('How many days to look ahead')).toHaveValue('30');
+  await dialog.getByRole('combobox', { name: 'Courses' }).selectOption('One course');
+  await dialog.getByRole('searchbox', { name: 'Course' }).fill(course);
+  await dialog.getByRole('button', { name: course }).click();
+  await dialog.getByRole('combobox', { name: 'Send by email' }).selectOption('Every week');
+  await dialog.getByRole('combobox', { name: 'On', exact: true }).selectOption('Friday');
+  // A schedule needs someone who gets the emails.
+  await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled();
+  await dialog.getByRole('searchbox', { name: 'Recipients' }).fill(`Reporter ${id}`);
+  await dialog.getByRole('button', { name: `Reporter ${id}` }).first().click();
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  const item = page.getByRole('listitem').filter({ hasText: name });
+  await expect(item).toContainText(`Certificates that expire within 30 days, or have expired · Course: ${course}`);
+  await expect(item).toContainText('Sent every Friday, next on');
+  await expect(item).toContainText(`To Reporter ${id}`);
+
+  await page.getByRole('button', { name: `Edit: ${name}` }).click();
+  await expect(dialog.getByRole('button', { name: `Remove: ${course}` })).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'Content' }).selectOption('Overdue courses');
+  await dialog.getByRole('combobox', { name: 'Send by email' }).selectOption('Not on a schedule');
+  await dialog.getByLabel('CSV').check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(item).toContainText(`Overdue courses · Course: ${course}`);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: `Download: ${name}` }).click();
+  expect((await download).suggestedFilename()).toMatch(new RegExp(`^${name} [\\d-]+\\.csv$`));
+
+  await page.getByRole('button', { name: `Send now: ${name}` }).click();
+  await expect(page.getByRole('status')).toHaveText(`${name} is on its way.`);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: `Delete: ${name}` }).click();
+  await expect(item).toHaveCount(0);
+  await page.getByRole('link', { name: 'Activity' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: `sent the report ${name}: to Reporter ${id}` })).toBeVisible();
+});

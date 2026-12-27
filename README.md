@@ -18,6 +18,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 - Announcements for everybody or for groups, and a calendar with everything that is due
 - Import and export of users with Excel and CSV
 - Progress by course, learning path, person and group, with Excel export, and a log of who did what
+- Your own reports on progress and certificates, to download or to send by email every day, week or month
 - Your own name, color, logo and domain, in English and Vietnamese
 
 - [Feature plan and roadmap](docs/plan.md), tracked as [milestones](https://github.com/1112145/open-lms/milestones)
@@ -99,5 +100,6 @@ Pushing a tag such as `v0.1.0` publishes the image. Tag only commits that passed
 | `internal/quiz` | Checks, mixes and grades questions |
 | `internal/quizfile` | Reads questions from Excel, CSV, GIFT and Aiken files |
 | `internal/sheet` | Reads and writes CSV and Excel files |
+| `internal/report` | Reports on progress and certificates, for downloads and email |
 | `internal/jobs` | Background work and email |
 | `web` | The SvelteKit frontend. Texts in both languages are in `src/lib/messages.ts` |

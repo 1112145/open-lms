@@ -257,6 +257,25 @@ type QuizAttempt struct {
 	Archived    bool
 }
 
+type Report struct {
+	ID           int64
+	BranchID     int64
+	OwnerID      int64
+	Name         string
+	Content      string
+	CourseID     *int64
+	PathID       *int64
+	GroupID      *int64
+	ManagerID    *int64
+	Status       string
+	Days         *int32
+	Format       string
+	Every        string
+	OnDay        int32
+	NextOn       pgtype.Date
+	RecipientIds []int64
+}
+
 type Rule struct {
 	ID         int64
 	BranchID   int64

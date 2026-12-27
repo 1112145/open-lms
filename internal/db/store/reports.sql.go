@@ -195,8 +195,92 @@ func (q *Queries) ExistingUsers(ctx context.Context, emails []string) ([]Existin
 	return items, nil
 }
 
+const exportCertificates = `-- name: ExportCertificates :many
+SELECT x.user_id, x.course_id, u.name, u.email, x.title AS course, x.code, x.issued_at, x.expires_at
+FROM certificates x JOIN users u ON u.id = x.user_id JOIN courses c ON c.id = x.course_id
+WHERE u.branch_id = $1 AND u.disabled_at IS NULL AND (x.user_id, x.course_id) > ($2::bigint, $3::bigint)
+  AND NOT EXISTS (SELECT FROM certificates y WHERE y.user_id = x.user_id AND y.course_id = x.course_id AND y.issued_at > x.issued_at)
+  AND ($4::bigint IS NULL OR c.owner_id = $4)
+  AND ($5::bigint IS NULL OR x.course_id = $5)
+  AND ($6::bigint IS NULL OR (
+    x.user_id IN (SELECT p.user_id FROM path_enrollments p WHERE p.path_id = $6)
+    AND x.course_id IN (SELECT k.course_id FROM path_courses k WHERE k.path_id = $6)))
+  AND ($7::bigint[] IS NULL OR x.user_id = ANY($7))
+  AND ($8::bigint IS NULL OR x.user_id IN (SELECT m.user_id FROM group_members m WHERE m.group_id = $8))
+  AND CASE $9::text WHEN 'valid' THEN x.expires_at IS NULL OR x.expires_at > now() WHEN 'expired' THEN x.expires_at <= now()
+    WHEN 'expiring' THEN x.expires_at < $10::timestamptz ELSE true END
+ORDER BY x.user_id, x.course_id LIMIT $11
+`
+
+type ExportCertificatesParams struct {
+	BranchID      int64
+	AfterUser     int64
+	AfterCourse   int64
+	OwnerID       *int64
+	CourseID      *int64
+	PathID        *int64
+	UserIds       []int64
+	GroupID       *int64
+	Status        string
+	ExpiresBefore time.Time
+	MaxRows       int32
+}
+
+type ExportCertificatesRow struct {
+	UserID    int64
+	CourseID  int64
+	Name      string
+	Email     string
+	Course    string
+	Code      string
+	IssuedAt  time.Time
+	ExpiresAt *time.Time
+}
+
+// One batch of the latest certificates that active people have for each course.
+func (q *Queries) ExportCertificates(ctx context.Context, arg ExportCertificatesParams) ([]ExportCertificatesRow, error) {
+	rows, err := q.db.Query(ctx, exportCertificates,
+		arg.BranchID,
+		arg.AfterUser,
+		arg.AfterCourse,
+		arg.OwnerID,
+		arg.CourseID,
+		arg.PathID,
+		arg.UserIds,
+		arg.GroupID,
+		arg.Status,
+		arg.ExpiresBefore,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportCertificatesRow
+	for rows.Next() {
+		var i ExportCertificatesRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.CourseID,
+			&i.Name,
+			&i.Email,
+			&i.Course,
+			&i.Code,
+			&i.IssuedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportEnrollments = `-- name: ExportEnrollments :many
-SELECT u.id AS user_id, c.id AS course_id, u.name, u.email, u.disabled_at, c.published_title AS course,
+SELECT u.id AS user_id, c.id AS course_id, u.name, u.email, c.published_title AS course,
   c.published_lesson_count AS lesson_count, e.lessons_done, e.assigned_at, e.due_at, e.completed_at, e.handed_in
 FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id
 WHERE u.branch_id = $1 AND (e.user_id, e.course_id) > ($2::bigint, $3::bigint)
@@ -205,23 +289,30 @@ WHERE u.branch_id = $1 AND (e.user_id, e.course_id) > ($2::bigint, $3::bigint)
   AND ($6::bigint IS NULL OR e.user_id = $6)
   AND ($7::bigint[] IS NULL OR e.user_id = ANY($7))
   AND ($8::bigint IS NULL OR e.user_id IN (SELECT m.user_id FROM group_members m WHERE m.group_id = $8))
-  AND ($9::bigint IS NULL OR (
-    e.user_id IN (SELECT p.user_id FROM path_enrollments p WHERE p.path_id = $9)
-    AND e.course_id IN (SELECT k.course_id FROM path_courses k WHERE k.path_id = $9)))
-ORDER BY e.user_id, e.course_id LIMIT $10
+  AND (u.disabled_at IS NULL OR NOT $9::boolean)
+  AND ($10::timestamptz IS NULL OR e.completed_at >= $10)
+  AND CASE $11::text WHEN 'completed' THEN e.completed_at IS NOT NULL WHEN 'open' THEN e.completed_at IS NULL
+    WHEN 'overdue' THEN e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in ELSE true END
+  AND ($12::bigint IS NULL OR (
+    e.user_id IN (SELECT p.user_id FROM path_enrollments p WHERE p.path_id = $12)
+    AND e.course_id IN (SELECT k.course_id FROM path_courses k WHERE k.path_id = $12)))
+ORDER BY e.user_id, e.course_id LIMIT $13
 `
 
 type ExportEnrollmentsParams struct {
-	BranchID    int64
-	AfterUser   int64
-	AfterCourse int64
-	OwnerID     *int64
-	CourseID    *int64
-	UserID      *int64
-	UserIds     []int64
-	GroupID     *int64
-	PathID      *int64
-	MaxRows     int32
+	BranchID       int64
+	AfterUser      int64
+	AfterCourse    int64
+	OwnerID        *int64
+	CourseID       *int64
+	UserID         *int64
+	UserIds        []int64
+	GroupID        *int64
+	ActiveOnly     bool
+	CompletedSince *time.Time
+	Status         string
+	PathID         *int64
+	MaxRows        int32
 }
 
 type ExportEnrollmentsRow struct {
@@ -229,7 +320,6 @@ type ExportEnrollmentsRow struct {
 	CourseID    int64
 	Name        string
 	Email       string
-	DisabledAt  *time.Time
 	Course      string
 	LessonCount int32
 	LessonsDone int32
@@ -250,6 +340,9 @@ func (q *Queries) ExportEnrollments(ctx context.Context, arg ExportEnrollmentsPa
 		arg.UserID,
 		arg.UserIds,
 		arg.GroupID,
+		arg.ActiveOnly,
+		arg.CompletedSince,
+		arg.Status,
 		arg.PathID,
 		arg.MaxRows,
 	)
@@ -265,7 +358,6 @@ func (q *Queries) ExportEnrollments(ctx context.Context, arg ExportEnrollmentsPa
 			&i.CourseID,
 			&i.Name,
 			&i.Email,
-			&i.DisabledAt,
 			&i.Course,
 			&i.LessonCount,
 			&i.LessonsDone,

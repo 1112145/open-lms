@@ -57,7 +57,7 @@ func TestGradingEmails(t *testing.T) {
 		}
 	}
 	// Work of people who can no longer sign in is not counted.
-	check(Message{"teacher@example.com", "Có bài nộp đang chờ chấm", "Chào Bảo,\n\nHọc viên đã nộp bài cho các khóa học sau:\n\n" +
+	check(Message{To: "teacher@example.com", Subject: "Có bài nộp đang chờ chấm", Body: "Chào Bảo,\n\nHọc viên đã nộp bài cho các khóa học sau:\n\n" +
 		"- Safety: 1 bài, sớm nhất từ 21/12/2026\n  https://lms.example.com/courses/1?tab=submissions\n"})
 	grade := func(sql string) {
 		t.Helper()
@@ -66,9 +66,9 @@ func TestGradingEmails(t *testing.T) {
 		}
 	}
 	grade("score = 40, feedback = 'Add the numbers.'")
-	check(Message{"an@example.com", "Please hand in your work again: Report", "Hello An,\n\nYour work for \"Report\" in the course \"Safety\" has been graded. " +
+	check(Message{To: "an@example.com", Subject: "Please hand in your work again: Report", Body: "Hello An,\n\nYour work for \"Report\" in the course \"Safety\" has been graded. " +
 		"With 40% it has not passed yet.\n\nFeedback:\n\nAdd the numbers.\n\nHand it in again here:\n\nhttps://lms.example.com/learn/1/1\n"})
 	grade("score = 80, passed = true, feedback = ''")
-	check(Message{"an@example.com", "Passed: Report", "Hello An,\n\nYour work for \"Report\" in the course \"Safety\" has been graded. " +
+	check(Message{To: "an@example.com", Subject: "Passed: Report", Body: "Hello An,\n\nYour work for \"Report\" in the course \"Safety\" has been graded. " +
 		"You passed with 80%.\n\nGo on here:\n\nhttps://lms.example.com/learn/1/1\n"})
 }

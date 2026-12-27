@@ -10,8 +10,8 @@ import (
 	"github.com/1112145/open-lms/internal/db/store"
 )
 
-// ruleEnd is a group, a course or a path in a rule.
-type ruleEnd struct {
+// typedRef is something of the given type, such as a group, a course or a path.
+type typedRef struct {
 	Type string `json:"type"`
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
@@ -21,13 +21,13 @@ type rule struct {
 	ID int64 `json:"id"`
 	// On is the group that someone joins, or the course or path that they complete. The type
 	// "account" stands for someone who gets an account.
-	On ruleEnd `json:"on"`
+	On typedRef `json:"on"`
 	// Give is what they get then.
-	Give ruleEnd `json:"give"`
+	Give typedRef `json:"give"`
 }
 
 func toRule(r store.ListRulesRow) rule {
-	return rule{r.ID, ruleEnd{r.OnType, r.OnID, r.OnName}, ruleEnd{r.GiveType, r.GiveID, r.GiveName}}
+	return rule{r.ID, typedRef{r.OnType, r.OnID, r.OnName}, typedRef{r.GiveType, r.GiveID, r.GiveName}}
 }
 
 func (s *server) listRules(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -43,7 +43,7 @@ func (s *server) listRules(w http.ResponseWriter, r *http.Request, u store.User)
 }
 
 // find returns the ID as that of a group, a course or a path, if it exists.
-func (e ruleEnd) find(ctx context.Context, q *store.Queries, u store.User) (group, course, path *int64, err error) {
+func (e typedRef) find(ctx context.Context, q *store.Queries, u store.User) (group, course, path *int64, err error) {
 	switch e.Type {
 	case "group":
 		_, err = q.GroupInBranch(ctx, store.GroupInBranchParams{ID: e.ID, BranchID: u.BranchID})
@@ -59,7 +59,7 @@ func (e ruleEnd) find(ctx context.Context, q *store.Queries, u store.User) (grou
 
 // createRule adds a rule, which applies from now on. To change a rule, delete it and add another.
 func (s *server) createRule(w http.ResponseWriter, r *http.Request, u store.User) error {
-	in, err := decode[struct{ On, Give ruleEnd }](r)
+	in, err := decode[struct{ On, Give typedRef }](r)
 	if err != nil {
 		return err
 	}
