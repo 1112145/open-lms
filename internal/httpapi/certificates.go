@@ -333,6 +333,7 @@ func (s *server) myCertificates(w http.ResponseWriter, r *http.Request, u store.
 	}
 	type item struct {
 		Code      string     `json:"code"`
+		CourseID  int64      `json:"course_id"`
 		Title     string     `json:"title"`
 		IssuedAt  time.Time  `json:"issued_at"`
 		ExpiresAt *time.Time `json:"expires_at"`

@@ -12,6 +12,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 - Reminders before and after the due date, and an overview for managers of their team
 - Certificates with a QR code to check them, which can expire and are then renewed by taking the course again
 - Sign-in with a password, Google or Microsoft, and optional sign-up with approval and allowed email domains
+- Announcements for everybody or for groups, and a calendar with everything that is due
 - Import and export of users with Excel and CSV
 - Progress by course, learning path, person and group, with Excel export, and a log of who did what
 - Your own name, color, logo and domain, in English and Vietnamese

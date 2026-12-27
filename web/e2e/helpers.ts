@@ -33,7 +33,7 @@ export async function signInAsNewAdmin(page: Page, name: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'My courses' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My learning' })).toBeVisible();
 }
 
 export type Api = Awaited<ReturnType<typeof newAdminApi>>;

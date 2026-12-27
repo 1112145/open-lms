@@ -8,7 +8,7 @@
   let { children, data }: LayoutProps = $props();
 
   let links = $derived([
-    { href: '/', label: t('my_courses') },
+    { href: '/', label: t('my_learning') },
     ...(data.me.has_team ? [{ href: '/team', label: t('my_team') }] : []),
     ...(data.me.permissions.includes('courses.edit') ? [{ href: '/courses', label: t('courses') }] : []),
     ...(data.me.permissions.includes('groups.manage') ? [{ href: '/groups', label: t('groups') }] : []),
@@ -19,7 +19,7 @@
 
   function here(href: string): boolean {
     const path = page.url.pathname;
-    if (href === '/') return path === '/';
+    if (href === '/') return ['/', '/calendar', '/announcements'].includes(path) || path.startsWith('/announcements/');
     // Learning paths are a tab next to the courses.
     return path.startsWith(href) || (href === '/courses' && path.startsWith('/paths'));
   }

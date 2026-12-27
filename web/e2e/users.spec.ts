@@ -14,7 +14,7 @@ test('an administrator signs in and manages users', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('not correct');
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'My courses' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My learning' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Users' }).click();
   await page.getByRole('button', { name: 'Add user' }).click();

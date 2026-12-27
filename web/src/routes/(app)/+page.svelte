@@ -5,6 +5,8 @@
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
+  import Current from './Current.svelte';
+  import Head from './Head.svelte';
 
   let { data }: PageProps = $props();
 
@@ -46,7 +48,8 @@
   {/if}
 {/snippet}
 
-<h1 class="text-2xl font-semibold">{t('my_courses')}</h1>
+<Head />
+<Current announcements={data.announcements} />
 {#if data.courses.length === 0}
   <div class="mt-6 rounded-lg border border-dashed border-stone-400 px-6 py-14 text-center">
     <p class="font-medium">{t('no_courses')}</p>

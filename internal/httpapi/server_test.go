@@ -386,6 +386,35 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	if !slices.Equal(described, served) {
 		t.Errorf("described: %v\nserved:    %v", described, served)
 	}
+
+	var whole any
+	if err := yaml.Unmarshal(openapi, &whole); err != nil {
+		t.Fatal(err)
+	}
+	var check func(any)
+	check = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, v := range v {
+				check(v)
+			}
+		case map[string]any:
+			if ref, ok := v["$ref"].(string); ok {
+				at := whole
+				for name := range strings.SplitSeq(strings.TrimPrefix(ref, "#/"), "/") {
+					parent, _ := at.(map[string]any)
+					at = parent[name]
+				}
+				if at == nil {
+					t.Errorf("%s does not exist", ref)
+				}
+			}
+			for _, v := range v {
+				check(v)
+			}
+		}
+	}
+	check(whole)
 }
 
 func TestSite(t *testing.T) {
@@ -424,7 +453,7 @@ func TestQueryLimits(t *testing.T) {
 	a := newApp(t, nil)
 	a.addUser("admin@example.com", auth.Admin)
 	c := a.signIn("admin@example.com")
-	for path, limit := range map[string]int64{"/api/me": 2, "/api/users": 2, "/api/team": 2} {
+	for path, limit := range map[string]int64{"/api/me": 2, "/api/users": 2, "/api/team": 2, "/api/my/announcements": 2} {
 		a.queries.Store(0)
 		c.want(200, "", "GET", path, "")
 		if n := a.queries.Load(); n > limit {

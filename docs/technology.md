@@ -76,6 +76,7 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Automation rules run in the same transaction as the change that they react to, and only for the people for whom something really changed. Rules that lead to each other therefore always come to an end.
 - Sign-up is closed until an administrator opens it. The form gives the same answer for every address, so it does not reveal who has an account, and an account exists only once the link in the email has been opened.
 - With Google and Microsoft, an account is found by email address only on the first visit. After that the ID counts that the provider never changes. Google also has accounts with addresses that it does not manage, and Microsoft has organizations that can enter any address, so neither of those is accepted.
+- An announcement for groups whose groups have all been deleted is for nobody. It never reaches more people than intended.
 - An administrator can create the link that lets someone choose a password, because email does not always arrive. The log shows who created a link and for whom.
 
 ## Build pipeline
@@ -86,7 +87,7 @@ In place since phase 0:
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
-5. Browser tests cover users, sign-up, imports, groups, reports, branding, and writing, assigning and completing courses and quizzes, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
+5. Browser tests cover users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses and quizzes, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
 6. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
 7. Pushing a version tag publishes the image for amd64 and arm64.
 

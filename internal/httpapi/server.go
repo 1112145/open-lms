@@ -90,6 +90,14 @@ func (s *server) routes() []route {
 		{"DELETE", "/api/groups/{id}/courses/{course}", needs(auth.ManageGroups), s.removeGroupCourse},
 		{"DELETE", "/api/groups/{id}/paths/{path}", needs(auth.ManageGroups), s.removeGroupPath},
 
+		{"GET", "/api/my/announcements", signedIn, s.myAnnouncements},
+		{"POST", "/api/my/announcements/{id}/close", signedIn, s.closeAnnouncement},
+		{"GET", "/api/announcements", signedIn, s.listAnnouncements},
+		{"POST", "/api/announcements", needs(auth.ManageAnnouncements), s.createAnnouncement},
+		{"GET", "/api/announcements/{id}", needs(auth.ManageAnnouncements), s.getAnnouncement},
+		{"PUT", "/api/announcements/{id}", needs(auth.ManageAnnouncements), s.updateAnnouncement},
+		{"DELETE", "/api/announcements/{id}", needs(auth.ManageAnnouncements), s.deleteAnnouncement},
+
 		{"GET", "/api/people", needs(auth.EditCourses), s.findPeople},
 		{"GET", "/api/categories", needs(auth.EditCourses), s.listCategories},
 		{"GET", "/api/courses", needs(auth.EditCourses), s.listCourses},

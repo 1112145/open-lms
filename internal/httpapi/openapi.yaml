@@ -24,7 +24,7 @@ components:
         name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
         locale: { $ref: "#/components/schemas/Locale" }
-        permissions: { type: array, items: { type: string, enum: [users.manage, groups.manage, courses.edit, courses.edit_any, reports.view, settings.manage] } }
+        permissions: { type: array, items: { type: string, enum: [users.manage, groups.manage, courses.edit, courses.edit_any, reports.view, announcements.manage, settings.manage] } }
         has_team: { type: boolean, description: Others report to this user. }
         has_certificates: { type: boolean }
     User:
@@ -142,6 +142,26 @@ components:
       required: [id, title]
       properties: { id: { type: integer }, title: { type: string } }
     WaitsFor: { type: array, description: The courses to complete before this one opens., items: { $ref: "#/components/schemas/CourseRef" } }
+    Announcement:
+      type: object
+      required: [id, title, body, created_at, ends_at]
+      description: Only administrators see whom it is for. Without both everybody and groups, the groups have been deleted.
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        body: { type: string, description: Plain text. }
+        created_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time, description: Until when it is on the first page. }
+        everybody: { type: boolean, enum: [true] }
+        groups: { type: array, items: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } } }
+    AnnouncementInput:
+      type: object
+      required: [title, body, group_ids, ends_at]
+      properties:
+        title: { type: string }
+        body: { type: string, maxLength: 10000 }
+        group_ids: { type: array, items: { type: integer }, description: Empty for everybody. }
+        ends_at: { type: string, format: date-time }
     MyPath:
       type: object
       required: [id, name, description, ordered, due_at, completed_at, course_ids]
@@ -286,6 +306,7 @@ components:
     path: { name: path, in: path, required: true, schema: { type: integer } }
     provider: { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
     q: { name: q, in: query, schema: { type: string }, description: Search text. Case and diacritics do not matter. }
+    before: { name: before, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
     after: { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
   responses:
     Saved: { description: Saved. }
@@ -654,7 +675,7 @@ paths:
       summary: List the courses this person can edit, newest first
       parameters:
         - { $ref: "#/components/parameters/q" }
-        - { name: before, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
+        - { $ref: "#/components/parameters/before" }
       responses:
         "200":
           description: One page of courses.
@@ -1045,7 +1066,79 @@ paths:
     get:
       summary: Certificates of the signed-in user, newest first
       responses:
-        "200": { description: The certificates., content: { application/json: { schema: { type: object, required: [certificates], properties: { certificates: { type: array, items: { type: object, required: [code, title, issued_at, expires_at], properties: { code: { type: string }, title: { type: string }, issued_at: { type: string, format: date-time }, expires_at: { $ref: "#/components/schemas/Time" } } } } } } } } }
+        "200": { description: The certificates., content: { application/json: { schema: { type: object, required: [certificates], properties: { certificates: { type: array, items: { type: object, required: [code, course_id, title, issued_at, expires_at], properties: { code: { type: string }, course_id: { type: integer }, title: { type: string }, issued_at: { type: string, format: date-time }, expires_at: { $ref: "#/components/schemas/Time" } } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/announcements:
+    get:
+      summary: What the signed-in user has not closed yet
+      responses:
+        "200":
+          description: The announcements, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [announcements]
+                properties:
+                  announcements:
+                    type: array
+                    items: { type: object, required: [id, title, body, created_at], properties: { id: { type: integer }, title: { type: string }, body: { type: string }, created_at: { type: string, format: date-time } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/announcements/{id}/close:
+    post:
+      summary: Stop showing an announcement on the first page
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/announcements:
+    get:
+      summary: List the announcements for the signed-in user, or all of them for administrators, newest first
+      parameters: [{ $ref: "#/components/parameters/before" }]
+      responses:
+        "200":
+          description: The announcements, also those that are over.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [announcements, next]
+                properties:
+                  announcements: { type: array, items: { $ref: "#/components/schemas/Announcement" } }
+                  next: { type: [integer, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Add an announcement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/AnnouncementInput" }
+                - { type: object, properties: { email: { type: boolean, description: Also send it by email. } } }
+      responses:
+        "201": { description: The new announcement., content: { application/json: { schema: { $ref: "#/components/schemas/Announcement" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/announcements/{id}:
+    get:
+      summary: One announcement
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The announcement., content: { application/json: { schema: { $ref: "#/components/schemas/Announcement" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change an announcement
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AnnouncementInput" } } } }
+      responses:
+        "200": { description: The announcement., content: { application/json: { schema: { $ref: "#/components/schemas/Announcement" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete an announcement
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
   /api/team:
     get:

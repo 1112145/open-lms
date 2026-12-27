@@ -11,7 +11,7 @@ export type Me = {
   name: string;
   role: Role;
   locale: 'en' | 'vi';
-  permissions: ('users.manage' | 'groups.manage' | 'courses.edit' | 'courses.edit_any' | 'reports.view' | 'settings.manage')[];
+  permissions: ('users.manage' | 'groups.manage' | 'courses.edit' | 'courses.edit_any' | 'reports.view' | 'announcements.manage' | 'settings.manage')[];
   has_team: boolean;
   has_certificates: boolean;
 };
@@ -217,7 +217,16 @@ export type MyPath = {
   completed_at: string | null;
   course_ids: number[];
 };
-export type Certificate = { code: string; title: string; issued_at: string; expires_at: string | null };
+export type Certificate = { code: string; course_id: number; title: string; issued_at: string; expires_at: string | null };
+/** What the first page shows until the user closes it. */
+export type CurrentAnnouncement = { id: number; title: string; body: string; created_at: string };
+export type Announcement = CurrentAnnouncement & {
+  ends_at: string;
+  // Only administrators see whom it is for. Without both, the groups have been deleted.
+  everybody?: true;
+  groups?: { id: number; name: string }[];
+};
+export type AnnouncementPage = { announcements: Announcement[]; next: number | null };
 export type CheckedCertificate = { code: string; name: string; course: string; issued_at: string; expires_at: string | null };
 
 /** Something on a certificate. Positions and widths are in millimeters, the size in points. */

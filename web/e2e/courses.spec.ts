@@ -61,7 +61,7 @@ test('a course is written, assigned and completed', async ({ page }) => {
   await form.getByRole('button', { name: 'Assign', exact: true }).click();
   await expect(page.getByText('0 of 2 lessons')).toBeVisible();
 
-  await page.getByRole('link', { name: 'My courses' }).click();
+  await page.getByRole('link', { name: 'My learning' }).click();
   await page.getByRole('link', { name: 'Start' }).click();
   await expect(page.getByRole('heading', { name: 'Quy định chung' })).toBeVisible();
   await expect(page.locator('strong')).toHaveText('Đội mũ bảo hộ');

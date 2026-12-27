@@ -11,6 +11,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Announcement struct {
+	ID        int64
+	BranchID  int64
+	Title     string
+	Body      string
+	GroupIds  []int64
+	CreatedAt time.Time
+	EndsAt    time.Time
+}
+
 type Branch struct {
 	ID             int64
 	Slug           string
@@ -62,6 +72,11 @@ type Chapter struct {
 	CourseID int64
 	Position int32
 	Title    string
+}
+
+type ClosedAnnouncement struct {
+	UserID         int64
+	AnnouncementID int64
 }
 
 type Course struct {

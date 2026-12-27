@@ -40,6 +40,7 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	river.AddWorker(workers, &welcomeEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &pathEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &announcementEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &remindWorker{pool: pool, cfg: cfg, jobs: client})
 	river.AddWorker(workers, &reminderEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &overdueEmailWorker{pool: pool, cfg: cfg, send: send})

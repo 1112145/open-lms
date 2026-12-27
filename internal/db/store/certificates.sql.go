@@ -219,11 +219,12 @@ func (q *Queries) LockCertificateTemplate(ctx context.Context, arg LockCertifica
 }
 
 const myCertificates = `-- name: MyCertificates :many
-SELECT code, title, issued_at, expires_at FROM certificates WHERE user_id = $1 ORDER BY issued_at DESC, code
+SELECT code, course_id, title, issued_at, expires_at FROM certificates WHERE user_id = $1 ORDER BY issued_at DESC, code
 `
 
 type MyCertificatesRow struct {
 	Code      string
+	CourseID  int64
 	Title     string
 	IssuedAt  time.Time
 	ExpiresAt *time.Time
@@ -240,6 +241,7 @@ func (q *Queries) MyCertificates(ctx context.Context, userID int64) ([]MyCertifi
 		var i MyCertificatesRow
 		if err := rows.Scan(
 			&i.Code,
+			&i.CourseID,
 			&i.Title,
 			&i.IssuedAt,
 			&i.ExpiresAt,

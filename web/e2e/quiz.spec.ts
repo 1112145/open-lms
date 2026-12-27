@@ -64,7 +64,7 @@ test('a quiz with every type of question is written, failed and passed', async (
   await expect(page.getByText('0 of 1 lessons')).toBeVisible();
 
   // The first attempt is submitted without any answers.
-  await page.getByRole('link', { name: 'My courses' }).click();
+  await page.getByRole('link', { name: 'My learning' }).click();
   await page.getByRole('link', { name: 'Start' }).click();
   await page.getByRole('button', { name: 'Start the quiz' }).click();
   await expect(page.getByRole('timer')).toContainText('Time left: 29:');

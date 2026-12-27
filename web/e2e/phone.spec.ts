@@ -49,7 +49,7 @@ test('a learner takes a course on a phone', async ({ page, request }) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Mật khẩu').fill(password);
   await page.getByRole('button', { name: 'Đăng nhập' }).tap();
-  await expect(page.getByRole('heading', { name: 'Khóa học của tôi' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Học tập' })).toBeVisible();
   await expectToFit(page);
   await page.getByRole('link', { name: 'Bắt đầu' }).tap();
 

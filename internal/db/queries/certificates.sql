@@ -41,7 +41,7 @@ WHERE c.id = @course_id AND e.user_id = ANY(@user_ids::bigint[]) AND e.completed
 FOR SHARE OF t;
 
 -- name: MyCertificates :many
-SELECT code, title, issued_at, expires_at FROM certificates WHERE user_id = @user_id ORDER BY issued_at DESC, code;
+SELECT code, course_id, title, issued_at, expires_at FROM certificates WHERE user_id = @user_id ORDER BY issued_at DESC, code;
 
 -- name: Certificate :one
 SELECT sqlc.embed(c), d.content, b.domain, u.branch_id, k.owner_id

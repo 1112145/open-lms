@@ -261,3 +261,27 @@ func TestCleanupRemovesUnfinishedUploads(t *testing.T) {
 		t.Errorf("left: %q, %v", left, err)
 	}
 }
+
+func TestAnnouncementEmail(t *testing.T) {
+	pool := testdb.New(t, nil)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO users (branch_id, email, name, role, locale, disabled_at) VALUES
+			(1, 'an@example.com', 'An', 'learner', 'vi', NULL), (1, 'gone@example.com', 'Gone', 'learner', 'en', now());
+		INSERT INTO announcements (branch_id, title, body, ends_at) VALUES (1, 'Nghỉ lễ 2/9', 'Kho đóng cửa.', now())`); err != nil {
+		t.Fatal(err)
+	}
+	var sent []Message
+	w := &announcementEmailWorker{pool: pool, cfg: config.Config{BaseURL: "https://lms.example.com"}, send: func(_ context.Context, m Message) error {
+		sent = append(sent, m)
+		return nil
+	}}
+	for _, args := range []AnnouncementEmailArgs{{1, 1}, {1, 2}, {2, 1}} {
+		if err := w.Work(ctx, &river.Job[AnnouncementEmailArgs]{Args: args}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := (Message{To: "an@example.com", Subject: "Nghỉ lễ 2/9", Body: "Chào An,\n\nKho đóng cửa.\n\nTất cả thông báo:\n\nhttps://lms.example.com/announcements\n"}); len(sent) != 1 || sent[0] != want {
+		t.Errorf("got %+v", sent)
+	}
+}
