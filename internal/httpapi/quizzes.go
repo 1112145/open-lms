@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/quiz"
 )
 
@@ -279,7 +280,7 @@ func (s *server) quizState(ctx context.Context, user, course int64, l store.Publ
 
 func (s *server) finish(ctx context.Context, a store.QuizAttempt, answers []quiz.Answer) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return quiz.Finish(ctx, s.q.WithTx(tx), a, answers)
+		return enroll.In(tx, s.jobs).FinishQuiz(ctx, a, answers)
 	})
 }
 

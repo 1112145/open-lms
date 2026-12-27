@@ -4,10 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/1112145/open-lms/internal/db/store"
-	"github.com/1112145/open-lms/internal/quiz"
+	"github.com/1112145/open-lms/internal/enroll"
 )
 
 func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -147,8 +145,7 @@ func (s *server) completeLesson(w http.ResponseWriter, r *http.Request, u store.
 	if err != nil {
 		return err
 	}
-	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
+	err = s.change(r, func(q *store.Queries, c *enroll.Changes) error {
 		if _, err := q.LockEnrollment(r.Context(), store.LockEnrollmentParams{UserID: u.ID, CourseID: id}); err != nil {
 			return err
 		}
@@ -160,7 +157,7 @@ func (s *server) completeLesson(w http.ResponseWriter, r *http.Request, u store.
 			// Only passing the quiz completes it.
 			return errQuizNotPassed
 		}
-		return quiz.CompleteLesson(r.Context(), q, u.ID, course, lesson.ID)
+		return c.CompleteLesson(r.Context(), u.ID, course, lesson.ID)
 	})
 	if err != nil {
 		return err

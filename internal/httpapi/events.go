@@ -10,10 +10,19 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 )
 
 func (s *server) tx(r *http.Request, work func(q *store.Queries, tx pgx.Tx) error) error {
 	return pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error { return work(s.q.WithTx(tx), tx) })
+}
+
+// change is a transaction in which people may receive or complete courses.
+func (s *server) change(r *http.Request, work func(q *store.Queries, c *enroll.Changes) error) error {
+	return pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
+		c := enroll.In(tx, s.jobs)
+		return work(c.Q, c)
+	})
 }
 
 type details map[string]any

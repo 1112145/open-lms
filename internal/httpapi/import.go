@@ -13,6 +13,7 @@ import (
 
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/jobs"
 	"github.com/1112145/open-lms/internal/sheet"
 )
@@ -209,7 +210,7 @@ func (s *server) saveImport(r *http.Request, q *store.Queries, tx pgx.Tx, u stor
 		if err != nil {
 			return err
 		}
-		if err := s.joinGroup(ctx, tx, group, unique(members[name])); err != nil {
+		if err := enroll.In(tx, s.jobs).JoinGroup(ctx, group, unique(members[name])); err != nil {
 			return err
 		}
 	}

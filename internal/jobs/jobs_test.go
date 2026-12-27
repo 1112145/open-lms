@@ -18,6 +18,7 @@ import (
 
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/testdb"
 )
@@ -168,7 +169,7 @@ func TestAssignmentEmail(t *testing.T) {
 		sent = append(sent, m)
 		return nil
 	}}
-	job := &river.Job[AssignmentEmailArgs]{Args: AssignmentEmailArgs{UserID: 1, CourseID: 1}}
+	job := &river.Job[enroll.AssignmentEmailArgs]{Args: enroll.AssignmentEmailArgs{UserID: 1, CourseID: 1}}
 	if err := w.Work(ctx, job); err != nil {
 		t.Fatal(err)
 	}

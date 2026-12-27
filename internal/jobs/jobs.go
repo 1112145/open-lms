@@ -15,8 +15,8 @@ import (
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/files"
-	"github.com/1112145/open-lms/internal/quiz"
 )
 
 type Client = river.Client[pgx.Tx]
@@ -28,10 +28,15 @@ func NewClient(pool *pgxpool.Pool) (*Client, error) {
 
 // NewWorker returns a client that also runs jobs once started.
 func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, send SendFunc) (*Client, error) {
+	// Jobs add further jobs with a client of their own.
+	client, err := NewClient(pool)
+	if err != nil {
+		return nil, err
+	}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &passwordEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, cfg: cfg, send: send})
-	river.AddWorker(workers, &cleanupWorker{pool: pool, storage: storage})
+	river.AddWorker(workers, &cleanupWorker{pool: pool, jobs: client, storage: storage})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:  slog.Default(),
 		Workers: workers,
@@ -101,22 +106,14 @@ func PasswordLink(ctx context.Context, q *store.Queries, cfg config.Config, u st
 	return cfg.SiteURL(domain) + "/set-password#" + token, expires, err
 }
 
-// AssignmentEmailArgs tells someone that they have a new course.
-type AssignmentEmailArgs struct {
-	UserID   int64 `json:"user_id"`
-	CourseID int64 `json:"course_id"`
-}
-
-func (AssignmentEmailArgs) Kind() string { return "assignment_email" }
-
 type assignmentEmailWorker struct {
-	river.WorkerDefaults[AssignmentEmailArgs]
+	river.WorkerDefaults[enroll.AssignmentEmailArgs]
 	pool *pgxpool.Pool
 	cfg  config.Config
 	send SendFunc
 }
 
-func (w *assignmentEmailWorker) Work(ctx context.Context, job *river.Job[AssignmentEmailArgs]) error {
+func (w *assignmentEmailWorker) Work(ctx context.Context, job *river.Job[enroll.AssignmentEmailArgs]) error {
 	a, err := store.New(w.pool).AssignmentEmail(ctx, store.AssignmentEmailParams{UserID: job.Args.UserID, CourseID: job.Args.CourseID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Unassigned, completed or disabled in the meantime.
@@ -135,6 +132,7 @@ func (CleanupArgs) Kind() string { return "cleanup" }
 type cleanupWorker struct {
 	river.WorkerDefaults[CleanupArgs]
 	pool    *pgxpool.Pool
+	jobs    *Client
 	storage files.Storage
 }
 
@@ -151,7 +149,7 @@ func (w *cleanupWorker) expiredAttempts(ctx context.Context, q *store.Queries) e
 	}
 	for _, a := range attempts {
 		err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
-			return quiz.Finish(ctx, q.WithTx(tx), store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
+			return enroll.In(tx, w.jobs).FinishQuiz(ctx, store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
 		})
 		if err != nil {
 			return err

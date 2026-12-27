@@ -9,10 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/riverqueue/river"
 
 	"github.com/1112145/open-lms/internal/db/store"
-	"github.com/1112145/open-lms/internal/jobs"
+	"github.com/1112145/open-lms/internal/enroll"
 )
 
 type person struct {
@@ -216,8 +215,7 @@ func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User
 		return errInvalid
 	}
 	ctx := r.Context()
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
+	err = s.change(r, func(q *store.Queries, c *enroll.Changes) error {
 		if _, err := q.LockGroup(ctx, store.LockGroupParams{ID: g.ID, BranchID: u.BranchID}); err != nil {
 			return err
 		}
@@ -225,7 +223,7 @@ func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User
 		if err != nil {
 			return err
 		}
-		if err := s.joinGroup(ctx, tx, g.ID, ids); err != nil {
+		if err := c.JoinGroup(ctx, g.ID, ids); err != nil {
 			return err
 		}
 		return logEvent(ctx, q, u, "group.members_added", g.Name, affected(len(ids), names))
@@ -234,31 +232,6 @@ func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User
 		return err
 	}
 	return noContent(w)
-}
-
-// joinGroup adds people to a group, which must be locked, and gives them its courses.
-func (s *server) joinGroup(ctx context.Context, tx pgx.Tx, group int64, users []int64) error {
-	q := s.q.WithTx(tx)
-	if err := q.AddGroupMembers(ctx, store.AddGroupMembersParams{GroupID: group, UserIds: users}); err != nil {
-		return err
-	}
-	courses, err := q.ListGroupCourses(ctx, group)
-	if err != nil {
-		return err
-	}
-	// A fixed order, so that two requests cannot wait for each other.
-	slices.SortFunc(courses, func(a, b store.ListGroupCoursesRow) int { return int(a.ID - b.ID) })
-	for _, c := range courses {
-		due := c.DueAt
-		if due != nil && due.Before(time.Now()) {
-			// Nobody should be overdue on their first day in the group.
-			due = nil
-		}
-		if err := s.enroll(ctx, tx, c.ID, users, due); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *server) removeMember(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -322,29 +295,10 @@ func unique(ids []int64) []int64 {
 	return slices.Compact(ids)
 }
 
-// enroll gives the course to people who do not have it and queues an email to each of them.
-func (s *server) enroll(ctx context.Context, tx pgx.Tx, course int64, users []int64, due *time.Time) error {
-	q := s.q.WithTx(tx)
-	// Publishing also takes this lock, so the number of lessons cannot change underneath.
-	if _, err := q.LockCourse(ctx, course); err != nil {
-		return err
-	}
-	added, err := q.Enroll(ctx, store.EnrollParams{UserIds: users, CourseID: course, DueAt: due})
-	if err != nil || len(added) == 0 {
-		return err
-	}
-	emails := make([]river.InsertManyParams, len(added))
-	for i, id := range added {
-		emails[i].Args = jobs.AssignmentEmailArgs{UserID: id, CourseID: course}
-	}
-	_, err = s.jobs.InsertManyFastTx(ctx, tx, emails)
-	return err
-}
-
 // assignCourse gives the course to people and groups. For those who already have it, it only
 // changes the due date.
 func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.User) error {
-	c, err := s.editable(r, u)
+	course, err := s.editable(r, u)
 	if err != nil {
 		return err
 	}
@@ -360,12 +314,11 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	if len(people)+len(groups) == 0 || (in.DueAt != nil && in.DueAt.Before(time.Now())) {
 		return errInvalid
 	}
-	if c.PublishedAt == nil {
+	if course.PublishedAt == nil {
 		return errNotPublished
 	}
 	ctx := r.Context()
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
+	err = s.change(r, func(q *store.Queries, c *enroll.Changes) error {
 		names, err := activeNames(ctx, q, u.BranchID, people)
 		if err != nil {
 			return err
@@ -376,7 +329,7 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 				return err
 			}
 			names = slices.Insert(names, i, name)
-			if err := q.SetGroupCourse(ctx, store.SetGroupCourseParams{GroupID: g, CourseID: c.ID, DueAt: in.DueAt}); err != nil {
+			if err := q.SetGroupCourse(ctx, store.SetGroupCourseParams{GroupID: g, CourseID: course.ID, DueAt: in.DueAt}); err != nil {
 				return err
 			}
 			members, err := q.GroupMemberIDs(ctx, g)
@@ -386,13 +339,13 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 			people = append(people, members...)
 		}
 		people = unique(people)
-		if err := s.enroll(ctx, tx, c.ID, people, in.DueAt); err != nil {
+		if err := c.Enroll(ctx, course.ID, people, in.DueAt); err != nil {
 			return err
 		}
-		if err := q.SetDueDate(ctx, store.SetDueDateParams{CourseID: c.ID, UserIds: people, DueAt: in.DueAt}); err != nil {
+		if err := q.SetDueDate(ctx, store.SetDueDateParams{CourseID: course.ID, UserIds: people, DueAt: in.DueAt}); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, u, "course.assigned", c.Title, affected(len(people), names))
+		return logEvent(ctx, q, u, "course.assigned", course.Title, affected(len(people), names))
 	})
 	if err != nil {
 		return err
