@@ -36,6 +36,20 @@ export async function signInAsNewAdmin(page: Page, name: string) {
   await expect(page.getByRole('heading', { name: 'My courses' })).toBeVisible();
 }
 
+export type Api = Awaited<ReturnType<typeof newAdminApi>>;
+
+/** Publishes a course with one page. */
+export async function newCourse(api: Api, title: string) {
+  const { id } = await api('POST', '/courses', { title });
+  const path = `/courses/${id}`;
+  const { chapters } = await api<{ chapters: { id: number }[] }>('PUT', `${path}/outline`, {
+    chapters: [{ id: null, title: 'Chương 1', lessons: [] }],
+  });
+  await api('POST', `${path}/lessons`, { chapter_id: chapters[0]!.id, title: 'Bài 1', kind: 'page' });
+  await api('POST', `${path}/publish`);
+  return { id, path };
+}
+
 /** Signs in without a browser, to prepare what a test is not about. */
 export async function newAdminApi(request: APIRequestContext) {
   const email = `admin-${randomUUID()}@example.com`;

@@ -203,8 +203,9 @@ WHERE u.branch_id = $1 AND (e.user_id, e.course_id) > ($2::bigint, $3::bigint)
   AND ($4::bigint IS NULL OR c.owner_id = $4)
   AND ($5::bigint IS NULL OR e.course_id = $5)
   AND ($6::bigint IS NULL OR e.user_id = $6)
-  AND ($7::bigint IS NULL OR e.user_id IN (SELECT m.user_id FROM group_members m WHERE m.group_id = $7))
-ORDER BY e.user_id, e.course_id LIMIT $8
+  AND ($7::bigint[] IS NULL OR e.user_id = ANY($7))
+  AND ($8::bigint IS NULL OR e.user_id IN (SELECT m.user_id FROM group_members m WHERE m.group_id = $8))
+ORDER BY e.user_id, e.course_id LIMIT $9
 `
 
 type ExportEnrollmentsParams struct {
@@ -214,6 +215,7 @@ type ExportEnrollmentsParams struct {
 	OwnerID     *int64
 	CourseID    *int64
 	UserID      *int64
+	UserIds     []int64
 	GroupID     *int64
 	MaxRows     int32
 }
@@ -241,6 +243,7 @@ func (q *Queries) ExportEnrollments(ctx context.Context, arg ExportEnrollmentsPa
 		arg.OwnerID,
 		arg.CourseID,
 		arg.UserID,
+		arg.UserIds,
 		arg.GroupID,
 		arg.MaxRows,
 	)
@@ -275,8 +278,8 @@ func (q *Queries) ExportEnrollments(ctx context.Context, arg ExportEnrollmentsPa
 }
 
 const exportUsers = `-- name: ExportUsers :many
-SELECT u.id, u.name, u.email, u.role, u.locale, u.disabled_at, coalesce(g.names, '')::text AS groups
-FROM users u LEFT JOIN LATERAL (
+SELECT u.id, u.name, u.email, u.role, u.locale, u.disabled_at, coalesce(g.names, '')::text AS groups, coalesce(b.email, '') AS manager
+FROM users u LEFT JOIN users b ON b.id = u.manager_id LEFT JOIN LATERAL (
   SELECT string_agg(g.name, '; ' ORDER BY g.name) AS names
   FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = u.id
 ) g ON true
@@ -297,6 +300,7 @@ type ExportUsersRow struct {
 	Locale     string
 	DisabledAt *time.Time
 	Groups     string
+	Manager    string
 }
 
 func (q *Queries) ExportUsers(ctx context.Context, arg ExportUsersParams) ([]ExportUsersRow, error) {
@@ -316,6 +320,7 @@ func (q *Queries) ExportUsers(ctx context.Context, arg ExportUsersParams) ([]Exp
 			&i.Locale,
 			&i.DisabledAt,
 			&i.Groups,
+			&i.Manager,
 		); err != nil {
 			return nil, err
 		}

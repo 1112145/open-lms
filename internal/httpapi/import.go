@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -27,6 +28,7 @@ var (
 		"name": "name", "full name": "name", "họ tên": "name", "họ và tên": "name",
 		"email": "email", "role": "role", "vai trò": "role",
 		"language": "locale", "ngôn ngữ": "locale", "groups": "groups", "group": "groups", "nhóm": "groups",
+		"manager": "manager", "quản lý": "manager",
 	}
 	importRoles = map[string]auth.Role{
 		"": auth.Learner, "learner": auth.Learner, "học viên": auth.Learner,
@@ -37,13 +39,17 @@ var (
 )
 
 type importRow struct {
+	// number is the one shown in Excel.
+	number              int
 	name, email, locale string
 	role                auth.Role
 	groups              []string
+	// manager is an email address.
+	manager string
 }
 
 type importProblem struct {
-	// Row is the number shown in Excel.
+	// Row is 0 when the problem is not about one row.
 	Row   int    `json:"row"`
 	Error string `json:"error"`
 	Value string `json:"value"`
@@ -79,10 +85,10 @@ func parseImport(rows [][]string, fallbackLocale string) ([]importRow, []importP
 		if strings.TrimSpace(strings.Join(row, "")) == "" {
 			continue
 		}
+		p := importRow{number: i + 2, locale: fallbackLocale}
 		problem := func(code, value string) {
-			problems = append(problems, importProblem{i + 2, code, value})
+			problems = append(problems, importProblem{p.number, code, value})
 		}
-		p := importRow{locale: fallbackLocale}
 		var ok bool
 		if p.name, ok = cleanName(get("name")); !ok {
 			problem("import_name", get("name"))
@@ -111,14 +117,65 @@ func parseImport(rows [][]string, fallbackLocale string) ([]importRow, []importP
 			}
 			p.groups = append(p.groups, name)
 		}
+		if m := get("manager"); m != "" {
+			if p.manager, ok = auth.NormalizeEmail(m); !ok {
+				problem("import_manager", m)
+			}
+		}
 		people = append(people, p)
 	}
 	return people, problems, nil
 }
 
+// checkManagers finds managers who do not exist, and people who would report to themselves
+// through others. It also counts the people with an account who get another manager.
+func checkManagers(people []importRow, users []store.ManagersRow) (changed int, problems []importProblem) {
+	byID := map[int64]string{}
+	canManage := map[string]bool{}
+	for _, u := range users {
+		byID[u.ID] = u.Email
+		canManage[u.Email] = u.DisabledAt == nil
+	}
+	above := map[string]string{}
+	for _, u := range users {
+		if u.ManagerID != nil {
+			above[u.Email] = byID[*u.ManagerID]
+		}
+	}
+	known := maps.Clone(canManage)
+	for _, p := range people {
+		if _, ok := known[p.email]; !ok {
+			canManage[p.email] = true
+		}
+	}
+	for _, p := range people {
+		if p.manager == "" {
+			continue
+		}
+		if !canManage[p.manager] {
+			problems = append(problems, importProblem{p.number, "import_manager", p.manager})
+			continue
+		}
+		if _, ok := known[p.email]; ok && above[p.email] != p.manager {
+			changed++
+		}
+		above[p.email] = p.manager
+	}
+	for _, p := range people {
+		// A walk that takes more steps than there are people is in a circle without this person.
+		for next, steps := p.manager, 0; next != "" && steps <= len(above); next, steps = above[next], steps+1 {
+			if next == p.email {
+				problems = append(problems, importProblem{p.number, "import_manager_loop", p.manager})
+				break
+			}
+		}
+	}
+	return changed, problems
+}
+
 // importUsers adds the people in a file. With ?preview=1 it only reports what would happen.
-// Nothing is saved while the file has problems. People who already have an account are left
-// as they are.
+// Nothing is saved while the file has problems. For people who already have an account, it only
+// sets the manager.
 func (s *server) importUsers(w http.ResponseWriter, r *http.Request, u store.User) error {
 	b, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -134,15 +191,22 @@ func (s *server) importUsers(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 	ctx := r.Context()
 	out := struct {
-		New      int             `json:"new"`
-		Existing int             `json:"existing"`
+		New      int `json:"new"`
+		Existing int `json:"existing"`
+		// Managers counts the existing people who get another manager.
+		Managers int             `json:"managers"`
 		Saved    bool            `json:"saved"`
 		Problems []importProblem `json:"problems"`
 	}{}
 	err = s.tx(r, func(q *store.Queries, tx pgx.Tx) error {
 		var emails []string
+		managers := store.SetManagersParams{BranchID: u.BranchID}
 		for _, p := range people {
 			emails = append(emails, p.email)
+			if p.manager != "" {
+				managers.Emails = append(managers.Emails, p.email)
+				managers.Managers = append(managers.Managers, p.manager)
+			}
 		}
 		existing, err := q.ExistingUsers(ctx, emails)
 		if err != nil {
@@ -155,12 +219,34 @@ func (s *server) importUsers(w http.ResponseWriter, r *http.Request, u store.Use
 			}
 			known[e.Email] = true
 		}
+		if len(managers.Emails) > 0 {
+			if _, err := q.LockActiveAdmins(ctx, u.BranchID); err != nil {
+				return err
+			}
+			users, err := q.Managers(ctx, u.BranchID)
+			if err != nil {
+				return err
+			}
+			var more []importProblem
+			out.Managers, more = checkManagers(people, users)
+			problems = append(problems, more...)
+			slices.SortStableFunc(problems, func(a, b importProblem) int { return a.Row - b.Row })
+		}
 		people = slices.DeleteFunc(people, func(p importRow) bool { return known[p.email] })
 		out.New, out.Existing, out.Problems = len(people), len(known), problems
-		if r.URL.Query().Get("preview") != "" || len(problems) > 0 || len(people) == 0 {
+		if r.URL.Query().Get("preview") != "" || len(problems) > 0 {
 			return nil
 		}
-		return s.saveImport(r, q, tx, u, people)
+		if len(people) > 0 {
+			if err := s.saveImport(r, q, tx, u, people); err != nil {
+				return err
+			}
+		}
+		changed, err := q.SetManagers(ctx, managers)
+		if err != nil || out.Managers == 0 {
+			return err
+		}
+		return logEvent(ctx, q, u, "user.managers_set", "", affected(len(changed), changed))
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "users_email_key" {
@@ -237,8 +323,8 @@ func (s *server) exportUsers(w http.ResponseWriter, r *http.Request, u store.Use
 }
 
 func (s *server) writeUsers(r *http.Request, u store.User, out *sheet.Writer, p store.ExportUsersParams, rows []store.ExportUsersRow) (err error) {
-	if err := out.Row(pick(u, []string{"Name", "Email", "Role", "Language", "Groups", "Status"},
-		[]string{"Họ tên", "Email", "Vai trò", "Ngôn ngữ", "Nhóm", "Trạng thái"})); err != nil {
+	if err := out.Row(pick(u, []string{"Name", "Email", "Role", "Language", "Groups", "Manager", "Status"},
+		[]string{"Họ tên", "Email", "Vai trò", "Ngôn ngữ", "Nhóm", "Quản lý", "Trạng thái"})); err != nil {
 		return err
 	}
 	status := pick(u, []string{"Active", "Disabled"}, []string{"Đang hoạt động", "Đã khóa"})
@@ -248,7 +334,7 @@ func (s *server) writeUsers(r *http.Request, u store.User, out *sheet.Writer, p 
 			if e.DisabledAt != nil {
 				state = status[1]
 			}
-			if err := out.Row(e.Name, e.Email, e.Role, e.Locale, e.Groups, state); err != nil {
+			if err := out.Row(e.Name, e.Email, e.Role, e.Locale, e.Groups, e.Manager, state); err != nil {
 				return err
 			}
 		}

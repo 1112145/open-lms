@@ -10,6 +10,7 @@
   type Result = {
     new: number;
     existing: number;
+    managers: number;
     saved: boolean;
     problems: { row: number; error: string; value: string }[];
   };
@@ -37,7 +38,10 @@
 
 <Dialog title={t('import_title')} {onclose}>
   {#if result?.saved}
-    <p class="mt-4" role="status">{t('import_done', { count: result.new })}</p>
+    <div class="mt-4" role="status">
+      {#if result.new}<p>{t('import_done', { count: result.new })}</p>{/if}
+      {#if result.managers}<p>{t('import_managers_done', { count: result.managers })}</p>{/if}
+    </div>
   {:else}
     <p class="mt-4 text-stone-700">{t('import_hint')}</p>
     <p class="mt-2 rounded-md bg-stone-100 p-2 text-sm font-medium">{t('import_columns')}</p>
@@ -61,14 +65,17 @@
     {:else if result}
       <div class="mt-4" role="status">
         <p class="font-medium">{t('import_new', { count: result.new })}</p>
-        {#if result.existing}<p class="text-sm text-stone-600">{t('import_existing', { count: result.existing })}</p>{/if}
+        {#if result.managers}<p class="font-medium">{t('import_managers', { count: result.managers })}</p>{/if}
+        {#if result.existing > result.managers}
+          <p class="text-sm text-stone-600">{t('import_existing', { count: result.existing - result.managers })}</p>
+        {/if}
       </div>
     {/if}
   {/if}
   <div class="mt-5 flex justify-end gap-3">
     <button class="button-plain" onclick={onclose}>{t(result?.saved ? 'close' : 'cancel')}</button>
-    {#if result && !result.saved && !result.problems.length && result.new > 0}
-      <button class="button" disabled={action.busy} onclick={() => send(false)}>{t('import_confirm')}</button>
+    {#if result && !result.saved && !result.problems.length && result.new + result.managers > 0}
+      <button class="button" disabled={action.busy} onclick={() => send(false)}>{t(result.new ? 'import_confirm' : 'save')}</button>
     {/if}
   </div>
 </Dialog>

@@ -1,16 +1,15 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { brand } from '#lib/brand.svelte.ts';
-  import { api } from '#lib/api.ts';
   import { t } from '#lib/i18n.svelte.ts';
-  import LanguageSwitch from '#lib/LanguageSwitch.svelte';
   import type { LayoutProps } from './$types';
+  import UserMenu from './UserMenu.svelte';
 
   let { children, data }: LayoutProps = $props();
 
   let links = $derived([
     { href: '/', label: t('my_courses') },
+    ...(data.me.has_team ? [{ href: '/team', label: t('my_team') }] : []),
     ...(data.me.permissions.includes('courses.edit') ? [{ href: '/courses', label: t('courses') }] : []),
     ...(data.me.permissions.includes('groups.manage') ? [{ href: '/groups', label: t('groups') }] : []),
     ...(data.me.permissions.includes('users.manage') ? [{ href: '/users', label: t('users') }] : []),
@@ -20,11 +19,6 @@
 
   const here = (href: string) =>
     href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
-
-  async function signOut() {
-    await api('POST', '/api/auth/logout');
-    await goto('/login');
-  }
 </script>
 
 <header class="border-b border-stone-300 bg-white">
@@ -32,7 +26,7 @@
     <a href="/" class="flex items-center gap-2 font-semibold">
       <img src={brand.logo ?? '/favicon.svg'} alt="" class="h-7 w-auto max-w-40 object-contain" />{brand.name}
     </a>
-    <nav class="flex flex-wrap gap-x-5 gap-y-1">
+    <nav class="order-last flex w-full flex-wrap gap-x-5 gap-y-1 md:order-none md:w-auto">
       {#each links as { href, label } (href)}
         <a
           {href}
@@ -41,11 +35,7 @@
         >
       {/each}
     </nav>
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 sm:ml-auto">
-      <LanguageSwitch onchange={(locale) => api('PUT', '/api/me/locale', { locale })} />
-      <span class="text-sm text-stone-600">{data.me.name}</span>
-      <button class="text-sm underline underline-offset-2" onclick={signOut}>{t('sign_out')}</button>
-    </div>
+    <div class="ml-auto"><UserMenu name={data.me.name} /></div>
   </div>
 </header>
 <main class="mx-auto max-w-5xl px-4 py-8">{@render children()}</main>

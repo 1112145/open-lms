@@ -184,4 +184,5 @@ type User struct {
 	DisabledAt   *time.Time
 	CreatedAt    time.Time
 	Search       string
+	ManagerID    *int64
 }

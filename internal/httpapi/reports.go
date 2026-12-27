@@ -132,12 +132,16 @@ func (s *server) exportReport(w http.ResponseWriter, r *http.Request, u store.Us
 			*target = &id
 		}
 	}
+	return s.sendReport(w, r, u, "progress", p)
+}
+
+func (s *server) sendReport(w http.ResponseWriter, r *http.Request, u store.User, name string, p store.ExportEnrollmentsParams) error {
 	// Read before writing anything, so that a failing query still gives a proper error.
 	rows, err := s.q.ExportEnrollments(r.Context(), p)
 	if err != nil {
 		return err
 	}
-	out, err := download(w, r, "progress")
+	out, err := download(w, r, name)
 	if err != nil {
 		return err
 	}

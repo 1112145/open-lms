@@ -17,7 +17,7 @@ components:
       properties: { error: { type: string } }
     Me:
       type: object
-      required: [id, email, name, role, locale, permissions]
+      required: [id, email, name, role, locale, permissions, has_team]
       properties:
         id: { type: integer }
         email: { type: string }
@@ -25,9 +25,10 @@ components:
         role: { $ref: "#/components/schemas/Role" }
         locale: { $ref: "#/components/schemas/Locale" }
         permissions: { type: array, items: { type: string, enum: [users.manage, groups.manage, courses.edit, courses.edit_any, reports.view, settings.manage] } }
+        has_team: { type: boolean, description: Others report to this user. }
     User:
       type: object
-      required: [id, email, name, role, disabled, invited, created_at]
+      required: [id, email, name, role, disabled, invited, created_at, manager]
       properties:
         id: { type: integer }
         email: { type: string }
@@ -36,6 +37,7 @@ components:
         disabled: { type: boolean }
         invited: { type: boolean, description: True until the user chooses a password. }
         created_at: { type: string, format: date-time }
+        manager: { type: [object, "null"], description: The person this user reports to., required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
     Person:
       type: object
       required: [id, name, email]
@@ -314,12 +316,13 @@ paths:
                 name: { type: string, maxLength: 200 }
                 role: { $ref: "#/components/schemas/Role" }
                 locale: { $ref: "#/components/schemas/Locale" }
+                manager_id: { type: [integer, "null"] }
       responses:
         "201": { $ref: "#/components/responses/User" }
         default: { $ref: "#/components/responses/Error" }
   /api/users/{id}:
     put:
-      summary: Change a user's name, role or access
+      summary: Change a user's name, role, access or manager
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
       requestBody:
@@ -333,6 +336,7 @@ paths:
                 name: { type: string, maxLength: 200 }
                 role: { $ref: "#/components/schemas/Role" }
                 disabled: { type: boolean }
+                manager_id: { type: [integer, "null"], description: Left out to keep the current manager. }
       responses:
         "200": { $ref: "#/components/responses/User" }
         default: { $ref: "#/components/responses/Error" }
@@ -705,6 +709,29 @@ paths:
         "200": { description: The file. }
         "302": { description: The file is on the storage service. }
         default: { $ref: "#/components/responses/Error" }
+  /api/team:
+    get:
+      summary: Progress of the people who report to the signed-in user
+      parameters:
+        - { name: of, in: query, schema: { type: integer }, description: Show the team of this person instead, who must be in the user's own team. }
+        - { $ref: "#/components/parameters/after" }
+      responses:
+        "200": { description: One page., content: { application/json: { schema: { type: object, required: [rows, next], properties: { rows: { type: array, items: { type: object, required: [id, name, email, disabled, reports, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, disabled: { type: boolean }, reports: { type: integer, description: How many people report directly to this person. }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/team/{id}:
+    get:
+      summary: The courses of someone in the user's team
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The person., content: { application/json: { schema: { type: object, required: [id, name, email, courses], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: array, items: { type: object, required: [id, title, lesson_count, lessons_done, due_at, completed_at], properties: { id: { type: integer }, title: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" } } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/team/export:
+    get:
+      summary: Download the progress of everyone who reports to the user, directly or through others
+      parameters: [{ name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }]
+      responses:
+        "200": { description: The file. }
+        default: { $ref: "#/components/responses/Error" }
   /api/my/courses:
     get:
       summary: Courses assigned to the signed-in user
@@ -849,11 +876,11 @@ paths:
         default: { $ref: "#/components/responses/Error" }
   /api/users/import:
     post:
-      summary: Add people from a CSV or Excel file. Nothing is saved if any row has a problem
+      summary: Add people from a CSV or Excel file, and set managers. Nothing is saved if any row has a problem
       parameters: [{ name: preview, in: query, description: Check the file without saving anything., schema: { type: string } }]
       requestBody: { required: true, content: { application/octet-stream: {} } }
       responses:
-        "200": { description: What happened, or would happen., content: { application/json: { schema: { type: object, required: [new, existing, saved, problems], properties: { new: { type: integer }, existing: { type: integer }, saved: { type: boolean }, problems: { type: array, items: { type: object, required: [row, error, value], properties: { row: { type: integer }, error: { type: string }, value: { type: string } } } } } } } } }
+        "200": { description: What happened, or would happen., content: { application/json: { schema: { type: object, required: [new, existing, managers, saved, problems], properties: { new: { type: integer }, existing: { type: integer }, managers: { type: integer, description: Existing people who get another manager. }, saved: { type: boolean }, problems: { type: array, items: { type: object, required: [row, error, value], properties: { row: { type: integer }, error: { type: string }, value: { type: string } } } } } } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/users/export:
     get:

@@ -38,8 +38,8 @@ func (s *server) findPeople(w http.ResponseWriter, r *http.Request, u store.User
 		if err != nil {
 			return err
 		}
-		for _, p := range users {
-			if p.DisabledAt == nil {
+		for _, row := range users {
+			if p := row.User; p.DisabledAt == nil {
 				out.People = append(out.People, person{p.ID, p.Name, p.Email})
 			}
 		}

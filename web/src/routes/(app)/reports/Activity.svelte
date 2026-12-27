@@ -19,6 +19,7 @@
       before?: string;
       role?: Role;
       disabled?: boolean;
+      manager?: string;
       color?: string;
       domain?: string;
       logo?: boolean;
@@ -36,7 +37,7 @@
   onMount(() => void load());
 
   function describe(e: Event): string {
-    const { count = 0, names = [], person = '', course = '', before = '', role, disabled, color, domain, logo } = e.details;
+    const { count = 0, names = [], person = '', course = '', before = '', role, disabled, manager, color, domain, logo } = e.details;
     // One person is named in the sentence, and several are listed after it.
     const one = count === 1 && names.length === 1;
     const key = `event_${e.action.replaceAll('.', '_')}${one ? '_one' : ''}`;
@@ -46,6 +47,7 @@
       ...(before && e.action !== 'group.renamed' ? [t('change_name', { before })] : []),
       ...(role ? [e.action === 'user.created' ? t(role) : t('change_role', { role: t(role) })] : []),
       ...(disabled === undefined ? [] : [t(disabled ? 'change_disabled' : 'change_enabled')]),
+      ...(manager === undefined ? [] : [t(manager ? 'change_manager' : 'change_no_manager', { manager })]),
       ...(color ? [t('change_color', { color })] : []),
       ...(domain === undefined ? [] : [t(domain ? 'change_domain' : 'change_no_domain', { domain })]),
       ...(logo === undefined ? [] : [t(logo ? 'change_logo' : 'change_no_logo')]),

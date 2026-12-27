@@ -10,7 +10,7 @@ test('a quiz with every type of question is written, failed and passed', async (
   await page.getByRole('button', { name: 'Add chapter' }).click();
   await page.getByRole('button', { name: 'Add lesson' }).click();
   await page.getByLabel('Lesson title').fill('Final test');
-  await page.getByLabel('Quiz').check();
+  await page.getByRole('radio', { name: 'Quiz' }).check();
   await page.getByRole('button', { name: 'Create' }).click();
 
   const dialog = page.getByRole('dialog');

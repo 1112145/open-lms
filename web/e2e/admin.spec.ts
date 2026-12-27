@@ -10,11 +10,11 @@ test('people are imported, and show up in reports and activity', async ({ page }
     dialog.locator('input[type=file]').setInputFiles({
       name: 'people.csv',
       mimeType: 'text/csv',
-      buffer: Buffer.from(`Họ tên;Email;Nhóm\n${rows}`),
+      buffer: Buffer.from(`Họ tên;Email;Nhóm;Quản lý\n${rows}`),
     });
-  await send(`Đỗ An;not an address;`);
+  await send(`Đỗ An;not an address;;`);
   await expect(dialog.getByRole('listitem')).toHaveText('Row 2: This is not an email address (not an address)');
-  await send(`Đỗ An ${id};an-${id}@example.com;Kho ${id}\nBình;binh-${id}@example.com;`);
+  await send(`Đỗ An ${id};an-${id}@example.com;Kho ${id};\nBình;binh-${id}@example.com;;an-${id}@example.com`);
   await expect(dialog.getByRole('status')).toHaveText('New people: 2');
   await dialog.getByRole('button', { name: 'Add and send invitations' }).click();
   await expect(dialog.getByRole('status')).toContainText('Added 2 people');
@@ -47,6 +47,7 @@ test('the name, color and domain are changed', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText('Saved');
   await expect(page.getByLabel('Your own domain')).toHaveValue('localhost:8090');
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCSS('background-color', 'rgb(29, 78, 216)');
+  await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveTitle('Sign in · Acme Academy');
 });

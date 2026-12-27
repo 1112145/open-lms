@@ -77,7 +77,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ store.User) err
 		return err
 	}
 	http.SetCookie(w, s.cookie(token, int(sessionLife.Seconds())))
-	return reply(w, http.StatusOK, toMe(u))
+	return s.me(w, r, u)
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request, _ store.User) error {
@@ -145,21 +145,21 @@ func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.Use
 	return noContent(w)
 }
 
-type me struct {
-	ID          int64             `json:"id"`
-	Email       string            `json:"email"`
-	Name        string            `json:"name"`
-	Role        string            `json:"role"`
-	Locale      string            `json:"locale"`
-	Permissions []auth.Permission `json:"permissions"`
-}
-
-func toMe(u store.User) me {
-	return me{u.ID, u.Email, u.Name, u.Role, u.Locale, auth.Role(u.Role).Permissions()}
-}
-
-func (s *server) me(w http.ResponseWriter, _ *http.Request, u store.User) error {
-	return reply(w, http.StatusOK, toMe(u))
+func (s *server) me(w http.ResponseWriter, r *http.Request, u store.User) error {
+	hasTeam, err := s.q.Me(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	return reply(w, http.StatusOK, struct {
+		ID          int64             `json:"id"`
+		Email       string            `json:"email"`
+		Name        string            `json:"name"`
+		Role        string            `json:"role"`
+		Locale      string            `json:"locale"`
+		Permissions []auth.Permission `json:"permissions"`
+		// HasTeam is true when others report to this user.
+		HasTeam bool `json:"has_team"`
+	}{u.ID, u.Email, u.Name, u.Role, u.Locale, auth.Role(u.Role).Permissions(), hasTeam})
 }
 
 func validLocale(l string) bool { return l == "en" || l == "vi" }

@@ -1,5 +1,6 @@
 import { t } from './i18n.svelte.ts';
 import { en, type MessageKey } from './messages.ts';
+import type { ProgressRow } from './ProgressTable.svelte';
 
 export type Role = 'admin' | 'instructor' | 'learner';
 export const roles: Role[] = ['learner', 'instructor', 'admin'];
@@ -11,6 +12,7 @@ export type Me = {
   role: Role;
   locale: 'en' | 'vi';
   permissions: ('users.manage' | 'groups.manage' | 'courses.edit' | 'courses.edit_any' | 'reports.view' | 'settings.manage')[];
+  has_team: boolean;
 };
 
 export type User = {
@@ -21,6 +23,7 @@ export type User = {
   disabled: boolean;
   invited: boolean;
   created_at: string;
+  manager: { id: number; name: string } | null;
 };
 
 export type UserPage = { users: User[]; next: number | null };
@@ -153,6 +156,11 @@ export type Learner = Person & {
   completed_at: string | null;
 };
 export type LearnerPage = { lesson_count: number; learners: Learner[]; next: number | null };
+
+export type TeamPage = { rows: (ProgressRow & { disabled: boolean; reports: number })[]; next: number | null };
+export type TeamMember = Person & {
+  courses: Pick<MyCourseItem, 'id' | 'title' | 'lesson_count' | 'lessons_done' | 'due_at' | 'completed_at'>[];
+};
 
 export type MyCourseItem = {
   id: number;

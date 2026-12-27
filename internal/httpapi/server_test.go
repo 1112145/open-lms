@@ -49,6 +49,10 @@ type app struct {
 }
 
 func newApp(t testing.TB, frontend fs.FS) *app {
+	if t, ok := t.(*testing.T); ok && os.Getenv("SPEED_TEST") == "" {
+		// Each test has its own database.
+		t.Parallel()
+	}
 	a := &app{t: t}
 	a.pool = testdb.New(t, &a.queries)
 	a.q = store.New(a.pool)
@@ -420,7 +424,7 @@ func TestQueryLimits(t *testing.T) {
 	a := newApp(t, nil)
 	a.addUser("admin@example.com", auth.Admin)
 	c := a.signIn("admin@example.com")
-	for path, limit := range map[string]int64{"/api/me": 1, "/api/users": 2} {
+	for path, limit := range map[string]int64{"/api/me": 2, "/api/users": 2, "/api/team": 2} {
 		a.queries.Store(0)
 		c.want(200, "", "GET", path, "")
 		if n := a.queries.Load(); n > limit {

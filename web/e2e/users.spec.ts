@@ -1,4 +1,4 @@
-import { createAdmin, expect, password, test } from './helpers.ts';
+import { createAdmin, expect, newAdminApi, newCourse, password, signInAsNewAdmin, test } from './helpers.ts';
 
 test('an administrator signs in and manages users', async ({ page }) => {
   const id = Date.now();
@@ -36,13 +36,38 @@ test('an administrator signs in and manages users', async ({ page }) => {
   await expect(row).toContainText('Instructor');
   await expect(row).toContainText('Disabled');
 
+  await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('button', { name: 'Tiếng Việt' }).click();
   await expect(page.getByRole('heading', { name: 'Người dùng' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Người dùng' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Tài khoản' }).click();
   await page.getByRole('button', { name: 'Đăng xuất' }).click();
   await expect(page.getByRole('heading', { name: 'Đăng nhập' })).toBeVisible();
   await page.goto('/users');
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('a manager follows the progress of the team', async ({ page, request }) => {
+  const id = Date.now();
+  const api = await newAdminApi(request);
+  const course = await newCourse(api, `An toàn ${id}`);
+  const an = await api('POST', '/users', { email: `an-${id}@example.com`, name: `Đỗ An ${id}`, role: 'learner', locale: 'vi' });
+  await api('POST', `${course.path}/learners`, { user_ids: [an.id], group_ids: [], due_at: null });
+
+  await signInAsNewAdmin(page, `Trưởng kho ${id}`);
+  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByLabel('Search').fill(`an-${id}`);
+  await page.getByRole('button', { name: `Edit: Đỗ An ${id}` }).click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Manager').fill(`truong kho ${id}`);
+  await form.getByRole('button', { name: `Trưởng kho ${id}` }).click();
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form).toBeHidden();
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'My team' }).click();
+  await page.getByRole('link', { name: `Đỗ An ${id}` }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: `An toàn ${id}` })).toContainText('0 of 1 lessons');
 });

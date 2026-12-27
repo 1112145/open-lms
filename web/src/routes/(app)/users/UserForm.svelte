@@ -4,6 +4,7 @@
   import { api, roles, type User } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
   import { formatTime, i18n, t } from '#lib/i18n.svelte.ts';
+  import PeoplePicker, { type Choice } from '#lib/PeoplePicker.svelte';
 
   type Props = { user: User | null; onsaved: (user: User) => void; onclose: () => void };
   let { user, onsaved, onclose }: Props = $props();
@@ -16,6 +17,7 @@
       role: user?.role ?? 'learner',
       locale: i18n.locale,
       enabled: !user?.disabled,
+      manager: (user?.manager ? [{ type: 'person', detail: '', ...user.manager }] : []) as Choice[],
     })),
   );
   let password = $state<{ link: string; expires_at: string }>();
@@ -26,11 +28,12 @@
   function submit(event: SubmitEvent) {
     event.preventDefault();
     const { email, name, role, locale, enabled } = form;
+    const manager_id = form.manager[0]?.id ?? null;
     void action.run(async () =>
       onsaved(
         user
-          ? await api<User>('PUT', `/api/users/${user.id}`, { name, role, disabled: !enabled })
-          : await api<User>('POST', '/api/users', { email, name, role, locale }),
+          ? await api<User>('PUT', `/api/users/${user.id}`, { name, role, disabled: !enabled, manager_id })
+          : await api<User>('POST', '/api/users', { email, name, role, locale, manager_id }),
       ),
     );
   }
@@ -64,6 +67,7 @@
         {#each roles as role (role)}<option value={role}>{t(role)}</option>{/each}
       </select>
     </label>
+    <PeoplePicker label={t('manager')} limit={1} bind:chosen={form.manager} />
     {#if user}
       <label class="flex items-center gap-2">
         <input type="checkbox" class="size-4 accent-brand" bind:checked={form.enabled} />{t('can_sign_in')}

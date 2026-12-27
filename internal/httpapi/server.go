@@ -126,6 +126,10 @@ func (s *server) routes() []route {
 		{"GET", "/api/branding/logo", public, s.getLogo},
 		{"PUT", "/api/branding", needs(auth.ManageSettings), s.setBranding},
 
+		{"GET", "/api/team", signedIn, s.teamReport},
+		{"GET", "/api/team/export", signedIn, s.exportTeam},
+		{"GET", "/api/team/{id}", signedIn, s.teamMember},
+
 		{"GET", "/api/my/courses", signedIn, s.myCourses},
 		{"GET", "/api/my/courses/{id}", signedIn, s.myCourse},
 		{"GET", "/api/my/courses/{id}/lessons/{lesson}", signedIn, s.myLesson},
@@ -228,6 +232,7 @@ var (
 	errBadLink      = apiError{http.StatusBadRequest, "link_expired"}
 	errEmailTaken   = apiError{http.StatusConflict, "email_taken"}
 	errLastAdmin    = apiError{http.StatusConflict, "last_admin"}
+	errManagerLoop  = apiError{http.StatusConflict, "manager_loop"}
 
 	errNameTaken        = apiError{http.StatusConflict, "name_taken"}
 	errPublished        = apiError{http.StatusConflict, "course_published"}
@@ -272,6 +277,17 @@ func reply(w http.ResponseWriter, status int, body any) error {
 func noContent(w http.ResponseWriter) error {
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// optional tells a field that was left out from one that is null.
+type optional[T any] struct {
+	Given bool
+	Value *T
+}
+
+func (o *optional[T]) UnmarshalJSON(b []byte) error {
+	o.Given = true
+	return json.Unmarshal(b, &o.Value)
 }
 
 func decode[T any](r *http.Request) (T, error) {

@@ -6,8 +6,14 @@
   import { api, type Group, type Person } from './api.ts';
   import { t } from './i18n.svelte.ts';
 
-  type Props = { label: string; chosen: Choice[]; groups?: boolean };
-  let { label, chosen = $bindable(), groups = false }: Props = $props();
+  type Props = {
+    label: string;
+    chosen: Choice[];
+    groups?: boolean;
+    /** How many can be chosen. */
+    limit?: number;
+  };
+  let { label, chosen = $bindable(), groups = false, limit = Infinity }: Props = $props();
 
   let query = $state('');
   let found = $state<Choice[] | null>(null);
@@ -52,9 +58,13 @@
 </script>
 
 <div>
-  <label class="block">{label}
-    <input class="field" type="search" autocomplete="off" placeholder={t('assign_hint')} bind:value={query} oninput={type} />
-  </label>
+  {#if chosen.length < limit}
+    <label class="block">{label}
+      <input class="field" type="search" autocomplete="off" placeholder={t('assign_hint')} bind:value={query} oninput={type} />
+    </label>
+  {:else}
+    <p>{label}</p>
+  {/if}
   {#if found}
     <ul class="mt-1 max-h-48 overflow-y-auto rounded-md border border-stone-300">
       {#each found as c (key(c))}

@@ -26,10 +26,21 @@ type user struct {
 	Disabled  bool      `json:"disabled"`
 	Invited   bool      `json:"invited"`
 	CreatedAt time.Time `json:"created_at"`
+	// Manager is the person this user reports to.
+	Manager *manager `json:"manager"`
 }
 
-func toUser(u store.User) user {
-	return user{u.ID, u.Email, u.Name, u.Role, u.DisabledAt != nil, u.PasswordHash == nil, u.CreatedAt}
+type manager struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+func toUser(u store.User, managerName string) user {
+	out := user{u.ID, u.Email, u.Name, u.Role, u.DisabledAt != nil, u.PasswordHash == nil, u.CreatedAt, nil}
+	if u.ManagerID != nil {
+		out.Manager = &manager{*u.ManagerID, managerName}
+	}
+	return out
 }
 
 // cleanName returns the trimmed name, and false when it is empty, too long or has line breaks.
@@ -43,11 +54,15 @@ func (s *server) listUsers(w http.ResponseWriter, r *http.Request, u store.User)
 	if err != nil {
 		return err
 	}
-	var rows []store.User
+	var rows []store.ListUsersRow
 	if q := search(r); q == "" {
 		rows, err = s.q.ListUsers(r.Context(), store.ListUsersParams{BranchID: u.BranchID, AfterID: after, MaxRows: usersPerPage + 1})
 	} else {
-		rows, err = s.q.SearchUsers(r.Context(), store.SearchUsersParams{BranchID: u.BranchID, Query: q, AfterID: after, MaxRows: usersPerPage + 1})
+		var found []store.SearchUsersRow
+		found, err = s.q.SearchUsers(r.Context(), store.SearchUsersParams{BranchID: u.BranchID, Query: q, AfterID: after, MaxRows: usersPerPage + 1})
+		for _, f := range found {
+			rows = append(rows, store.ListUsersRow(f))
+		}
 	}
 	if err != nil {
 		return err
@@ -59,16 +74,39 @@ func (s *server) listUsers(w http.ResponseWriter, r *http.Request, u store.User)
 	}{Users: []user{}}
 	if len(rows) > usersPerPage {
 		rows = rows[:usersPerPage]
-		out.Next = &rows[usersPerPage-1].ID
+		out.Next = &rows[usersPerPage-1].User.ID
 	}
 	for _, row := range rows {
-		out.Users = append(out.Users, toUser(row))
+		out.Users = append(out.Users, toUser(row.User, row.ManagerName))
 	}
 	return reply(w, http.StatusOK, out)
 }
 
+// managerName returns the name of a new manager for someone, who may not exist yet. It must
+// run while LockActiveAdmins holds its lock.
+func managerName(r *http.Request, q *store.Queries, branch, person int64, id *int64) (string, error) {
+	if id == nil {
+		return "", nil
+	}
+	m, err := q.UserInBranch(r.Context(), store.UserInBranchParams{ID: *id, BranchID: branch})
+	if err != nil {
+		return "", err
+	}
+	if m.DisabledAt != nil {
+		return "", errInvalid
+	}
+	loop, err := q.ReportsTo(r.Context(), store.ReportsToParams{UserID: m.ID, ManagerID: person})
+	if err == nil && (loop || m.ID == person) {
+		err = errManagerLoop
+	}
+	return m.Name, err
+}
+
 func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.User) error {
-	in, err := decode[struct{ Email, Name, Role, Locale string }](r)
+	in, err := decode[struct {
+		Email, Name, Role, Locale string
+		ManagerID                 *int64 `json:"manager_id"`
+	}](r)
 	if err != nil {
 		return err
 	}
@@ -78,11 +116,15 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.
 		return errInvalid
 	}
 	var created store.User
+	var boss string
 	// The user and the invitation are saved together, so neither can exist without the other.
 	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
 		var err error
+		if boss, err = managerName(r, s.q.WithTx(tx), actor.BranchID, 0, in.ManagerID); err != nil {
+			return err
+		}
 		created, err = s.q.WithTx(tx).CreateUser(r.Context(), store.CreateUserParams{
-			BranchID: actor.BranchID, Email: email, Name: name, Role: in.Role, Locale: in.Locale,
+			BranchID: actor.BranchID, Email: email, Name: name, Role: in.Role, Locale: in.Locale, ManagerID: in.ManagerID,
 		})
 		if err != nil {
 			return err
@@ -99,7 +141,7 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.
 	if err != nil {
 		return err
 	}
-	return reply(w, http.StatusCreated, toUser(created))
+	return reply(w, http.StatusCreated, toUser(created, boss))
 }
 
 // createPasswordLink gives an administrator the link that is normally sent by email, to pass on
@@ -146,6 +188,7 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.
 	in, err := decode[struct {
 		Name, Role *string
 		Disabled   *bool
+		ManagerID  optional[int64] `json:"manager_id"`
 	}](r)
 	if err != nil {
 		return err
@@ -158,6 +201,7 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.
 		return errInvalid
 	}
 	var updated store.User
+	var boss string
 	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		admins, err := q.LockActiveAdmins(r.Context(), actor.BranchID)
@@ -172,13 +216,27 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.
 		if err != nil {
 			return err
 		}
-		updated, err = q.UpdateUser(r.Context(), store.UpdateUserParams{
-			ID: id, BranchID: actor.BranchID, Name: name, Role: *in.Role, Disabled: *in.Disabled,
-		})
+		update := store.UpdateUserParams{ID: id, BranchID: actor.BranchID, Name: name, Role: *in.Role, Disabled: *in.Disabled, ManagerID: before.ManagerID}
+		newManager := in.ManagerID.Given && !equal(in.ManagerID.Value, before.ManagerID)
+		if newManager {
+			update.ManagerID = in.ManagerID.Value
+			boss, err = managerName(r, q, actor.BranchID, id, update.ManagerID)
+		} else if before.ManagerID != nil {
+			var m store.User
+			m, err = q.UserInBranch(r.Context(), store.UserInBranchParams{ID: *before.ManagerID, BranchID: actor.BranchID})
+			boss = m.Name
+		}
 		if err != nil {
 			return err
 		}
-		if err := logEvent(r.Context(), q, actor, "user.updated", updated.Name, userChanges(before, updated)); err != nil {
+		if updated, err = q.UpdateUser(r.Context(), update); err != nil {
+			return err
+		}
+		changes := userChanges(before, updated)
+		if newManager {
+			changes["manager"] = boss
+		}
+		if err := logEvent(r.Context(), q, actor, "user.updated", updated.Name, changes); err != nil {
 			return err
 		}
 		if !*in.Disabled {
@@ -189,5 +247,7 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.
 	if err != nil {
 		return err
 	}
-	return reply(w, http.StatusOK, toUser(updated))
+	return reply(w, http.StatusOK, toUser(updated, boss))
 }
+
+func equal[T comparable](a, b *T) bool { return a == b || (a != nil && b != nil && *a == *b) }

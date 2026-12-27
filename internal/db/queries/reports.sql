@@ -49,12 +49,13 @@ WHERE u.branch_id = @branch_id AND (e.user_id, e.course_id) > (@after_user::bigi
   AND (sqlc.narg('owner_id')::bigint IS NULL OR c.owner_id = sqlc.narg('owner_id'))
   AND (sqlc.narg('course_id')::bigint IS NULL OR e.course_id = sqlc.narg('course_id'))
   AND (sqlc.narg('user_id')::bigint IS NULL OR e.user_id = sqlc.narg('user_id'))
+  AND (sqlc.narg('user_ids')::bigint[] IS NULL OR e.user_id = ANY(sqlc.narg('user_ids')))
   AND (sqlc.narg('group_id')::bigint IS NULL OR e.user_id IN (SELECT m.user_id FROM group_members m WHERE m.group_id = sqlc.narg('group_id')))
 ORDER BY e.user_id, e.course_id LIMIT @max_rows;
 
 -- name: ExportUsers :many
-SELECT u.id, u.name, u.email, u.role, u.locale, u.disabled_at, coalesce(g.names, '')::text AS groups
-FROM users u LEFT JOIN LATERAL (
+SELECT u.id, u.name, u.email, u.role, u.locale, u.disabled_at, coalesce(g.names, '')::text AS groups, coalesce(b.email, '') AS manager
+FROM users u LEFT JOIN users b ON b.id = u.manager_id LEFT JOIN LATERAL (
   SELECT string_agg(g.name, '; ' ORDER BY g.name) AS names
   FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = u.id
 ) g ON true

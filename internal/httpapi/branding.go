@@ -135,7 +135,7 @@ func brandingChanges(before store.BrandingRow, after store.SetBrandingParams) de
 	if before.Domain != after.Domain {
 		d["domain"] = after.Domain
 	}
-	if (before.LogoID == nil) != (after.LogoID == nil) || (after.LogoID != nil && *before.LogoID != *after.LogoID) {
+	if !equal(before.LogoID, after.LogoID) {
 		d["logo"] = after.LogoID != nil
 	}
 	return d

@@ -40,9 +40,9 @@ func (q *Queries) ActiveUserNames(ctx context.Context, arg ActiveUserNamesParams
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users (branch_id, email, name, role, locale, password_hash)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search
+INSERT INTO users (branch_id, email, name, role, locale, password_hash, manager_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id
 `
 
 type CreateUserParams struct {
@@ -52,6 +52,7 @@ type CreateUserParams struct {
 	Role         string
 	Locale       string
 	PasswordHash *string
+	ManagerID    *int64
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -62,6 +63,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.Role,
 		arg.Locale,
 		arg.PasswordHash,
+		arg.ManagerID,
 	)
 	var i User
 	err := row.Scan(
@@ -75,12 +77,14 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.Search,
+		&i.ManagerID,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search FROM users WHERE branch_id = $1 AND id > $2 ORDER BY id LIMIT $3
+SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, coalesce(m.name, '') AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id
+WHERE u.branch_id = $1 AND u.id > $2 ORDER BY u.id LIMIT $3
 `
 
 type ListUsersParams struct {
@@ -89,26 +93,33 @@ type ListUsersParams struct {
 	MaxRows  int32
 }
 
-func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, error) {
+type ListUsersRow struct {
+	User        User
+	ManagerName string
+}
+
+func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers, arg.BranchID, arg.AfterID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []User
+	var items []ListUsersRow
 	for rows.Next() {
-		var i User
+		var i ListUsersRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.BranchID,
-			&i.Email,
-			&i.Name,
-			&i.PasswordHash,
-			&i.Role,
-			&i.Locale,
-			&i.DisabledAt,
-			&i.CreatedAt,
-			&i.Search,
+			&i.User.ID,
+			&i.User.BranchID,
+			&i.User.Email,
+			&i.User.Name,
+			&i.User.PasswordHash,
+			&i.User.Role,
+			&i.User.Locale,
+			&i.User.DisabledAt,
+			&i.User.CreatedAt,
+			&i.User.Search,
+			&i.User.ManagerID,
+			&i.ManagerName,
 		); err != nil {
 			return nil, err
 		}
@@ -126,7 +137,8 @@ WHERE branch_id = $1 AND role = 'admin' AND disabled_at IS NULL
 ORDER BY id FOR UPDATE
 `
 
-// Locks the rows so that two administrators cannot demote each other at the same time.
+// Locks the rows so that two administrators cannot demote each other at the same time. Everything
+// that changes managers takes this lock too, so that two changes cannot form a circle.
 func (q *Queries) LockActiveAdmins(ctx context.Context, branchID int64) ([]int64, error) {
 	rows, err := q.db.Query(ctx, lockActiveAdmins, branchID)
 	if err != nil {
@@ -159,9 +171,9 @@ func (q *Queries) MainBranchID(ctx context.Context) (int64, error) {
 }
 
 const searchUsers = `-- name: SearchUsers :many
-SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search FROM users
-WHERE branch_id = $1 AND search LIKE '%' || search_text($2::text) || '%' AND id > $3
-ORDER BY id LIMIT $4
+SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, coalesce(m.name, '') AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id
+WHERE u.branch_id = $1 AND u.search LIKE '%' || search_text($2::text) || '%' AND u.id > $3
+ORDER BY u.id LIMIT $4
 `
 
 type SearchUsersParams struct {
@@ -171,7 +183,12 @@ type SearchUsersParams struct {
 	MaxRows  int32
 }
 
-func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]User, error) {
+type SearchUsersRow struct {
+	User        User
+	ManagerName string
+}
+
+func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]SearchUsersRow, error) {
 	rows, err := q.db.Query(ctx, searchUsers,
 		arg.BranchID,
 		arg.Query,
@@ -182,20 +199,22 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Use
 		return nil, err
 	}
 	defer rows.Close()
-	var items []User
+	var items []SearchUsersRow
 	for rows.Next() {
-		var i User
+		var i SearchUsersRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.BranchID,
-			&i.Email,
-			&i.Name,
-			&i.PasswordHash,
-			&i.Role,
-			&i.Locale,
-			&i.DisabledAt,
-			&i.CreatedAt,
-			&i.Search,
+			&i.User.ID,
+			&i.User.BranchID,
+			&i.User.Email,
+			&i.User.Name,
+			&i.User.PasswordHash,
+			&i.User.Role,
+			&i.User.Locale,
+			&i.User.DisabledAt,
+			&i.User.CreatedAt,
+			&i.User.Search,
+			&i.User.ManagerID,
+			&i.ManagerName,
 		); err != nil {
 			return nil, err
 		}
@@ -236,24 +255,26 @@ func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) error 
 }
 
 const updateUser = `-- name: UpdateUser :one
-UPDATE users SET name = $1, role = $2,
-  disabled_at = CASE WHEN $3::boolean THEN coalesce(disabled_at, now()) END
-WHERE id = $4 AND branch_id = $5
-RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search
+UPDATE users SET name = $1, role = $2, manager_id = $3,
+  disabled_at = CASE WHEN $4::boolean THEN coalesce(disabled_at, now()) END
+WHERE id = $5 AND branch_id = $6
+RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id
 `
 
 type UpdateUserParams struct {
-	Name     string
-	Role     string
-	Disabled bool
-	ID       int64
-	BranchID int64
+	Name      string
+	Role      string
+	ManagerID *int64
+	Disabled  bool
+	ID        int64
+	BranchID  int64
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error) {
 	row := q.db.QueryRow(ctx, updateUser,
 		arg.Name,
 		arg.Role,
+		arg.ManagerID,
 		arg.Disabled,
 		arg.ID,
 		arg.BranchID,
@@ -270,12 +291,13 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.Search,
+		&i.ManagerID,
 	)
 	return i, err
 }
 
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search FROM users WHERE email = $1
+SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id FROM users WHERE email = $1
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -292,12 +314,13 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.Search,
+		&i.ManagerID,
 	)
 	return i, err
 }
 
 const userInBranch = `-- name: UserInBranch :one
-SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search FROM users WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id FROM users WHERE id = $1 AND branch_id = $2
 `
 
 type UserInBranchParams struct {
@@ -319,6 +342,7 @@ func (q *Queries) UserInBranch(ctx context.Context, arg UserInBranchParams) (Use
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.Search,
+		&i.ManagerID,
 	)
 	return i, err
 }
