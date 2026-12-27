@@ -134,6 +134,8 @@ func (s *server) routes() []route {
 
 		{"GET", "/api/courses/{id}/questions", needs(auth.EditCourses), s.listQuestions},
 		{"POST", "/api/courses/{id}/questions", needs(auth.EditCourses), s.createQuestion},
+		{"POST", "/api/courses/{id}/questions/import", needs(auth.EditCourses), s.importQuestions},
+		{"GET", "/api/questions/sample", needs(auth.EditCourses), s.questionSample},
 		{"PUT", "/api/courses/{id}/questions/{question}", needs(auth.EditCourses), s.updateQuestion},
 		{"DELETE", "/api/courses/{id}/questions/{question}", needs(auth.EditCourses), s.deleteQuestion},
 		{"GET", "/api/courses/{id}/learners/{user}/attempts", needs(auth.EditCourses), s.learnerAttempts},
@@ -253,7 +255,7 @@ func (s *server) wrap(rt route) http.Handler {
 		switch rt.path {
 		case "/api/files/{id}/content":
 			// Limited to the announced size instead.
-		case "/api/users/import":
+		case "/api/users/import", "/api/courses/{id}/questions/import":
 			r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 		default:
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
@@ -308,6 +310,8 @@ var (
 	errTooLarge         = apiError{http.StatusRequestEntityTooLarge, "file_too_large"}
 	errUploadFailed     = apiError{http.StatusConflict, "upload_failed"}
 	errQuestionInUse    = apiError{http.StatusConflict, "question_in_use"}
+	errNoQuestions      = apiError{http.StatusBadRequest, "no_questions"}
+	errManyQuestions    = apiError{http.StatusConflict, "too_many_questions"}
 	errQuizNotPassed    = apiError{http.StatusConflict, "quiz_not_passed"}
 	errNoAttemptsLeft   = apiError{http.StatusConflict, "no_attempts_left"}
 	errAttemptOver      = apiError{http.StatusConflict, "attempt_over"}

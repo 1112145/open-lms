@@ -169,7 +169,7 @@ func TestQuestionBank(t *testing.T) {
 	f.a.addUser("other@example.com", auth.Instructor)
 	f.a.signIn("other@example.com").want(404, "not_found", "GET", f.path+"/questions", "")
 	question := f.path + "/questions/" + str(f.questions[0])
-	f.teacher.want(400, "invalid_input", "POST", f.path+"/questions", `{"type":"single","prompt":"Q","options":["one"],"correct":[0]}`)
+	f.teacher.want(400, "question_count", "POST", f.path+"/questions", `{"type":"single","prompt":"Q","options":["one"],"correct":[0]}`)
 	f.teacher.want(409, "question_in_use", "DELETE", question, "")
 	// A changed question reaches learners only after publishing.
 	for _, q := range f.questions {

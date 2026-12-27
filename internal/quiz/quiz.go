@@ -2,7 +2,6 @@
 package quiz
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -41,51 +40,79 @@ type Question struct {
 	Accepted [][]string `json:"accepted,omitempty"`
 }
 
-var ErrInvalid = errors.New("the question is incomplete")
+// MaxQuestions is the size of a question bank and of a quiz.
+const MaxQuestions = 2000
 
-// Clean trims texts, removes fields that the type does not use and checks the rest.
+// A Problem says what is wrong with a question. The frontend translates the code.
+type Problem string
+
+func (p Problem) Error() string { return string(p) }
+
+const (
+	BadType    Problem = "question_type"
+	BadPrompt  Problem = "question_prompt"
+	BadCount   Problem = "question_count"
+	BadAnswer  Problem = "question_answer"
+	SameAnswer Problem = "question_same"
+	NoCorrect  Problem = "question_correct"
+	OneCorrect Problem = "question_one_correct"
+	BadGaps    Problem = "question_gaps"
+)
+
+// Clean trims texts, removes fields that the type does not use and checks the rest. The error
+// is a Problem.
 func (q Question) Clean() (Question, error) {
 	out := Question{Type: q.Type, Prompt: strings.TrimSpace(q.Prompt)}
-	ok := validText(out.Prompt, 5000)
-	texts := func(in []string, min int) []string {
+	var err error
+	check := func(ok bool, p Problem) {
+		if !ok && err == nil {
+			err = p
+		}
+	}
+	texts := func(in []string) []string {
 		var list []string
 		for _, s := range in {
 			s = strings.TrimSpace(s)
-			ok = ok && validText(s, 1000)
+			check(validText(s, 1000), BadAnswer)
 			list = append(list, s)
 		}
-		ok = ok && len(list) >= min && len(list) <= 20
 		return list
+	}
+	options := func(in []string) []string {
+		check(len(in) >= 2 && len(in) <= 20, BadCount)
+		return texts(in)
 	}
 	distinct := func(list []string) {
 		seen := map[string]bool{}
 		for _, s := range list {
-			ok = ok && !seen[normalize(s)]
+			check(!seen[normalize(s)], SameAnswer)
 			seen[normalize(s)] = true
 		}
 	}
+	check(validText(out.Prompt, 5000), BadPrompt)
 	switch q.Type {
 	case Single, Multiple:
-		out.Options = texts(q.Options, 2)
+		out.Options = options(q.Options)
 		out.Correct = q.Correct
 	case TrueFalse:
 		out.Correct = q.Correct
 	case Gap:
-		ok = ok && len(q.Accepted) == strings.Count(out.Prompt, Blank) && len(q.Accepted) > 0
+		check(len(q.Accepted) == strings.Count(out.Prompt, Blank) && len(q.Accepted) > 0, BadGaps)
 		for _, a := range q.Accepted {
-			out.Accepted = append(out.Accepted, texts(a, 1))
+			check(len(a) > 0 && len(a) <= 20, BadGaps)
+			out.Accepted = append(out.Accepted, texts(a))
 		}
 	case Match:
-		out.Options, out.Matches = texts(q.Options, 2), texts(q.Matches, 2)
-		ok = ok && len(out.Options) == len(out.Matches)
+		out.Options, out.Matches = options(q.Options), options(q.Matches)
+		check(len(out.Options) == len(out.Matches), BadCount)
 		// Two equal texts could not be told apart, and one of them would be marked wrong.
 		distinct(out.Options)
 		distinct(out.Matches)
 	case Order:
-		out.Options = texts(q.Options, 2)
+		out.Options = options(q.Options)
 		distinct(out.Options)
 	default:
-		ok = false
+		return Question{}, BadType
 	}
 	if q.Type == Single || q.Type == Multiple || q.Type == TrueFalse {
 		n := len(out.Options)
@@ -95,11 +122,11 @@ func (q Question) Clean() (Question, error) {
 		out.Correct = slices.Clone(out.Correct)
 		slices.Sort(out.Correct)
 		out.Correct = slices.Compact(out.Correct)
-		ok = ok && len(out.Correct) > 0 && out.Correct[0] >= 0 && out.Correct[len(out.Correct)-1] < n
-		ok = ok && (q.Type == Multiple || len(out.Correct) == 1)
+		check(len(out.Correct) > 0 && out.Correct[0] >= 0 && out.Correct[len(out.Correct)-1] < n, NoCorrect)
+		check(q.Type == Multiple || len(out.Correct) == 1, OneCorrect)
 	}
-	if !ok {
-		return Question{}, ErrInvalid
+	if err != nil {
+		return Question{}, err
 	}
 	return out, nil
 }
@@ -125,7 +152,7 @@ type Settings struct {
 func (s Settings) Valid() bool {
 	ids := slices.Clone(s.QuestionIDs)
 	slices.Sort(ids)
-	return len(ids) <= 500 && len(slices.Compact(ids)) == len(s.QuestionIDs) &&
+	return len(ids) <= MaxQuestions && len(slices.Compact(ids)) == len(s.QuestionIDs) &&
 		s.Draw >= 0 && s.Draw <= 500 && s.TimeLimit >= 0 && s.TimeLimit <= 24*60 &&
 		s.MaxAttempts >= 0 && s.MaxAttempts <= 100 && s.PassScore >= 0 && s.PassScore <= 100
 }

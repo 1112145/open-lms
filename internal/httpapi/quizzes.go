@@ -15,8 +15,6 @@ import (
 	"github.com/1112145/open-lms/internal/quiz"
 )
 
-const maxQuestions = 2000
-
 type question struct {
 	ID int64 `json:"id"`
 	quiz.Question
@@ -57,7 +55,7 @@ func decodeQuestion(r *http.Request) ([]byte, error) {
 		return nil, err
 	}
 	if in, err = in.Clean(); err != nil {
-		return nil, errInvalid
+		return nil, apiError{http.StatusBadRequest, err.Error()}
 	}
 	return json.Marshal(in)
 }
@@ -81,8 +79,8 @@ func (s *server) createQuestion(w http.ResponseWriter, r *http.Request, u store.
 		if err != nil {
 			return err
 		}
-		if len(existing) >= maxQuestions {
-			return errInvalid
+		if len(existing) >= quiz.MaxQuestions {
+			return errManyQuestions
 		}
 		id, err = q.CreateQuestion(r.Context(), store.CreateQuestionParams{CourseID: c.ID, Content: content})
 		return err
@@ -178,8 +176,12 @@ func saveQuiz(ctx context.Context, q *store.Queries, course, lesson int64, setti
 	if err != nil {
 		return err
 	}
+	known := map[int64]bool{}
+	for _, item := range questions {
+		known[item.ID] = true
+	}
 	for _, id := range settings.QuestionIDs {
-		if !slices.ContainsFunc(questions, func(q question) bool { return q.ID == id }) {
+		if !known[id] {
 			return errInvalid
 		}
 	}

@@ -6,17 +6,24 @@
   import { t } from '#lib/i18n.svelte.ts';
   import type { MessageKey } from '#lib/messages.ts';
   import QuestionForm from './QuestionForm.svelte';
+  import QuestionImport from './QuestionImport.svelte';
 
   let { courseId, quiz = $bindable() }: { courseId: number; quiz: QuizSettings } = $props();
 
-  let bank = $state<Question[]>([]);
-  let editing = $state<Question | 'new' | null>(null);
+  // A bank can have thousands of questions, which are replaced and never changed in place.
+  let bank = $state.raw<Question[]>([]);
+  let editing = $state.raw<Question | 'new' | null>(null);
   let picking = $state(false);
+  let importing = $state(false);
+  // Saving the lesson replaces the quiz, and then nobody has to be reminded to save.
+  let imported = $derived(quiz && 0);
   const action = new Action();
   let path = $derived(`/api/courses/${courseId}/questions`);
 
-  let chosen = $derived(quiz.question_ids.flatMap((id) => bank.find((q) => q.id === id) ?? []));
-  let others = $derived(bank.filter((q) => !quiz.question_ids.includes(q.id)));
+  let byId = $derived(new Map(bank.map((q) => [q.id, q])));
+  let used = $derived(new Set(quiz.question_ids));
+  let chosen = $derived(quiz.question_ids.flatMap((id) => byId.get(id) ?? []));
+  let others = $derived(bank.filter((q) => !used.has(q.id)));
 
   onMount(() => {
     action.run(async () => {
@@ -32,6 +39,14 @@
       quiz.question_ids = [...quiz.question_ids, question.id];
     }
     editing = null;
+  }
+
+  function added(questions: Question[]) {
+    const fresh = questions.filter((q) => !used.has(q.id));
+    bank = [...bank, ...questions.filter((q) => !byId.has(q.id))];
+    quiz.question_ids = [...quiz.question_ids, ...fresh.map((q) => q.id)];
+    imported = fresh.length;
+    importing = false;
   }
 
   function move(index: number, by: number) {
@@ -58,7 +73,7 @@
 <section class="space-y-3">
   <h2 class="text-lg font-semibold">{t('quiz_questions')}</h2>
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
-  <ol class="divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+  <ol class="max-h-[70vh] divide-y divide-stone-200 overflow-y-auto rounded-lg border border-stone-300 bg-white">
     {#each chosen as q, i (q.id)}
       <li class="flex items-center gap-2 px-4 py-2">
         <div class="min-w-0 grow">
@@ -76,10 +91,12 @@
   </ol>
   <div class="flex flex-wrap gap-3">
     <button type="button" class="button-plain" onclick={() => (editing = 'new')}>{t('new_question')}</button>
+    <button type="button" class="button-plain" onclick={() => (importing = true)}>{t('import_questions')}</button>
     {#if bank.length}
       <button type="button" class="button-plain" onclick={() => (picking = true)}>{t('from_bank')}</button>
     {/if}
   </div>
+  {#if imported}<p class="text-brand-dark" role="status">{t('import_questions_done', { count: imported })}</p>{/if}
 </section>
 
 <section class="space-y-4">
@@ -113,6 +130,10 @@
 
 {#if editing}
   <QuestionForm {path} question={editing === 'new' ? null : editing} onsaved={saved} onclose={() => (editing = null)} />
+{/if}
+
+{#if importing}
+  <QuestionImport {path} used={quiz.question_ids} onsaved={added} onclose={() => (importing = false)} />
 {/if}
 
 {#if picking}

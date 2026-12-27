@@ -60,6 +60,14 @@ components:
         correct: { type: array, items: { type: integer } }
         matches: { type: array, items: { type: string } }
         accepted: { type: array, items: { type: array, items: { type: string } } }
+    QuestionImport:
+      type: object
+      required: [format, questions, problems, saved]
+      properties:
+        format: { type: string, enum: [sheet, aiken, gift] }
+        questions: { type: array, items: { allOf: [{ $ref: "#/components/schemas/Question" }, { type: object, required: [id, row], properties: { id: { type: integer, description: 0 for a question that the bank does not have yet. }, row: { type: integer, description: The row of a table or the line of a text. } } }] } }
+        problems: { type: array, items: { type: object, required: [row, prompt, error, value], properties: { row: { type: integer }, prompt: { type: string, description: The start of the question. }, error: { type: string }, value: { type: string, description: The part of the question that is wrong. } } } }
+        saved: { type: boolean }
     QuizSettings:
       type: object
       required: [question_ids, draw, shuffle, time_limit, max_attempts, pass_score, show_answers]
@@ -1296,6 +1304,20 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Question" } } } }
       responses:
         "201": { description: The new question., content: { application/json: { schema: { $ref: "#/components/schemas/Created" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/questions/import:
+    post:
+      summary: Add questions from an Excel, CSV, GIFT or Aiken file. Questions with problems are left out, and those that the bank already has are not added again
+      parameters: [{ $ref: "#/components/parameters/id" }, { name: preview, in: query, description: Check the file without saving anything., schema: { type: string } }]
+      requestBody: { required: true, content: { application/octet-stream: {} } }
+      responses:
+        "200": { description: What happened, or would happen., content: { application/json: { schema: { $ref: "#/components/schemas/QuestionImport" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/questions/sample:
+    get:
+      summary: An Excel file with one question of each type, in the language of the user
+      responses:
+        "200": { description: The file. }
         default: { $ref: "#/components/responses/Error" }
   /api/courses/{id}/questions/{question}:
     put:

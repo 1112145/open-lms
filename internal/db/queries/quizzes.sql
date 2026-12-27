@@ -4,6 +4,12 @@ SELECT * FROM questions WHERE course_id = @course_id ORDER BY id;
 -- name: CreateQuestion :one
 INSERT INTO questions (course_id, content) VALUES (@course_id, @content) RETURNING id;
 
+-- name: CreateQuestions :many
+-- The ids come in the order of the contents.
+INSERT INTO questions (course_id, content)
+SELECT @course_id, c.content FROM unnest(@contents::jsonb[]) WITH ORDINALITY AS c (content, position) ORDER BY c.position
+RETURNING id;
+
 -- name: UpdateQuestion :execrows
 UPDATE questions SET content = @content WHERE id = @id AND course_id = @course_id;
 

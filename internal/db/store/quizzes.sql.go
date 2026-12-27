@@ -96,6 +96,38 @@ func (q *Queries) CreateQuestion(ctx context.Context, arg CreateQuestionParams) 
 	return id, err
 }
 
+const createQuestions = `-- name: CreateQuestions :many
+INSERT INTO questions (course_id, content)
+SELECT $1, c.content FROM unnest($2::jsonb[]) WITH ORDINALITY AS c (content, position) ORDER BY c.position
+RETURNING id
+`
+
+type CreateQuestionsParams struct {
+	CourseID int64
+	Contents [][]byte
+}
+
+// The ids come in the order of the contents.
+func (q *Queries) CreateQuestions(ctx context.Context, arg CreateQuestionsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, createQuestions, arg.CourseID, arg.Contents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteQuestion = `-- name: DeleteQuestion :execrows
 DELETE FROM questions WHERE id = $1 AND course_id = $2
 `

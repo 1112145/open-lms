@@ -69,7 +69,8 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Each quiz attempt stores its own questions in the order that the learner saw. Grading stays correct when the quiz is changed later, and correct answers leave the server only after submission, if the instructor allows it.
 - The server decides when the time of a quiz is up. It allows 10 extra seconds for a slow connection. Later than that, only the answers saved in time count.
 - Every administrator change is logged in the same transaction as the change, so neither can exist without the other.
-- An import saves everybody or nobody. People who already have an account are left as they are.
+- An import of people saves everybody or nobody. People who already have an account are left as they are.
+- An import of questions leaves out those with a mistake, because files from other systems often have kinds of questions that do not exist here. The preview shows each of them with its line and the reason. Questions that the course already has are not added again, so a corrected file can simply be imported once more.
 - The site works on every domain that leads to it. The domain in the settings only decides which address links in emails have.
 - Someone who gets a course also gets the courses that it requires. A course waits only for courses that the learner has and has not completed, and a course that has been started stays open, so later changes never lock anybody out.
 - Changes to a learning path also reach the people who have not completed it. They get the new courses and lose those that they have not started.

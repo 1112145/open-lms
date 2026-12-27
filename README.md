@@ -6,6 +6,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 
 - Courses with text, images, video, audio, PDF, embedded pages and quizzes
 - Six types of questions, a question bank for each course, random questions, time limits and attempt limits
+- Question import from Excel, CSV, GIFT and Aiken files, with a look at the questions and the mistakes before anything is saved
 - Assignments that learners hand in as text or files, graded with a score and feedback
 - Surveys, anonymous if you like, with results on the course page and in Excel
 - Assignment to people and groups, with due dates and email
@@ -96,6 +97,7 @@ Pushing a tag such as `v0.1.0` publishes the image. Tag only commits that passed
 | `internal/content` | Checks on lesson text and embedded pages |
 | `internal/files` | Uploaded files, on local disk or S3 |
 | `internal/quiz` | Checks, mixes and grades questions |
+| `internal/quizfile` | Reads questions from Excel, CSV, GIFT and Aiken files |
 | `internal/sheet` | Reads and writes CSV and Excel files |
 | `internal/jobs` | Background work and email |
 | `web` | The SvelteKit frontend. Texts in both languages are in `src/lib/messages.ts` |

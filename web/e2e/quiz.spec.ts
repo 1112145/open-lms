@@ -1,4 +1,4 @@
-import { expect, signInAsNewAdmin, test } from './helpers.ts';
+import { expect, newAdminApi, signInAsNewAdmin, test } from './helpers.ts';
 
 test('a quiz with every type of question is written, failed and passed', async ({ page }) => {
   const id = Date.now();
@@ -91,4 +91,37 @@ test('a quiz with every type of question is written, failed and passed', async (
   await submit.click();
   await expect(page.getByText('Passed with 100%').first()).toBeVisible();
   await expect(page.getByText('You have completed this course.')).toBeVisible();
+});
+
+test('questions are imported from a file after a look at its mistakes', async ({ page }) => {
+  const api = await newAdminApi(page.request);
+  const course = await api('POST', '/courses', { title: `Import ${Date.now()}` });
+  const path = `/courses/${course.id}`;
+  const { chapters } = await api<{ chapters: { id: number }[] }>('PUT', `${path}/outline`, { chapters: [{ id: null, title: 'Chapter 1', lessons: [] }] });
+  const lesson = await api('POST', `${path}/lessons`, { chapter_id: chapters[0]!.id, title: 'Final test', kind: 'quiz' });
+  await page.goto(`${path}/lessons/${lesson.id}`);
+
+  const dialog = page.getByRole('dialog');
+  const choose = (text: string) =>
+    dialog.locator('input[type=file]').setInputFiles({ name: 'questions.txt', mimeType: 'text/plain', buffer: Buffer.from(text) });
+  await page.getByRole('button', { name: 'Import from a file' }).click();
+  await choose('Only a note.');
+  await expect(dialog.getByRole('alert')).toContainText('No questions were found.');
+  const file = 'Which one floats?{=Wood ~Iron}\n\nDescribe your work.{}\n\nThe sun is {=hot =warm} today.';
+  await choose(file);
+  await expect(dialog.getByRole('alert')).toHaveText('Questions with a mistake, which will be left out: 1');
+  await expect(dialog).toContainText('Line 3: Describe your work.');
+  await expect(dialog).toContainText('Wood (correct answer)');
+  await dialog.getByRole('button', { name: 'Add 2 to the quiz' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('The sun is ___ today.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
+
+  // The corrected file brings only what is missing.
+  await page.getByRole('button', { name: 'Import from a file' }).click();
+  await choose(file.replace('{}', '{T}'));
+  await expect(dialog).toContainText('Already in this quiz: 2');
+  await dialog.getByRole('button', { name: 'Add 1 to the quiz' }).click();
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
 });
