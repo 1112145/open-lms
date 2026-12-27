@@ -236,6 +236,17 @@ type QuizAttempt struct {
 	Archived    bool
 }
 
+type Rule struct {
+	ID         int64
+	BranchID   int64
+	OnGroupID  *int64
+	OnCourseID *int64
+	OnPathID   *int64
+	CourseID   *int64
+	PathID     *int64
+	GroupID    *int64
+}
+
 type Session struct {
 	TokenHash []byte
 	UserID    int64

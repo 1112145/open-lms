@@ -236,7 +236,7 @@ func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User
 		if err != nil {
 			return err
 		}
-		if err := c.JoinGroup(ctx, g.ID, ids); err != nil {
+		if _, err := c.JoinGroup(ctx, g.ID, ids); err != nil {
 			return err
 		}
 		return logEvent(ctx, q, u, "group.members_added", g.Name, enroll.Affected(len(ids), names))

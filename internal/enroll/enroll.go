@@ -28,6 +28,7 @@ type Changes struct {
 	// What settle has to look at once all changes have been made.
 	completed []completion
 	inPaths   []int64
+	events    []event
 }
 
 // completion is a course that some people have just completed.
@@ -55,16 +56,33 @@ func Run(ctx context.Context, pool *pgxpool.Pool, jobs *river.Client[pgx.Tx], lo
 	}
 }
 
-// settle does what follows from completed courses. It waits until all changes have been made,
-// because a path may still be missing some of its courses before that.
+// settle does what follows from the changes. It waits until all of them have been made, because
+// a path may still be missing some of its courses before that.
 func (c *Changes) settle(ctx context.Context) error {
-	for _, d := range c.completed {
-		if err := c.IssueCertificates(ctx, d.course, d.users); err != nil {
+	for len(c.completed)+len(c.inPaths)+len(c.events) > 0 {
+		completed := c.completed
+		c.completed = nil
+		for _, d := range completed {
+			if err := c.IssueCertificates(ctx, d.course, d.users); err != nil {
+				return err
+			}
+			c.inPaths = append(c.inPaths, d.users...)
+			c.events = append(c.events, event{course: &d.course, users: d.users})
+		}
+		users := distinct(c.inPaths)
+		c.inPaths = nil
+		if err := c.completePaths(ctx, users); err != nil {
 			return err
 		}
-		c.inPaths = append(c.inPaths, d.users...)
+		events := c.events
+		c.events = nil
+		for _, e := range events {
+			if err := c.applyRules(ctx, e); err != nil {
+				return err
+			}
+		}
 	}
-	return c.completePaths(ctx, distinct(c.inPaths))
+	return nil
 }
 
 // AssignmentEmailArgs tells someone that they have a new course.
@@ -77,30 +95,36 @@ func (AssignmentEmailArgs) Kind() string { return "assignment_email" }
 
 // Enroll gives the course to people who do not have it, together with the courses that it
 // requires, and queues an email to each of them. Without a due date, they have as many days as
-// the course allows. It returns the date that applies.
-func (c *Changes) Enroll(ctx context.Context, course int64, users []int64, due *time.Time) (*time.Time, error) {
+// the course allows.
+func (c *Changes) Enroll(ctx context.Context, course int64, users []int64, due *time.Time) error {
+	_, _, err := c.enroll(ctx, course, users, due)
+	return err
+}
+
+// enroll also returns the people who did not have the course, and the due date that applies.
+func (c *Changes) enroll(ctx context.Context, course int64, users []int64, due *time.Time) ([]int64, *time.Time, error) {
 	// Publishing also takes this lock, so the number of lessons cannot change underneath.
 	k, err := c.Q.LockCourse(ctx, course)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if due == nil {
 		due = c.after(k.PublishedDueDays)
 	}
-	added, err := c.give(ctx, store.EnrollParams{CourseID: course, UserIds: users, DueAt: due})
-	if err != nil || len(added) == 0 {
-		return due, err
+	rows, err := c.give(ctx, store.EnrollParams{CourseID: course, UserIds: users, DueAt: due})
+	if err != nil || len(rows) == 0 {
+		return nil, due, err
 	}
-	ids := userIDs(added)
-	if err := c.giveRequired(ctx, k, ids); err != nil {
-		return nil, err
+	added := userIDs(rows)
+	if err := c.giveRequired(ctx, k, added); err != nil {
+		return nil, nil, err
 	}
-	return due, c.tell(ctx, course, ids)
+	return added, due, c.tell(ctx, course, added)
 }
 
 // Assign gives the course to people. For those who already have it, it only changes the due date.
 func (c *Changes) Assign(ctx context.Context, course int64, users []int64, due *time.Time) error {
-	due, err := c.Enroll(ctx, course, users, due)
+	_, due, err := c.enroll(ctx, course, users, due)
 	if err != nil {
 		return err
 	}
@@ -215,34 +239,35 @@ func (c *Changes) Queue(ctx context.Context, jobs []river.InsertManyParams) erro
 }
 
 // JoinGroup adds people to a group, which must be locked. Those who were not in it get its
-// courses and paths.
-func (c *Changes) JoinGroup(ctx context.Context, group int64, users []int64) error {
+// courses and paths, and are returned.
+func (c *Changes) JoinGroup(ctx context.Context, group int64, users []int64) ([]int64, error) {
 	joined, err := c.Q.AddGroupMembers(ctx, store.AddGroupMembersParams{GroupID: group, UserIds: users})
 	if err != nil || len(joined) == 0 {
-		return err
+		return nil, err
 	}
+	c.events = append(c.events, event{group: &group, users: joined})
 	courses, err := c.Q.ListGroupCourses(ctx, group)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// A fixed order, so that two requests cannot wait for each other.
 	slices.SortFunc(courses, func(a, b store.ListGroupCoursesRow) int { return int(a.ID - b.ID) })
 	for _, course := range courses {
-		if _, err := c.Enroll(ctx, course.ID, joined, future(course.DueAt)); err != nil {
-			return err
+		if err := c.Enroll(ctx, course.ID, joined, future(course.DueAt)); err != nil {
+			return nil, err
 		}
 	}
 	paths, err := c.Q.ListGroupPaths(ctx, group)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	slices.SortFunc(paths, func(a, b store.ListGroupPathsRow) int { return int(a.ID - b.ID) })
 	for _, path := range paths {
-		if err := c.EnrollInPath(ctx, path.ID, joined, future(path.DueAt)); err != nil {
-			return err
+		if _, _, err := c.enrollInPath(ctx, path.ID, joined, future(path.DueAt)); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return joined, nil
 }
 
 // future drops a due date that is over. Nobody should be overdue on their first day in a group.

@@ -296,10 +296,11 @@ func saveImport(ctx context.Context, q *store.Queries, c *enroll.Changes, u stor
 		if err != nil {
 			return err
 		}
-		if err := c.JoinGroup(ctx, group, unique(members[name])); err != nil {
+		if _, err := c.JoinGroup(ctx, group, unique(members[name])); err != nil {
 			return err
 		}
 	}
+	c.UsersCreated(slices.Collect(maps.Values(ids)))
 	if err := c.Queue(ctx, emails); err != nil {
 		return err
 	}

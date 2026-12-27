@@ -2,6 +2,7 @@ package enroll
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -18,13 +19,6 @@ type PathEmailArgs struct {
 
 func (PathEmailArgs) Kind() string { return "path_email" }
 
-// EnrollInPath gives the path and its courses to people who do not have it, and queues an email
-// to each of them.
-func (c *Changes) EnrollInPath(ctx context.Context, path int64, users []int64, due *time.Time) error {
-	_, _, err := c.enrollInPath(ctx, path, users, due)
-	return err
-}
-
 // AssignPath gives the path to people. For those who already have it, it only changes the due
 // date.
 func (c *Changes) AssignPath(ctx context.Context, path int64, users []int64, due *time.Time) error {
@@ -36,6 +30,8 @@ func (c *Changes) AssignPath(ctx context.Context, path int64, users []int64, due
 	return c.Q.SetPathDueDate(ctx, store.SetPathDueDateParams{PathID: path, UserIds: had, DueAt: due})
 }
 
+// enrollInPath gives the path and its courses to people who do not have it, and queues an email
+// to each of them. It returns these people, and the due date that applies.
 func (c *Changes) enrollInPath(ctx context.Context, path int64, users []int64, due *time.Time) (added []int64, _ *time.Time, err error) {
 	days, err := c.Q.LockPath(ctx, path)
 	if err != nil {
@@ -167,8 +163,18 @@ func (c *Changes) completePaths(ctx context.Context, users []int64) error {
 	if err := c.Q.LockOpenPaths(ctx, users); err != nil {
 		return err
 	}
-	_, err := c.Q.CompletePaths(ctx, users)
-	return err
+	rows, err := c.Q.CompletePaths(ctx, users)
+	if err != nil {
+		return err
+	}
+	done := map[int64][]int64{}
+	for _, r := range rows {
+		done[r.PathID] = append(done[r.PathID], r.UserID)
+	}
+	for _, path := range slices.Sorted(maps.Keys(done)) {
+		c.events = append(c.events, event{path: &path, users: done[path]})
+	}
+	return nil
 }
 
 // Course names a course in a message to a learner.

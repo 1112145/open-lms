@@ -1,4 +1,4 @@
-import { expect, signInAsNewAdmin, test } from './helpers.ts';
+import { expect, newAdminApi, newCourse, signInAsNewAdmin, test } from './helpers.ts';
 
 test('people are imported, and show up in reports and activity', async ({ page }) => {
   const id = Date.now();
@@ -66,4 +66,31 @@ test('reminders are changed', async ({ page }) => {
   await expect(page.getByLabel('3 days before', { exact: true })).toBeChecked();
   await expect(page.getByLabel('1 day before')).not.toBeChecked();
   await expect(page.getByLabel('Email learners and their managers')).toHaveValue('1');
+});
+
+test('a rule assigns a course to people who join a group', async ({ page }) => {
+  const id = Date.now();
+  const api = await newAdminApi(page.request);
+  const me = await api('GET', '/me');
+  const [group, course] = [`Drivers ${id}`, `Road safety ${id}`];
+  const { id: groupId } = await api('POST', '/groups', { name: group });
+  await newCourse(api, course);
+
+  await page.goto('/settings');
+  await page.getByRole('link', { name: 'Automation' }).click();
+  await page.getByRole('button', { name: 'New rule' }).click();
+  await page.getByLabel('Group', { exact: true }).fill(group);
+  await page.getByRole('button', { name: group }).click();
+  await page.getByLabel('Course', { exact: true }).fill(course);
+  await page.getByRole('button', { name: course }).click();
+  await page.getByRole('button', { name: 'Create' }).click();
+  const rule = `When someone joins the group ${group}, assign the course ${course}`;
+  await expect(page.getByRole('listitem').filter({ hasText: rule })).toBeVisible();
+
+  await api('POST', `/groups/${groupId}/members`, { user_ids: [me.id] });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: course })).toBeVisible();
+  await page.goto('/reports?tab=activity');
+  await expect(page.getByText(`The system followed a rule and assigned the course ${course} to Admin`)).toBeVisible();
+  await expect(page.getByText(`Admin added a rule: ${rule}`)).toBeVisible();
 });

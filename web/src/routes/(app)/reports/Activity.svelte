@@ -4,6 +4,7 @@
   import { api, type Role } from '#lib/api.ts';
   import { formatTime, t } from '#lib/i18n.svelte.ts';
   import { en, type MessageKey } from '#lib/messages.ts';
+  import { describeRule, type Rule } from '#lib/rule.ts';
 
   type Event = {
     id: number;
@@ -24,6 +25,7 @@
       color?: string;
       domain?: string;
       logo?: boolean;
+      rule?: Rule;
     };
   };
   type Page = { events: Event[]; next: number | null };
@@ -38,7 +40,7 @@
   onMount(() => void load());
 
   function describe(e: Event): string {
-    const { count = 0, names = [], person = '', course = '', path = '', before = '', role, disabled, manager, color, domain, logo } = e.details;
+    const { count = 0, names = [], person = '', course = '', path = '', before = '', role, disabled, manager, color, domain, logo, rule } = e.details;
     // One person is named in the sentence, and several are listed after it.
     const one = count === 1 && names.length === 1;
     const key = `event_${e.action.replaceAll('.', '_')}${one ? '_one' : ''}`;
@@ -51,6 +53,7 @@
       ...(manager === undefined ? [] : [t(manager ? 'change_manager' : 'change_no_manager', { manager })]),
       ...(color ? [t('change_color', { color })] : []),
       ...(domain === undefined ? [] : [t(domain ? 'change_domain' : 'change_no_domain', { domain })]),
+      ...(rule ? [describeRule(rule)] : []),
       ...(logo === undefined ? [] : [t(logo ? 'change_logo' : 'change_no_logo')]),
     ];
     const text = t(key as MessageKey, { target: e.target_name, count, person: one ? names[0]! : person, course, path, before });

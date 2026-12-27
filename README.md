@@ -8,6 +8,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 - Six types of questions, a question bank for each course, random questions, time limits and attempt limits
 - Assignment to people and groups, with due dates and email
 - Learning paths, courses that open only after others are completed, and time limits
+- Rules that assign courses, learning paths and groups on their own, for example when someone joins a group
 - Reminders before and after the due date, and an overview for managers of their team
 - Certificates with a QR code to check them, which can expire and are then renewed by taking the course again
 - Import and export of users with Excel and CSV

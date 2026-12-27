@@ -10,6 +10,7 @@
     [
       { href: '/settings', label: t('general') },
       { href: '/settings/reminders', label: t('reminders') },
+      { href: '/settings/automation', label: t('automation') },
       { href: '/settings/certificates', label: t('certificates') },
     ].map((tab) => ({ ...tab, current: tab.href === page.url.pathname.split('/', 3).join('/') })),
   );

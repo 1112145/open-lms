@@ -10,9 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/riverqueue/river"
 
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/jobs"
 )
 
@@ -118,21 +120,22 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.
 	var created store.User
 	var boss string
 	// The user and the invitation are saved together, so neither can exist without the other.
-	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
+	err = s.change(r, func(q *store.Queries, c *enroll.Changes) error {
 		var err error
-		if boss, err = managerName(r, s.q.WithTx(tx), actor.BranchID, 0, in.ManagerID); err != nil {
+		if boss, err = managerName(r, q, actor.BranchID, 0, in.ManagerID); err != nil {
 			return err
 		}
-		created, err = s.q.WithTx(tx).CreateUser(r.Context(), store.CreateUserParams{
+		created, err = q.CreateUser(r.Context(), store.CreateUserParams{
 			BranchID: actor.BranchID, Email: email, Name: name, Role: in.Role, Locale: in.Locale, ManagerID: in.ManagerID,
 		})
 		if err != nil {
 			return err
 		}
-		if _, err = s.jobs.InsertTx(r.Context(), tx, jobs.PasswordEmailArgs{Email: email, Invite: true}, nil); err != nil {
+		if err := c.Queue(r.Context(), []river.InsertManyParams{{Args: jobs.PasswordEmailArgs{Email: email, Invite: true}}}); err != nil {
 			return err
 		}
-		return logEvent(r.Context(), s.q.WithTx(tx), actor, "user.created", name, details{"email": email, "role": in.Role})
+		c.UsersCreated([]int64{created.ID})
+		return logEvent(r.Context(), q, actor, "user.created", name, details{"email": email, "role": in.Role})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "users_email_key" {

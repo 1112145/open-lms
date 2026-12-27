@@ -140,6 +140,17 @@ components:
         due_at: { $ref: "#/components/schemas/Time" }
         completed_at: { $ref: "#/components/schemas/Time" }
         course_ids: { type: array, items: { type: integer }, description: The courses of the path that the learner has. }
+    RuleEnd:
+      type: object
+      required: [type, id, name]
+      properties: { type: { type: string, enum: [account, group, course, path] }, id: { type: integer }, name: { type: string } }
+    Rule:
+      type: object
+      required: [id, "on", give]
+      properties:
+        id: { type: integer }
+        "on": { allOf: [{ $ref: "#/components/schemas/RuleEnd" }], description: "What someone joins or completes. The type account, without an ID, stands for getting an account." }
+        give: { allOf: [{ $ref: "#/components/schemas/RuleEnd" }], description: What they get then. }
     Assignment:
       type: object
       required: [user_ids, group_ids, due_at]
@@ -1155,6 +1166,34 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [days, overdue_every], properties: { days: { type: array, maxItems: 10, items: { type: integer, minimum: 0, maximum: 90 } }, overdue_every: { type: integer, minimum: 0, maximum: 365 } } } } } }
       responses:
         "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/Reminders" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/rules:
+    get:
+      summary: List the automation rules
+      responses:
+        "200": { description: The rules., content: { application/json: { schema: { type: object, required: [rules], properties: { rules: { type: array, items: { $ref: "#/components/schemas/Rule" } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Add an automation rule, which applies from now on
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ["on", give]
+              properties:
+                "on": { type: object, required: [type], properties: { type: { type: string, enum: [account, group, course, path] }, id: { type: integer } } }
+                give: { type: object, required: [type, id], properties: { type: { type: string, enum: [course, path, group] }, id: { type: integer } } }
+      responses:
+        "201": { description: The new rule., content: { application/json: { schema: { $ref: "#/components/schemas/Rule" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/rules/{id}:
+    delete:
+      summary: Delete an automation rule
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
   /api/branding:
     get:

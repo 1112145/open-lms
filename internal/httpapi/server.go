@@ -138,6 +138,9 @@ func (s *server) routes() []route {
 		{"PUT", "/api/branding", needs(auth.ManageSettings), s.setBranding},
 		{"GET", "/api/settings/reminders", needs(auth.ManageSettings), s.getReminders},
 		{"PUT", "/api/settings/reminders", needs(auth.ManageSettings), s.setReminders},
+		{"GET", "/api/rules", needs(auth.ManageSettings), s.listRules},
+		{"POST", "/api/rules", needs(auth.ManageSettings), s.createRule},
+		{"DELETE", "/api/rules/{id}", needs(auth.ManageSettings), s.deleteRule},
 
 		{"GET", "/api/certificate-templates", needs(auth.EditCourses), s.listTemplates},
 		{"POST", "/api/certificate-templates", needs(auth.ManageSettings), s.createTemplate},
@@ -281,6 +284,7 @@ var (
 	errRequiresLoop     = apiError{http.StatusConflict, "requires_loop"}
 	errCourseLocked     = apiError{http.StatusForbidden, "course_locked"}
 	errEmptyPath        = apiError{http.StatusConflict, "path_empty"}
+	errRuleExists       = apiError{http.StatusConflict, "rule_exists"}
 )
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {
