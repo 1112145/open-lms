@@ -51,6 +51,9 @@ WHERE u.branch_id = @branch_id AND (e.user_id, e.course_id) > (@after_user::bigi
   AND (sqlc.narg('user_id')::bigint IS NULL OR e.user_id = sqlc.narg('user_id'))
   AND (sqlc.narg('user_ids')::bigint[] IS NULL OR e.user_id = ANY(sqlc.narg('user_ids')))
   AND (sqlc.narg('group_id')::bigint IS NULL OR e.user_id IN (SELECT m.user_id FROM group_members m WHERE m.group_id = sqlc.narg('group_id')))
+  AND (sqlc.narg('path_id')::bigint IS NULL OR (
+    e.user_id IN (SELECT p.user_id FROM path_enrollments p WHERE p.path_id = sqlc.narg('path_id'))
+    AND e.course_id IN (SELECT k.course_id FROM path_courses k WHERE k.path_id = sqlc.narg('path_id'))))
 ORDER BY e.user_id, e.course_id LIMIT @max_rows;
 
 -- name: ExportUsers :many

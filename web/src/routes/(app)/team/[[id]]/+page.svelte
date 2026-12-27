@@ -21,34 +21,43 @@
       team = { rows: [...team.rows, ...page.rows], next: page.next };
     });
 
-  const overdue = (due: string) => new Date(due) < new Date();
+  type Item = { due_at: string | null; completed_at: string | null; certificate?: string };
 </script>
 
 <svelte:head><title>{person?.name ?? t('my_team')} · {brand.name}</title></svelte:head>
+
+{#snippet progress(title: string, of: Item, value: number, max: number, label: string)}
+  {const late = $derived(!!of.due_at && !of.completed_at && new Date(of.due_at) < new Date())}
+  <li class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+    <span class="min-w-0 grow basis-56 font-medium">{title}</span>
+    <div class="w-44">
+      <ProgressBar {value} {max} label={of.completed_at ? `${t('my_courses_done')}: ${formatDate(of.completed_at)}` : label} />
+    </div>
+    <span class="w-40 text-sm {late ? 'font-medium text-red-700' : 'text-stone-600'}">
+      {#if of.certificate}<CertificateLink code={of.certificate} of={title} />{/if}
+      {of.due_at && !of.completed_at ? t(late ? 'overdue' : 'due', { date: formatDate(of.due_at) }) : ''}
+    </span>
+  </li>
+{/snippet}
 
 {#if person}
   <p><a class="link" href="/team">← {t('my_team')}</a></p>
   <h1 class="mt-2 text-2xl font-semibold">{person.name}</h1>
   <p class="break-all text-stone-600">{person.email}</p>
+  {#if person.paths.length}
+    <h2 class="mt-6 text-lg font-semibold">{t('paths')}</h2>
+    <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+      {#each person.paths as p (p.id)}
+        {const done = $derived(p.course_ids.filter((id) => person.courses.find((c) => c.id === id)?.completed_at).length)}
+        {const total = $derived(p.course_ids.length)}
+        {@render progress(p.name, p, done, total, t('progress_courses', { done, total }))}
+      {/each}
+    </ul>
+  {/if}
   <h2 class="mt-6 text-lg font-semibold">{t('courses')}</h2>
   <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
     {#each person.courses as c (c.id)}
-      <li class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-        <span class="min-w-0 grow basis-56 font-medium">{c.title}</span>
-        <div class="w-44">
-          <ProgressBar
-            value={c.lessons_done}
-            max={c.lesson_count}
-            label={c.completed_at
-              ? `${t('my_courses_done')}: ${formatDate(c.completed_at)}`
-              : t('progress_of', { done: c.lessons_done, total: c.lesson_count })}
-          />
-        </div>
-        <span class="w-40 text-sm {c.due_at && overdue(c.due_at) ? 'font-medium text-red-700' : 'text-stone-600'}">
-          {#if c.certificate}<CertificateLink code={c.certificate} of={c.title} />{/if}
-          {c.due_at && !c.completed_at ? t(overdue(c.due_at) ? 'overdue' : 'due', { date: formatDate(c.due_at) }) : ''}
-        </span>
-      </li>
+      {@render progress(c.title, c, c.lessons_done, c.lesson_count, t('progress_of', { done: c.lessons_done, total: c.lesson_count }))}
     {:else}
       <li class="px-4 py-8 text-center text-stone-600">{t('team_no_courses')}</li>
     {/each}

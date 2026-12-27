@@ -36,6 +36,7 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &passwordEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &pathEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &remindWorker{pool: pool, cfg: cfg, jobs: client})
 	river.AddWorker(workers, &reminderEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &overdueEmailWorker{pool: pool, cfg: cfg, send: send})
@@ -121,7 +122,8 @@ type assignmentEmailWorker struct {
 }
 
 func (w *assignmentEmailWorker) Work(ctx context.Context, job *river.Job[enroll.AssignmentEmailArgs]) error {
-	a, err := store.New(w.pool).AssignmentEmail(ctx, store.AssignmentEmailParams{UserID: job.Args.UserID, CourseID: job.Args.CourseID})
+	q := store.New(w.pool)
+	a, err := q.AssignmentEmail(ctx, store.AssignmentEmailParams{UserID: job.Args.UserID, CourseID: job.Args.CourseID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Unassigned, completed or disabled in the meantime.
 		return nil
@@ -129,7 +131,29 @@ func (w *assignmentEmailWorker) Work(ctx context.Context, job *river.Job[enroll.
 	if err != nil {
 		return err
 	}
-	return w.send(ctx, assignmentEmail(a, w.cfg.SiteURL(a.Domain), w.cfg.Location))
+	first, err := enroll.First(ctx, q, job.Args.UserID, job.Args.CourseID)
+	if err != nil {
+		return err
+	}
+	return w.send(ctx, assignmentEmail(a, first, w.cfg.SiteURL(a.Domain), w.cfg.Location))
+}
+
+type pathEmailWorker struct {
+	river.WorkerDefaults[enroll.PathEmailArgs]
+	pool *pgxpool.Pool
+	cfg  config.Config
+	send SendFunc
+}
+
+func (w *pathEmailWorker) Work(ctx context.Context, job *river.Job[enroll.PathEmailArgs]) error {
+	p, err := store.New(w.pool).PathEmail(ctx, store.PathEmailParams{UserID: job.Args.UserID, PathID: job.Args.PathID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return w.send(ctx, pathEmail(p, w.cfg.SiteURL(p.Domain), w.cfg.Location))
 }
 
 type CleanupArgs struct{}
@@ -156,8 +180,8 @@ func (w *cleanupWorker) expiredAttempts(ctx context.Context, q *store.Queries) e
 		return err
 	}
 	for _, a := range attempts {
-		err := pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
-			return enroll.In(tx, w.jobs, w.cfg.Location).FinishQuiz(ctx, store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
+		err := enroll.Run(ctx, w.pool, w.jobs, w.cfg.Location, func(c *enroll.Changes) error {
+			return c.FinishQuiz(ctx, store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
 		})
 		if err != nil {
 			return err

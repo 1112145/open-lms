@@ -7,6 +7,7 @@ export const load: PageLoad = async ({ parent, params }) => {
   const path = `/api/my/courses/${params.id}`;
   try {
     const course = await api<MyCourse>('GET', path);
+    if (course.waits_for.length) redirect(302, `/learn/${params.id}/locked`);
     if (!params.lesson) {
       // Continue where the learner stopped, or at the first lesson that is still open.
       const next =

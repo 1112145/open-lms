@@ -68,6 +68,7 @@ export type GroupDetail = {
   members: Person[];
   next: number | null;
   courses: { id: number; title: string; due_at: string | null }[];
+  paths: { id: number; name: string; due_at: string | null }[];
 };
 
 export type LessonKind = 'page' | 'file' | 'embed' | 'quiz';
@@ -138,6 +139,7 @@ export type CourseItem = {
   published: boolean;
   updated_at: string;
 };
+export type CourseRef = { id: number; title: string };
 export type CoursePage = { courses: CourseItem[]; next: number | null };
 export type Chapter = { id: number; title: string; lessons: { id: number; title: string; kind: LessonKind }[] };
 export type Course = {
@@ -149,22 +151,37 @@ export type Course = {
   certificate_id: number | null;
   valid_months: number | null;
   reassign_days: number | null;
+  /** Courses to complete first. */
+  requires: CourseRef[];
+  due_days: number | null;
   published_at: string | null;
   changed: boolean;
   chapters: Chapter[];
 };
-export type Learner = Person & {
-  lessons_done: number;
+/** Someone who has a course or a learning path. */
+export type Assigned = Person & {
   assigned_at: string;
   due_at: string | null;
   completed_at: string | null;
-  certificate: string;
+  certificate?: string;
 };
-export type LearnerPage = { lesson_count: number; learners: Learner[]; next: number | null };
+export type Learner = Assigned & { lessons_done: number };
+
+export type PathItem = { id: number; name: string; owner_name: string; courses: number };
+export type Path = {
+  id: number;
+  name: string;
+  description: string;
+  ordered: boolean;
+  due_days: number | null;
+  courses: CourseRef[];
+};
+export type PathLearner = Assigned & { courses: number; courses_done: number };
 
 export type TeamPage = { rows: (ProgressRow & { disabled: boolean; reports: number })[]; next: number | null };
 export type TeamMember = Person & {
   courses: Pick<MyCourseItem, 'id' | 'title' | 'lesson_count' | 'lessons_done' | 'due_at' | 'completed_at' | 'certificate'>[];
+  paths: MyPath[];
 };
 
 export type Reminders = { days: number[]; overdue_every: number; from_hour: number; time_zone: string };
@@ -182,6 +199,18 @@ export type MyCourseItem = {
   certificate: string;
   /** Set when the course was assigned again because an earlier certificate expires then. */
   renew_before: string | null;
+  /** What has to be completed before this course opens. */
+  waits_for: CourseRef[];
+};
+/** A learning path as a learner sees it. */
+export type MyPath = {
+  id: number;
+  name: string;
+  description: string;
+  ordered: boolean;
+  due_at: string | null;
+  completed_at: string | null;
+  course_ids: number[];
 };
 export type Certificate = { code: string; title: string; issued_at: string; expires_at: string | null };
 export type CheckedCertificate = { code: string; name: string; course: string; issued_at: string; expires_at: string | null };
@@ -231,6 +260,7 @@ export type MyCourse = {
   completed_at: string | null;
   certificate: string;
   renew_before: string | null;
+  waits_for: CourseRef[];
   lessons: MyLesson[];
 };
 

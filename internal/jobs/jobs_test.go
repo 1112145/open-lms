@@ -191,6 +191,53 @@ func TestAssignmentEmail(t *testing.T) {
 	}
 }
 
+func TestEmailsAboutSeveralCourses(t *testing.T) {
+	pool := testdb.New(t, nil)
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO users (branch_id, email, name, role, locale) VALUES (1, 'an@example.com', 'An', 'learner', 'en');
+		INSERT INTO courses (branch_id, owner_id, title, published_at, published_title, published_lesson_count, published_requires)
+			VALUES (1, 1, '', now(), 'Fire safety', 1, '{}'), (1, 1, '', now(), 'First aid', 1, '{1}');
+		INSERT INTO enrollments (user_id, course_id) VALUES (1, 1), (1, 2);
+		INSERT INTO paths (branch_id, owner_id, name) VALUES (1, 1, 'New staff');
+		INSERT INTO path_courses (path_id, course_id, position) VALUES (1, 1, 1), (1, 2, 0);
+		INSERT INTO path_enrollments (user_id, path_id, due_at) VALUES (1, 1, '2027-01-31T16:59:59Z')`); err != nil {
+		t.Fatal(err)
+	}
+	var sent []Message
+	send := func(_ context.Context, m Message) error {
+		sent = append(sent, m)
+		return nil
+	}
+	cfg := config.Config{BaseURL: "https://lms.example.com", Location: time.UTC}
+	course := &assignmentEmailWorker{pool: pool, cfg: cfg, send: send}
+	path := &pathEmailWorker{pool: pool, cfg: cfg, send: send}
+	work := func(want ...string) {
+		t.Helper()
+		sent = nil
+		if err := course.Work(ctx, &river.Job[enroll.AssignmentEmailArgs]{Args: enroll.AssignmentEmailArgs{UserID: 1, CourseID: 2}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := path.Work(ctx, &river.Job[enroll.PathEmailArgs]{Args: enroll.PathEmailArgs{UserID: 1, PathID: 1}}); err != nil {
+			t.Fatal(err)
+		}
+		if len(sent) != len(want) {
+			t.Fatalf("%d emails instead of %d: %+v", len(sent), len(want), sent)
+		}
+		for i, w := range want {
+			if !strings.Contains(sent[i].Body, w) {
+				t.Errorf("%q is missing in %q", w, sent[i].Body)
+			}
+		}
+	}
+	work("Complete these courses first:\n\n- Fire safety\n\nStart here:\n\nhttps://lms.example.com/learn/1\n",
+		"Please complete it by 31 January 2027.\n\nCourses to complete:\n\n1. First aid\n2. Fire safety\n\nStart here:\n\nhttps://lms.example.com/\n")
+	if _, err := pool.Exec(ctx, "UPDATE enrollments SET completed_at = now() WHERE course_id = 1; DELETE FROM path_enrollments"); err != nil {
+		t.Fatal(err)
+	}
+	work("has been assigned to you.\n\nStart here:\n\nhttps://lms.example.com/learn/2\n")
+}
+
 func TestCleanupRemovesUnfinishedUploads(t *testing.T) {
 	pool := testdb.New(t, nil)
 	ctx := t.Context()

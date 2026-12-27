@@ -14,6 +14,7 @@ import (
 
 	"github.com/1112145/open-lms/internal/config"
 	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
 )
 
 type Message struct {
@@ -55,7 +56,8 @@ func passwordEmail(u store.User, link string, invite bool) Message {
 	return m
 }
 
-func assignmentEmail(a store.AssignmentEmailRow, site string, loc *time.Location) Message {
+// assignmentEmail also names the courses that have to be completed first.
+func assignmentEmail(a store.AssignmentEmailRow, first []enroll.Course, site string, loc *time.Location) Message {
 	m := Message{To: a.Email, Subject: pick(a.Locale, "You have a new course: ", "Bạn có khóa học mới: ") + a.Title}
 	text := fmt.Sprintf(pick(a.Locale, "The course \"%s\" has been assigned to you.", "Bạn được giao khóa học \"%s\"."), a.Title)
 	if a.RenewBefore != nil {
@@ -70,9 +72,40 @@ func assignmentEmail(a store.AssignmentEmailRow, site string, loc *time.Location
 	}
 	m.Body = hello(a.Locale, a.Name) + text + "\n\n"
 	if a.DueAt != nil {
-		m.Body += fmt.Sprintf(pick(a.Locale, "Please complete it by %s.", "Hạn hoàn thành: %s."), day(*a.DueAt, loc, a.Locale)) + "\n\n"
+		m.Body += dueText(a.Locale, *a.DueAt, loc)
 	}
-	m.Body += pick(a.Locale, "Start here:", "Bắt đầu học tại đây:") + fmt.Sprintf("\n\n%s/learn/%d\n", site, a.CourseID)
+	start := a.CourseID
+	if len(first) > 0 {
+		m.Body += pick(a.Locale, "Complete these courses first:", "Bạn cần hoàn thành các khóa học này trước:") + "\n\n"
+		for _, c := range first {
+			m.Body += "- " + c.Title + "\n"
+		}
+		m.Body += "\n"
+		start = first[0].ID
+	}
+	m.Body += pick(a.Locale, "Start here:", "Bắt đầu học tại đây:") + fmt.Sprintf("\n\n%s/learn/%d\n", site, start)
+	return m
+}
+
+func dueText(locale string, due time.Time, loc *time.Location) string {
+	return fmt.Sprintf(pick(locale, "Please complete it by %s.", "Hạn hoàn thành: %s."), day(due, loc, locale)) + "\n\n"
+}
+
+func pathEmail(p store.PathEmailRow, site string, loc *time.Location) Message {
+	m := Message{To: p.Email, Subject: pick(p.Locale, "You have a new learning path: ", "Bạn có lộ trình học mới: ") + p.Path}
+	m.Body = hello(p.Locale, p.Name) +
+		fmt.Sprintf(pick(p.Locale, "The learning path \"%s\" has been assigned to you.", "Bạn được giao lộ trình học \"%s\"."), p.Path) + "\n\n"
+	if p.DueAt != nil {
+		m.Body += dueText(p.Locale, *p.DueAt, loc)
+	}
+	if len(p.Courses) > 0 {
+		m.Body += pick(p.Locale, "Courses to complete:", "Các khóa học cần hoàn thành:") + "\n\n"
+		for i, title := range p.Courses {
+			m.Body += fmt.Sprintf("%d. %s\n", i+1, title)
+		}
+		m.Body += "\n"
+	}
+	m.Body += pick(p.Locale, "Start here:", "Bắt đầu học tại đây:") + "\n\n" + site + "/\n"
 	return m
 }
 

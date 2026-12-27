@@ -12,21 +12,20 @@
 
   const all = [
     ['courses', 'courses'],
+    ['paths', 'paths'],
     ['people', 'report_people'],
     ['groups', 'groups'],
     ['activity', 'activity'],
   ] as const satisfies [string, MessageKey][];
-  // Instructors see only their own courses.
-  let tabs = $derived(data.everyone ? all : all.slice(0, 1));
+  // Instructors see only their own courses and learning paths.
+  let tabs = $derived(data.everyone ? all : all.slice(0, 2));
   let tab = $derived((tabs.find(([name]) => name === page.url.searchParams.get('tab')) ?? all[0])[0]);
 </script>
 
 <svelte:head><title>{t('reports')} · {brand.name}</title></svelte:head>
 
 <h1 class="text-2xl font-semibold">{t('reports')}</h1>
-{#if tabs.length > 1}
-  <Tabs label={t('reports')} tabs={tabs.map(([name, label]) => ({ href: `?tab=${name}`, label: t(label), current: tab === name }))} />
-{/if}
+<Tabs label={t('reports')} tabs={tabs.map(([name, label]) => ({ href: `?tab=${name}`, label: t(label), current: tab === name }))} />
 
 {#if tab === 'activity'}
   <Activity />

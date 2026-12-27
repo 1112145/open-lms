@@ -2,13 +2,16 @@
 
 An open-source LMS for internal staff training. It aims for a feature set similar to TalentLMS, with a fast backend and fast builds.
 
-**Status:** phase 1 is complete, which is enough to run real courses:
+**Status:** phase 1 is complete, which is enough to run real courses. Phase 2, compliance and automation, is in progress. What works now:
 
 - Courses with text, images, video, audio, PDF, embedded pages and quizzes
 - Six types of questions, a question bank for each course, random questions, time limits and attempt limits
 - Assignment to people and groups, with due dates and email
+- Learning paths, courses that open only after others are completed, and time limits
+- Reminders before and after the due date, and an overview for managers of their team
+- Certificates with a QR code to check them, which can expire and are then renewed by taking the course again
 - Import and export of users with Excel and CSV
-- Progress by course, person and group, with Excel export, and a log of who did what
+- Progress by course, learning path, person and group, with Excel export, and a log of who did what
 - Your own name, color, logo and domain, in English and Vietnamese
 
 - [Feature plan and roadmap](docs/plan.md), tracked as [milestones](https://github.com/1112145/open-lms/milestones)

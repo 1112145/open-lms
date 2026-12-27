@@ -2,51 +2,34 @@
   import { goto } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type CoursePage } from '#lib/api.ts';
-  import Dialog from '#lib/Dialog.svelte';
   import { brand } from '#lib/brand.svelte.ts';
+  import CreateDialog from '#lib/CreateDialog.svelte';
   import { t } from '#lib/i18n.svelte.ts';
   import SearchBox from '#lib/SearchBox.svelte';
   import type { PageProps } from './$types';
+  import Head from './Head.svelte';
 
   let { data }: PageProps = $props();
 
   let list = $derived(data.first);
   let query = $state('');
   let creating = $state(false);
-  let title = $state('');
-  const create = new Action();
   const more = new Action();
 
   const load = (q: string, before = '') =>
     api<CoursePage>('GET', `/api/courses?q=${encodeURIComponent(q)}&before=${before}`);
 
-  function submit(event: SubmitEvent) {
-    event.preventDefault();
-    create.run(async () => {
-      const { id } = await api<{ id: number }>('POST', '/api/courses', { title });
-      await goto(`/courses/${id}`);
-    });
+  async function create(title: string) {
+    const { id } = await api<{ id: number }>('POST', '/api/courses', { title });
+    await goto(`/courses/${id}`);
   }
 </script>
 
 <svelte:head><title>{t('courses')} · {brand.name}</title></svelte:head>
 
-<div class="flex items-center justify-between gap-4">
-  <h1 class="text-2xl font-semibold">{t('courses')}</h1>
-  <button class="button" onclick={() => (creating = true)}>{t('new_course')}</button>
-</div>
-
+<Head create={t('new_course')} oncreate={() => (creating = true)} />
 {#if creating}
-  <Dialog title={t('new_course')} onclose={() => (creating = false)}>
-    <form class="mt-5 space-y-4" onsubmit={submit}>
-      <label class="block">{t('course_title')}<input class="field" maxlength="200" required bind:value={title} /></label>
-      {#if create.error}<p class="text-red-700" role="alert">{create.error}</p>{/if}
-      <div class="flex justify-end gap-3">
-        <button type="button" class="button-plain" onclick={() => (creating = false)}>{t('cancel')}</button>
-        <button class="button" disabled={create.busy}>{t('create')}</button>
-      </div>
-    </form>
-  </Dialog>
+  <CreateDialog title={t('new_course')} label={t('course_title')} {create} onclose={() => (creating = false)} />
 {/if}
 
 <SearchBox bind:query search={load} onresult={(page) => (list = page)} />

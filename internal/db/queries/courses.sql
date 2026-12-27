@@ -18,7 +18,7 @@ ORDER BY c.id DESC LIMIT @max_rows;
 SELECT * FROM courses WHERE id = @id AND branch_id = @branch_id;
 
 -- name: LockCourse :one
-SELECT branch_id, published_title FROM courses WHERE id = @id FOR NO KEY UPDATE;
+SELECT id, branch_id, published_title, published_requires, published_due_days FROM courses WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: CreateCourse :one
 INSERT INTO courses (branch_id, owner_id, title) VALUES (@branch_id, @owner_id, @title) RETURNING id;
@@ -26,7 +26,7 @@ INSERT INTO courses (branch_id, owner_id, title) VALUES (@branch_id, @owner_id, 
 -- name: UpdateCourse :exec
 UPDATE courses SET title = @title, description = @description, ordered = @ordered,
   category_id = sqlc.narg('category_id'), certificate_id = sqlc.narg('certificate_id'), valid_months = sqlc.narg('valid_months'),
-  reassign_days = sqlc.narg('reassign_days'), updated_at = now()
+  reassign_days = sqlc.narg('reassign_days'), requires = @requires, due_days = sqlc.narg('due_days'), updated_at = now()
 WHERE id = @id;
 
 -- name: TouchCourse :exec
@@ -103,23 +103,29 @@ UPDATE courses SET published_at = now(), published_title = title, published_desc
   published_ordered = ordered, published_lesson_count = @lesson_count,
   published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), ''),
   published_certificate_id = certificate_id, published_valid_months = valid_months,
-  published_reassign_days = CASE WHEN valid_months IS NOT NULL THEN reassign_days END
+  published_reassign_days = CASE WHEN valid_months IS NOT NULL THEN reassign_days END,
+  published_requires = requires, published_due_days = due_days
 WHERE courses.id = @id;
 
 -- name: LockEnrollments :many
 -- Makes RecountProgress wait for lessons that are being completed right now.
 SELECT user_id FROM enrollments WHERE course_id = @course_id ORDER BY user_id FOR UPDATE;
 
--- name: RecountProgress :exec
+-- name: RecountProgress :many
 -- After publishing, counts completed lessons again, because lessons may have been added or
--- removed. Someone who has completed the course stays completed.
-UPDATE enrollments e SET lessons_done = d.done,
-  completed_at = coalesce(e.completed_at, CASE WHEN d.done >= @lesson_count::int THEN now() END)
-FROM (
-  SELECT en.user_id, count(l.lesson_id)::int AS done
-  FROM enrollments en
-  LEFT JOIN lesson_progress p ON p.user_id = en.user_id AND p.course_id = en.course_id
-  LEFT JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
-  WHERE en.course_id = @course_id GROUP BY en.user_id
-) d
-WHERE e.course_id = @course_id AND e.user_id = d.user_id;
+-- removed. Someone who has completed the course stays completed. Returns the people who have
+-- completed it only because of the change.
+WITH counted AS (
+  UPDATE enrollments e SET lessons_done = d.done,
+    completed_at = coalesce(e.completed_at, CASE WHEN d.done >= @lesson_count::int THEN now() END)
+  FROM (
+    SELECT en.user_id, en.completed_at, count(l.lesson_id)::int AS done
+    FROM enrollments en
+    LEFT JOIN lesson_progress p ON p.user_id = en.user_id AND p.course_id = en.course_id
+    LEFT JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
+    WHERE en.course_id = @course_id GROUP BY en.user_id, en.completed_at
+  ) d
+  WHERE e.course_id = @course_id AND e.user_id = d.user_id
+  RETURNING e.user_id, (e.completed_at IS NOT NULL AND d.completed_at IS NULL)::boolean AS completed
+)
+SELECT user_id FROM counted WHERE completed;

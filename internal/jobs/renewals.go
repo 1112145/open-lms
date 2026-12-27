@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -41,9 +40,7 @@ func (w *renewWorker) renew(ctx context.Context) error {
 	}
 	var errs []error
 	for _, id := range courses {
-		errs = append(errs, pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
-			return enroll.In(tx, w.jobs, w.cfg.Location).Renew(ctx, id)
-		}))
+		errs = append(errs, enroll.Run(ctx, w.pool, w.jobs, w.cfg.Location, func(c *enroll.Changes) error { return c.Renew(ctx, id) }))
 	}
 	return errors.Join(errs...)
 }

@@ -121,9 +121,18 @@ func (s *server) getGroup(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
+	paths, err := s.q.ListGroupPaths(r.Context(), g.ID)
+	if err != nil {
+		return err
+	}
 	type groupCourse struct {
 		ID    int64      `json:"id"`
 		Title string     `json:"title"`
+		DueAt *time.Time `json:"due_at"`
+	}
+	type groupPath struct {
+		ID    int64      `json:"id"`
+		Name  string     `json:"name"`
 		DueAt *time.Time `json:"due_at"`
 	}
 	out := struct {
@@ -132,7 +141,8 @@ func (s *server) getGroup(w http.ResponseWriter, r *http.Request, u store.User) 
 		Members []person      `json:"members"`
 		Next    *int64        `json:"next"`
 		Courses []groupCourse `json:"courses"`
-	}{g.ID, g.Name, []person{}, nil, []groupCourse{}}
+		Paths   []groupPath   `json:"paths"`
+	}{g.ID, g.Name, []person{}, nil, []groupCourse{}, []groupPath{}}
 	if len(members) > usersPerPage {
 		members = members[:usersPerPage]
 		out.Next = &members[usersPerPage-1].ID
@@ -142,6 +152,9 @@ func (s *server) getGroup(w http.ResponseWriter, r *http.Request, u store.User) 
 	}
 	for _, c := range courses {
 		out.Courses = append(out.Courses, groupCourse(c))
+	}
+	for _, p := range paths {
+		out.Paths = append(out.Paths, groupPath(p))
 	}
 	return reply(w, http.StatusOK, out)
 }
@@ -198,7 +211,7 @@ func activeNames(ctx context.Context, q *store.Queries, branch int64, ids []int6
 	return names, err
 }
 
-// addMembers also gives the new members the group's courses.
+// addMembers also gives the new members the group's courses and paths.
 func (s *server) addMembers(w http.ResponseWriter, r *http.Request, u store.User) error {
 	g, err := s.group(r, u)
 	if err != nil {
@@ -289,10 +302,81 @@ func (s *server) removeGroupCourse(w http.ResponseWriter, r *http.Request, u sto
 	return noContent(w)
 }
 
+// removeGroupPath stops giving the path to people who join later. Members keep it.
+func (s *server) removeGroupPath(w http.ResponseWriter, r *http.Request, u store.User) error {
+	g, err := s.group(r, u)
+	if err != nil {
+		return err
+	}
+	path, err := pathID(r, "path")
+	if err != nil {
+		return err
+	}
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		n, err := q.RemoveGroupPath(r.Context(), store.RemoveGroupPathParams{GroupID: g.ID, PathID: path})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		p, err := q.PathInBranch(r.Context(), store.PathInBranchParams{ID: path, BranchID: u.BranchID})
+		if err != nil {
+			return err
+		}
+		return logEvent(r.Context(), q, u, "group.path_removed", g.Name, details{"path": p.Name})
+	})
+	if err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
 func unique(ids []int64) []int64 {
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
 	return slices.Compact(ids)
+}
+
+// assignment says who gets a course or a path, and until when they should complete it.
+type assignment struct {
+	UserIDs  []int64    `json:"user_ids"`
+	GroupIDs []int64    `json:"group_ids"`
+	DueAt    *time.Time `json:"due_at"`
+}
+
+func readAssignment(r *http.Request) (assignment, error) {
+	in, err := decode[assignment](r)
+	if err == nil && (len(in.UserIDs)+len(in.GroupIDs) == 0 || in.DueAt != nil && in.DueAt.Before(time.Now())) {
+		err = errInvalid
+	}
+	return in, err
+}
+
+// people returns everyone who is chosen or in a chosen group, with names for the log. It locks
+// the groups and calls give for each of them, so that people who join later are included.
+func (a assignment) people(ctx context.Context, q *store.Queries, branch int64, give func(group int64) error) (ids []int64, names []string, err error) {
+	ids = unique(a.UserIDs)
+	people, err := activeNames(ctx, q, branch, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, g := range unique(a.GroupIDs) {
+		name, err := q.LockGroup(ctx, store.LockGroupParams{ID: g, BranchID: branch})
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := give(g); err != nil {
+			return nil, nil, err
+		}
+		members, err := q.GroupMemberIDs(ctx, g)
+		if err != nil {
+			return nil, nil, err
+		}
+		names = append(names, name)
+		ids = append(ids, members...)
+	}
+	return unique(ids), append(names, people...), nil
 }
 
 // assignCourse gives the course to people and groups. For those who already have it, it only
@@ -302,47 +386,22 @@ func (s *server) assignCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
-	in, err := decode[struct {
-		UserIDs  []int64    `json:"user_ids"`
-		GroupIDs []int64    `json:"group_ids"`
-		DueAt    *time.Time `json:"due_at"`
-	}](r)
+	in, err := readAssignment(r)
 	if err != nil {
 		return err
-	}
-	people, groups := unique(in.UserIDs), unique(in.GroupIDs)
-	if len(people)+len(groups) == 0 || (in.DueAt != nil && in.DueAt.Before(time.Now())) {
-		return errInvalid
 	}
 	if course.PublishedAt == nil {
 		return errNotPublished
 	}
 	ctx := r.Context()
 	err = s.change(r, func(q *store.Queries, c *enroll.Changes) error {
-		names, err := activeNames(ctx, q, u.BranchID, people)
+		people, names, err := in.people(ctx, q, u.BranchID, func(group int64) error {
+			return q.SetGroupCourse(ctx, store.SetGroupCourseParams{GroupID: group, CourseID: course.ID, DueAt: in.DueAt})
+		})
 		if err != nil {
 			return err
 		}
-		for i, g := range groups {
-			name, err := q.LockGroup(ctx, store.LockGroupParams{ID: g, BranchID: u.BranchID})
-			if err != nil {
-				return err
-			}
-			names = slices.Insert(names, i, name)
-			if err := q.SetGroupCourse(ctx, store.SetGroupCourseParams{GroupID: g, CourseID: course.ID, DueAt: in.DueAt}); err != nil {
-				return err
-			}
-			members, err := q.GroupMemberIDs(ctx, g)
-			if err != nil {
-				return err
-			}
-			people = append(people, members...)
-		}
-		people = unique(people)
-		if err := c.Enroll(ctx, course.ID, people, in.DueAt); err != nil {
-			return err
-		}
-		if err := q.SetDueDate(ctx, store.SetDueDateParams{CourseID: course.ID, UserIds: people, DueAt: in.DueAt}); err != nil {
+		if err := c.Assign(ctx, course.ID, people, in.DueAt); err != nil {
 			return err
 		}
 		return logEvent(ctx, q, u, "course.assigned", course.Title, enroll.Affected(len(people), names))
@@ -398,12 +457,12 @@ func (s *server) unassign(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
-		n, err := q.Unenroll(r.Context(), store.UnenrollParams{UserID: user, CourseID: c.ID})
+	err = s.change(r, func(q *store.Queries, changes *enroll.Changes) error {
+		had, err := changes.Unassign(r.Context(), c.ID, user)
 		if err != nil {
 			return err
 		}
-		if n == 0 {
+		if !had {
 			return errNotFound
 		}
 		return s.logPerson(r.Context(), q, u, "course.unassigned", c.Title, user)

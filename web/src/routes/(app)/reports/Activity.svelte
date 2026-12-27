@@ -16,6 +16,7 @@
       names?: string[];
       person?: string;
       course?: string;
+      path?: string;
       before?: string;
       role?: Role;
       disabled?: boolean;
@@ -37,7 +38,7 @@
   onMount(() => void load());
 
   function describe(e: Event): string {
-    const { count = 0, names = [], person = '', course = '', before = '', role, disabled, manager, color, domain, logo } = e.details;
+    const { count = 0, names = [], person = '', course = '', path = '', before = '', role, disabled, manager, color, domain, logo } = e.details;
     // One person is named in the sentence, and several are listed after it.
     const one = count === 1 && names.length === 1;
     const key = `event_${e.action.replaceAll('.', '_')}${one ? '_one' : ''}`;
@@ -52,7 +53,7 @@
       ...(domain === undefined ? [] : [t(domain ? 'change_domain' : 'change_no_domain', { domain })]),
       ...(logo === undefined ? [] : [t(logo ? 'change_logo' : 'change_no_logo')]),
     ];
-    const text = t(key as MessageKey, { target: e.target_name, count, person: one ? names[0]! : person, course, before });
+    const text = t(key as MessageKey, { target: e.target_name, count, person: one ? names[0]! : person, course, path, before });
     return more.length ? `${text}: ${more.join(', ')}` : text;
   }
 </script>

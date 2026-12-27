@@ -124,6 +124,35 @@ components:
         time_zone: { type: string }
     Certificate: { type: string, description: "The code of the learner's certificate for the course, or empty." }
     RenewBefore: { type: [string, "null"], format: date-time, description: Set when the course was assigned again because an earlier certificate expires at this time. }
+    CourseRef:
+      type: object
+      required: [id, title]
+      properties: { id: { type: integer }, title: { type: string } }
+    WaitsFor: { type: array, description: The courses to complete before this one opens., items: { $ref: "#/components/schemas/CourseRef" } }
+    MyPath:
+      type: object
+      required: [id, name, description, ordered, due_at, completed_at, course_ids]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: string }
+        ordered: { type: boolean, description: Courses must be taken in order. }
+        due_at: { $ref: "#/components/schemas/Time" }
+        completed_at: { $ref: "#/components/schemas/Time" }
+        course_ids: { type: array, items: { type: integer }, description: The courses of the path that the learner has. }
+    Assignment:
+      type: object
+      required: [user_ids, group_ids, due_at]
+      properties:
+        user_ids: { type: array, items: { type: integer } }
+        group_ids: { type: array, items: { type: integer } }
+        due_at: { type: [string, "null"], format: date-time, description: "Null for as many days as the course or path allows, or no limit." }
+    Report:
+      type: object
+      required: [rows, next]
+      properties:
+        rows: { type: array, items: { type: object, required: [id, name, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }
+        next: { $ref: "#/components/schemas/Next" }
     CertificateDesign:
       type: object
       description: Positions and widths are in millimeters, from the top left corner of an A4 page.
@@ -156,7 +185,7 @@ components:
       properties: { id: { type: integer } }
     Course:
       type: object
-      required: [id, title, description, category, ordered, certificate_id, valid_months, reassign_days, published_at, changed, chapters]
+      required: [id, title, description, category, ordered, certificate_id, valid_months, reassign_days, requires, due_days, published_at, changed, chapters]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -166,6 +195,8 @@ components:
         certificate_id: { type: [integer, "null"], description: The template of the certificate for completing the course. }
         valid_months: { type: [integer, "null"], description: How long the certificate is valid. Null means that it does not expire. }
         reassign_days: { type: [integer, "null"], description: How many days before the certificate expires the course is assigned again. Null means never. }
+        requires: { type: array, description: The courses that have to be completed first., items: { $ref: "#/components/schemas/CourseRef" } }
+        due_days: { type: [integer, "null"], description: How many days people have when the course is assigned without a due date. Null means no limit. }
         published_at: { $ref: "#/components/schemas/Time" }
         changed: { type: boolean, description: The draft has changes that learners do not see yet. }
         chapters:
@@ -199,7 +230,7 @@ components:
         must_play: { type: boolean, description: The recording must be played before the lesson can be completed. }
     MyCourse:
       type: object
-      required: [id, title, description, last_lesson_id, due_at, completed_at, certificate, renew_before, lessons]
+      required: [id, title, description, last_lesson_id, due_at, completed_at, certificate, renew_before, waits_for, lessons]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -209,6 +240,7 @@ components:
         completed_at: { $ref: "#/components/schemas/Time" }
         certificate: { $ref: "#/components/schemas/Certificate" }
         renew_before: { $ref: "#/components/schemas/RenewBefore" }
+        waits_for: { $ref: "#/components/schemas/WaitsFor" }
         lessons:
           type: array
           items:
@@ -220,13 +252,14 @@ components:
               title: { type: string }
               kind: { $ref: "#/components/schemas/Kind" }
               done: { type: boolean }
-              locked: { type: boolean, description: Opens once every earlier lesson is done. }
+              locked: { type: boolean, description: Opens once every earlier lesson and every course in waits_for is done. }
   parameters:
     id: { name: id, in: path, required: true, schema: { type: integer } }
     file: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     lesson: { name: lesson, in: path, required: true, schema: { type: integer } }
     user: { name: user, in: path, required: true, schema: { type: integer } }
     course: { name: course, in: path, required: true, schema: { type: integer } }
+    path: { name: path, in: path, required: true, schema: { type: integer } }
     q: { name: q, in: query, schema: { type: string }, description: Search text. Case and diacritics do not matter. }
     after: { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
   responses:
@@ -419,7 +452,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
   /api/groups/{id}:
     get:
-      summary: A group with its courses and one page of members
+      summary: A group with its courses, its paths and one page of members
       parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/after" }]
       responses:
         "200":
@@ -428,13 +461,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [id, name, members, next, courses]
+                required: [id, name, members, next, courses, paths]
                 properties:
                   id: { type: integer }
                   name: { type: string }
                   members: { type: array, items: { $ref: "#/components/schemas/Person" } }
                   next: { $ref: "#/components/schemas/Next" }
                   courses: { type: array, items: { type: object, required: [id, title, due_at], properties: { id: { type: integer }, title: { type: string }, due_at: { $ref: "#/components/schemas/Time" } } } }
+                  paths: { type: array, items: { type: object, required: [id, name, due_at], properties: { id: { type: integer }, name: { type: string }, due_at: { $ref: "#/components/schemas/Time" } } } }
         default: { $ref: "#/components/responses/Error" }
     put:
       summary: Rename a group
@@ -459,7 +493,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
   /api/groups/{id}/members:
     post:
-      summary: Add people, who also receive the group's courses
+      summary: Add people, who also receive the group's courses and paths
       parameters: [{ $ref: "#/components/parameters/id" }]
       requestBody:
         required: true
@@ -484,6 +518,13 @@ paths:
     delete:
       summary: Stop giving a course to people who join later
       parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/course" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/groups/{id}/paths/{path}:
+    delete:
+      summary: Stop giving a learning path to people who join later
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/path" }]
       responses:
         "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
@@ -574,6 +615,8 @@ paths:
                 certificate_id: { type: [integer, "null"], description: Left out to keep the current one. }
                 valid_months: { type: [integer, "null"], minimum: 1, maximum: 1200, description: Left out to keep the current one. }
                 reassign_days: { type: [integer, "null"], minimum: 0, description: Less than 28 days for each month that the certificate is valid. Left out to keep the current one. }
+                require_ids: { type: array, items: { type: integer }, maxItems: 50, description: Published courses to complete first. Left out to keep the current ones. }
+                due_days: { type: [integer, "null"], minimum: 1, maximum: 3650, description: Left out to keep the current one. }
       responses:
         "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
@@ -681,19 +724,112 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [user_ids, group_ids, due_at]
-              properties:
-                user_ids: { type: array, items: { type: integer } }
-                group_ids: { type: array, items: { type: integer } }
-                due_at: { $ref: "#/components/schemas/Time" }
+            schema: { $ref: "#/components/schemas/Assignment" }
       responses:
         "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
   /api/courses/{id}/learners/{user}:
     delete:
       summary: Take the course away. Progress is kept in case it is assigned again
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/user" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/paths:
+    get:
+      summary: The learning paths this person can edit
+      responses:
+        "200":
+          description: The paths by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [paths]
+                properties:
+                  paths: { type: array, items: { type: object, required: [id, name, owner_name, courses], properties: { id: { type: integer }, name: { type: string }, owner_name: { type: string }, courses: { type: integer, description: How many courses the path has. } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a learning path
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } }
+      responses:
+        "201": { $ref: "#/components/responses/Created" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/paths/{id}:
+    get:
+      summary: A learning path
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200":
+          description: The path.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, description, ordered, due_days, courses]
+                properties:
+                  id: { type: integer }
+                  name: { type: string }
+                  description: { type: string }
+                  ordered: { type: boolean, description: Courses must be taken in order. }
+                  due_days: { type: [integer, "null"], description: How many days people have when the path is assigned without a due date. Null means no limit. }
+                  courses: { type: array, items: { $ref: "#/components/schemas/CourseRef" } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change a learning path. People who have not completed it get new courses, and lose removed ones that they have not started
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, description, ordered, due_days, course_ids]
+              properties:
+                name: { type: string }
+                description: { type: string }
+                ordered: { type: boolean }
+                due_days: { type: [integer, "null"], minimum: 1, maximum: 3650 }
+                course_ids: { type: array, items: { type: integer }, maxItems: 100, description: Published courses in their order. }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a learning path. People keep the courses that they got through it
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/paths/{id}/learners:
+    get:
+      summary: The people who have the learning path, with their progress
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/after" }]
+      responses:
+        "200":
+          description: One page of learners.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [learners, next]
+                properties:
+                  learners: { type: array, items: { type: object, required: [id, name, email, courses, courses_done, assigned_at, due_at, completed_at], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: integer, description: How many courses of the path the person has. }, courses_done: { type: integer }, assigned_at: { type: string, format: date-time }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" } } } }
+                  next: { $ref: "#/components/schemas/Next" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Assign the learning path with its courses, or change the due date
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Assignment" } } }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/paths/{id}/learners/{user}:
+    delete:
+      summary: Take the learning path away, with the courses that the person got through it and has not started
       parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/user" }]
       responses:
         "204": { $ref: "#/components/responses/Saved" }
@@ -834,7 +970,7 @@ paths:
       summary: The courses of someone in the user's team
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "200": { description: The person., content: { application/json: { schema: { type: object, required: [id, name, email, courses], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: array, items: { type: object, required: [id, title, lesson_count, lessons_done, due_at, completed_at, certificate], properties: { id: { type: integer }, title: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, certificate: { $ref: "#/components/schemas/Certificate" } } } } } } } } }
+        "200": { description: The person., content: { application/json: { schema: { type: object, required: [id, name, email, courses, paths], properties: { paths: { type: array, items: { $ref: "#/components/schemas/MyPath" } }, id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: array, items: { type: object, required: [id, title, lesson_count, lessons_done, due_at, completed_at, certificate], properties: { id: { type: integer }, title: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, certificate: { $ref: "#/components/schemas/Certificate" } } } } } } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/team/export:
     get:
@@ -853,9 +989,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [courses]
+                required: [courses, paths]
                 properties:
-                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category, certificate, renew_before], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string }, certificate: { $ref: "#/components/schemas/Certificate" }, renew_before: { $ref: "#/components/schemas/RenewBefore" } } } }
+                  paths: { type: array, items: { $ref: "#/components/schemas/MyPath" } }
+                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category, certificate, renew_before, waits_for], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string }, certificate: { $ref: "#/components/schemas/Certificate" }, renew_before: { $ref: "#/components/schemas/RenewBefore" }, waits_for: { $ref: "#/components/schemas/WaitsFor" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/my/courses/{id}:
     get:
@@ -955,26 +1092,33 @@ paths:
       summary: Progress by course. Instructors see only their own
       parameters: [{ $ref: "#/components/parameters/after" }]
       responses:
-        "200": { description: One page., content: { application/json: { schema: { type: object, required: [rows, next], properties: { rows: { type: array, items: { type: object, required: [id, name, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        "200": { description: One page., content: { application/json: { schema: { $ref: "#/components/schemas/Report" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/paths:
+    get:
+      summary: Progress by learning path. Instructors see only their own
+      parameters: [{ $ref: "#/components/parameters/after" }]
+      responses:
+        "200": { description: One page., content: { application/json: { schema: { $ref: "#/components/schemas/Report" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/reports/people:
     get:
       summary: Progress by person
       parameters: [{ $ref: "#/components/parameters/after" }]
       responses:
-        "200": { description: One page., content: { application/json: { schema: { type: object, required: [rows, next], properties: { rows: { type: array, items: { type: object, required: [id, name, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        "200": { description: One page., content: { application/json: { schema: { $ref: "#/components/schemas/Report" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/reports/groups:
     get:
       summary: Progress by group
       parameters: [{ $ref: "#/components/parameters/after" }]
       responses:
-        "200": { description: One page., content: { application/json: { schema: { type: object, required: [rows, next], properties: { rows: { type: array, items: { type: object, required: [id, name, assigned, completed, overdue], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer } } } }, next: { $ref: "#/components/schemas/Next" } } } } } }
+        "200": { description: One page., content: { application/json: { schema: { $ref: "#/components/schemas/Report" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/reports/export:
     get:
       summary: Download the progress of each person in each course
-      parameters: [{ name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }, { name: course, in: query, schema: { type: integer } }, { name: user, in: query, schema: { type: integer } }, { name: group, in: query, schema: { type: integer } }]
+      parameters: [{ name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }, { name: course, in: query, schema: { type: integer } }, { name: path, in: query, schema: { type: integer } }, { name: user, in: query, schema: { type: integer } }, { name: group, in: query, schema: { type: integer } }]
       responses:
         "200": { description: The file. }
         default: { $ref: "#/components/responses/Error" }

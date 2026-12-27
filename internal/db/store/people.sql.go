@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-const addGroupMembers = `-- name: AddGroupMembers :exec
-INSERT INTO group_members (group_id, user_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING
+const addGroupMembers = `-- name: AddGroupMembers :many
+INSERT INTO group_members (group_id, user_id) SELECT $1, unnest($2::bigint[])
+ON CONFLICT DO NOTHING RETURNING user_id
 `
 
 type AddGroupMembersParams struct {
@@ -19,9 +20,25 @@ type AddGroupMembersParams struct {
 	UserIds []int64
 }
 
-func (q *Queries) AddGroupMembers(ctx context.Context, arg AddGroupMembersParams) error {
-	_, err := q.db.Exec(ctx, addGroupMembers, arg.GroupID, arg.UserIds)
-	return err
+// Returns only the people who were not in the group yet.
+func (q *Queries) AddGroupMembers(ctx context.Context, arg AddGroupMembersParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, addGroupMembers, arg.GroupID, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const assignmentEmail = `-- name: AssignmentEmail :one
@@ -114,40 +131,62 @@ func (q *Queries) DeleteGroup(ctx context.Context, arg DeleteGroupParams) (int64
 }
 
 const enroll = `-- name: Enroll :many
-INSERT INTO enrollments (user_id, course_id, due_at, lessons_done, completed_at)
-SELECT u.id, c.id, $1, d.done,
-  CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END
-FROM unnest($2::bigint[]) AS u(id) CROSS JOIN courses c
-CROSS JOIN LATERAL (
-  SELECT count(*)::int AS done, max(p.completed_at) AS last
-  FROM lesson_progress p JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
-  WHERE p.user_id = u.id AND p.course_id = c.id
-) d
-WHERE c.id = $3
-ON CONFLICT (user_id, course_id) DO NOTHING RETURNING user_id
+WITH added AS (
+  INSERT INTO enrollments (user_id, course_id, path_id, due_at, lessons_done, completed_at)
+  SELECT u.id, c.id, p.path_id,
+    coalesce(CASE WHEN p.due_at > now() THEN p.due_at END, CASE WHEN n.due_at > now() THEN n.due_at END, $1::timestamptz) AS due_at,
+    d.done, CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END AS completed_at
+  FROM unnest($2::bigint[]) AS u(id) CROSS JOIN courses c
+  LEFT JOIN path_enrollments p ON p.user_id = u.id AND p.path_id = $3::bigint
+  LEFT JOIN enrollments n ON n.user_id = u.id AND n.course_id = $4::bigint
+  CROSS JOIN LATERAL (
+    SELECT count(*)::int AS done, max(p.completed_at) AS last
+    FROM lesson_progress p JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
+    WHERE p.user_id = u.id AND p.course_id = c.id
+  ) d
+  WHERE c.id = $5
+  ON CONFLICT (user_id, course_id) DO NOTHING RETURNING user_id, completed_at
+)
+SELECT a.user_id, u.name, (a.completed_at IS NOT NULL)::boolean AS completed
+FROM added a JOIN users u ON u.id = a.user_id ORDER BY a.user_id
 `
 
 type EnrollParams struct {
 	DueAt    *time.Time
 	UserIds  []int64
+	PathID   *int64
+	NeededBy *int64
 	CourseID int64
 }
 
-// Returns only the people who did not have the course yet. Progress from an earlier
-// assignment counts again.
-func (q *Queries) Enroll(ctx context.Context, arg EnrollParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, enroll, arg.DueAt, arg.UserIds, arg.CourseID)
+type EnrollRow struct {
+	UserID    int64
+	Name      string
+	Completed bool
+}
+
+// Gives the course to those of these people who do not have it, and returns them. It is due
+// together with the path or the course that it is needed for, unless that day is over. Progress
+// from an earlier assignment counts again.
+func (q *Queries) Enroll(ctx context.Context, arg EnrollParams) ([]EnrollRow, error) {
+	rows, err := q.db.Query(ctx, enroll,
+		arg.DueAt,
+		arg.UserIds,
+		arg.PathID,
+		arg.NeededBy,
+		arg.CourseID,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []int64
+	var items []EnrollRow
 	for rows.Next() {
-		var user_id int64
-		if err := rows.Scan(&user_id); err != nil {
+		var i EnrollRow
+		if err := rows.Scan(&i.UserID, &i.Name, &i.Completed); err != nil {
 			return nil, err
 		}
-		items = append(items, user_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -462,7 +501,7 @@ func (q *Queries) SearchGroups(ctx context.Context, arg SearchGroupsParams) ([]S
 }
 
 const setDueDate = `-- name: SetDueDate :exec
-UPDATE enrollments SET due_at = $1
+UPDATE enrollments SET due_at = $1, path_id = NULL
 WHERE course_id = $2 AND user_id = ANY($3::bigint[])
 `
 
@@ -472,6 +511,7 @@ type SetDueDateParams struct {
 	UserIds  []int64
 }
 
+// The course no longer depends on the path that gave it to them.
 func (q *Queries) SetDueDate(ctx context.Context, arg SetDueDateParams) error {
 	_, err := q.db.Exec(ctx, setDueDate, arg.DueAt, arg.CourseID, arg.UserIds)
 	return err

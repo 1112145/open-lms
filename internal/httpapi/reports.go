@@ -55,6 +55,22 @@ func (s *server) courseReport(w http.ResponseWriter, r *http.Request, u store.Us
 	return replyReport(w, out, usersPerPage)
 }
 
+func (s *server) pathReport(w http.ResponseWriter, r *http.Request, u store.User) error {
+	after, err := queryID(r, "after", 0)
+	if err != nil {
+		return err
+	}
+	rows, err := s.q.PathReport(r.Context(), store.PathReportParams{BranchID: u.BranchID, AfterID: after, OwnerID: onlyOwn(u), MaxRows: usersPerPage + 1})
+	if err != nil {
+		return err
+	}
+	var out []reportRow
+	for _, p := range rows {
+		out = append(out, reportRow{ID: p.ID, Name: p.Name, Assigned: p.Assigned, Completed: p.Completed, Overdue: p.Overdue})
+	}
+	return replyReport(w, out, usersPerPage)
+}
+
 func (s *server) peopleReport(w http.ResponseWriter, r *http.Request, u store.User) error {
 	after, err := queryID(r, "after", 0)
 	if err != nil {
@@ -123,7 +139,7 @@ func brokenDownload(r *http.Request, err error) {
 // exportReport writes one row for each person and course.
 func (s *server) exportReport(w http.ResponseWriter, r *http.Request, u store.User) error {
 	p := store.ExportEnrollmentsParams{BranchID: u.BranchID, OwnerID: onlyOwn(u), MaxRows: exportBatch}
-	for name, target := range map[string]**int64{"course": &p.CourseID, "user": &p.UserID, "group": &p.GroupID} {
+	for name, target := range map[string]**int64{"course": &p.CourseID, "path": &p.PathID, "user": &p.UserID, "group": &p.GroupID} {
 		id, err := queryID(r, name, 0)
 		if err != nil {
 			return err

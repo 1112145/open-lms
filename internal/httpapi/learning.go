@@ -13,6 +13,10 @@ func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User)
 	if err != nil {
 		return err
 	}
+	paths, err := s.q.MyPaths(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
 	type item struct {
 		ID          int64      `json:"id"`
 		Title       string     `json:"title"`
@@ -27,12 +31,19 @@ func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User)
 		// RenewBefore is set when the course was assigned again because an earlier certificate
 		// expires at that time.
 		RenewBefore *time.Time `json:"renew_before"`
+		// WaitsFor are the courses to complete before this one opens.
+		WaitsFor []enroll.Course `json:"waits_for"`
 	}
-	out := []item{}
+	out := struct {
+		Courses []item   `json:"courses"`
+		Paths   []myPath `json:"paths"`
+	}{[]item{}, myPaths(paths)}
+	waiting := enroll.Waiting(rows, paths)
 	for _, c := range rows {
-		out = append(out, item(c))
+		out.Courses = append(out.Courses, item{c.ID, c.Title, c.Description, c.LessonCount, c.LessonsDone, c.DueAt, c.CompletedAt,
+			c.Category, c.Certificate, c.RenewBefore, append([]enroll.Course{}, waiting[c.ID]...)})
 	}
-	return reply(w, http.StatusOK, map[string][]item{"courses": out})
+	return reply(w, http.StatusOK, out)
 }
 
 type myLesson struct {
@@ -45,26 +56,37 @@ type myLesson struct {
 	Locked bool `json:"locked"`
 }
 
-// outline returns the course as this learner sees it.
-func outline(r *http.Request, q *store.Queries, user, course int64) (store.MyCourseRow, []myLesson, error) {
-	c, err := q.MyCourse(r.Context(), store.MyCourseParams{UserID: user, CourseID: course})
-	if err != nil {
-		return c, nil, err
+// outline is a course as one learner sees it.
+type outline struct {
+	store.MyCourseRow
+	// waitsFor are the courses to complete before this one opens.
+	waitsFor []enroll.Course
+	lessons  []myLesson
+}
+
+func readOutline(r *http.Request, q *store.Queries, user, course int64) (o outline, err error) {
+	if o.MyCourseRow, err = q.MyCourse(r.Context(), store.MyCourseParams{UserID: user, CourseID: course}); err != nil {
+		return o, err
+	}
+	if o.CompletedAt == nil && o.LessonsDone == 0 && o.LastLessonID == nil {
+		if o.waitsFor, err = enroll.First(r.Context(), q, user, course); err != nil {
+			return o, err
+		}
 	}
 	rows, err := q.MyLessons(r.Context(), store.MyLessonsParams{UserID: user, CourseID: course})
 	if err != nil {
-		return c, nil, err
+		return o, err
 	}
-	lessons := []myLesson{}
-	locked := false
+	o.lessons = []myLesson{}
+	locked := len(o.waitsFor) > 0
 	for _, l := range rows {
 		// What someone has completed stays open, even when new lessons were added before it.
-		lessons = append(lessons, myLesson{l.ID, l.ChapterTitle, l.Title, l.Kind, l.Done, locked && !l.Done})
-		if c.Ordered && !l.Done {
+		o.lessons = append(o.lessons, myLesson{l.ID, l.ChapterTitle, l.Title, l.Kind, l.Done, locked && !l.Done})
+		if o.Ordered && !l.Done {
 			locked = true
 		}
 	}
-	return c, lessons, nil
+	return o, nil
 }
 
 func (s *server) myCourse(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -72,21 +94,23 @@ func (s *server) myCourse(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	c, lessons, err := outline(r, s.q, u.ID, id)
+	o, err := readOutline(r, s.q, u.ID, id)
 	if err != nil {
 		return err
 	}
 	return reply(w, http.StatusOK, struct {
-		ID           int64      `json:"id"`
-		Title        string     `json:"title"`
-		Description  string     `json:"description"`
-		LastLessonID *int64     `json:"last_lesson_id"`
-		DueAt        *time.Time `json:"due_at"`
-		CompletedAt  *time.Time `json:"completed_at"`
-		Certificate  string     `json:"certificate"`
-		RenewBefore  *time.Time `json:"renew_before"`
-		Lessons      []myLesson `json:"lessons"`
-	}{c.ID, c.Title, c.Description, c.LastLessonID, c.DueAt, c.CompletedAt, c.Certificate, c.RenewBefore, lessons})
+		ID           int64           `json:"id"`
+		Title        string          `json:"title"`
+		Description  string          `json:"description"`
+		LastLessonID *int64          `json:"last_lesson_id"`
+		DueAt        *time.Time      `json:"due_at"`
+		CompletedAt  *time.Time      `json:"completed_at"`
+		Certificate  string          `json:"certificate"`
+		RenewBefore  *time.Time      `json:"renew_before"`
+		WaitsFor     []enroll.Course `json:"waits_for"`
+		Lessons      []myLesson      `json:"lessons"`
+	}{o.ID, o.Title, o.Description, o.LastLessonID, o.DueAt, o.CompletedAt, o.Certificate, o.RenewBefore,
+		append([]enroll.Course{}, o.waitsFor...), o.lessons})
 }
 
 // openLesson checks that the learner has the course and has reached the lesson.
@@ -98,13 +122,16 @@ func openLesson(r *http.Request, q *store.Queries, user int64) (course int64, le
 	if err != nil {
 		return
 	}
-	_, lessons, err := outline(r, q, user, course)
+	o, err := readOutline(r, q, user, course)
 	if err != nil {
 		return
 	}
-	for _, l := range lessons {
+	for _, l := range o.lessons {
 		if l.ID == id {
-			if l.Locked {
+			switch {
+			case l.Locked && len(o.waitsFor) > 0:
+				err = errCourseLocked
+			case l.Locked:
 				err = errLocked
 			}
 			return course, l, err

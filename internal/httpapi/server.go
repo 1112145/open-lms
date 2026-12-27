@@ -80,6 +80,7 @@ func (s *server) routes() []route {
 		{"POST", "/api/groups/{id}/members", needs(auth.ManageGroups), s.addMembers},
 		{"DELETE", "/api/groups/{id}/members/{user}", needs(auth.ManageGroups), s.removeMember},
 		{"DELETE", "/api/groups/{id}/courses/{course}", needs(auth.ManageGroups), s.removeGroupCourse},
+		{"DELETE", "/api/groups/{id}/paths/{path}", needs(auth.ManageGroups), s.removeGroupPath},
 
 		{"GET", "/api/people", needs(auth.EditCourses), s.findPeople},
 		{"GET", "/api/categories", needs(auth.EditCourses), s.listCategories},
@@ -98,6 +99,15 @@ func (s *server) routes() []route {
 		{"POST", "/api/courses/{id}/learners", needs(auth.EditCourses), s.assignCourse},
 		{"DELETE", "/api/courses/{id}/learners/{user}", needs(auth.EditCourses), s.unassign},
 
+		{"GET", "/api/paths", needs(auth.EditCourses), s.listPaths},
+		{"POST", "/api/paths", needs(auth.EditCourses), s.createPath},
+		{"GET", "/api/paths/{id}", needs(auth.EditCourses), s.getPath},
+		{"PUT", "/api/paths/{id}", needs(auth.EditCourses), s.updatePath},
+		{"DELETE", "/api/paths/{id}", needs(auth.EditCourses), s.deletePath},
+		{"GET", "/api/paths/{id}/learners", needs(auth.EditCourses), s.listPathLearners},
+		{"POST", "/api/paths/{id}/learners", needs(auth.EditCourses), s.assignPath},
+		{"DELETE", "/api/paths/{id}/learners/{user}", needs(auth.EditCourses), s.unassignPath},
+
 		{"POST", "/api/files", needs(auth.EditCourses), s.createFile},
 		{"PUT", "/api/files/{id}/content", needs(auth.EditCourses), s.saveFile},
 		{"POST", "/api/files/{id}/finish", needs(auth.EditCourses), s.finishFile},
@@ -115,6 +125,7 @@ func (s *server) routes() []route {
 		{"POST", "/api/my/attempts/{id}/submit", signedIn, s.submitAttempt},
 
 		{"GET", "/api/reports/courses", needs(auth.EditCourses), s.courseReport},
+		{"GET", "/api/reports/paths", needs(auth.EditCourses), s.pathReport},
 		{"GET", "/api/reports/people", needs(auth.ViewReports), s.peopleReport},
 		{"GET", "/api/reports/groups", needs(auth.ViewReports), s.groupReport},
 		{"GET", "/api/reports/export", needs(auth.EditCourses), s.exportReport},
@@ -267,6 +278,9 @@ var (
 	errLocked           = apiError{http.StatusForbidden, "lesson_locked"}
 	errBadPicture       = apiError{http.StatusBadRequest, "bad_picture"}
 	errTemplateInUse    = apiError{http.StatusConflict, "template_in_use"}
+	errRequiresLoop     = apiError{http.StatusConflict, "requires_loop"}
+	errCourseLocked     = apiError{http.StatusForbidden, "course_locked"}
+	errEmptyPath        = apiError{http.StatusConflict, "path_empty"}
 )
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

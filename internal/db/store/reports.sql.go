@@ -205,7 +205,10 @@ WHERE u.branch_id = $1 AND (e.user_id, e.course_id) > ($2::bigint, $3::bigint)
   AND ($6::bigint IS NULL OR e.user_id = $6)
   AND ($7::bigint[] IS NULL OR e.user_id = ANY($7))
   AND ($8::bigint IS NULL OR e.user_id IN (SELECT m.user_id FROM group_members m WHERE m.group_id = $8))
-ORDER BY e.user_id, e.course_id LIMIT $9
+  AND ($9::bigint IS NULL OR (
+    e.user_id IN (SELECT p.user_id FROM path_enrollments p WHERE p.path_id = $9)
+    AND e.course_id IN (SELECT k.course_id FROM path_courses k WHERE k.path_id = $9)))
+ORDER BY e.user_id, e.course_id LIMIT $10
 `
 
 type ExportEnrollmentsParams struct {
@@ -217,6 +220,7 @@ type ExportEnrollmentsParams struct {
 	UserID      *int64
 	UserIds     []int64
 	GroupID     *int64
+	PathID      *int64
 	MaxRows     int32
 }
 
@@ -245,6 +249,7 @@ func (q *Queries) ExportEnrollments(ctx context.Context, arg ExportEnrollmentsPa
 		arg.UserID,
 		arg.UserIds,
 		arg.GroupID,
+		arg.PathID,
 		arg.MaxRows,
 	)
 	if err != nil {

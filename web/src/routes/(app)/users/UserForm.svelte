@@ -3,8 +3,9 @@
   import { Action } from '#lib/action.svelte.ts';
   import { api, roles, type User } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
+  import { type Choice, findPeople } from '#lib/find.ts';
   import { formatTime, i18n, t } from '#lib/i18n.svelte.ts';
-  import PeoplePicker, { type Choice } from '#lib/PeoplePicker.svelte';
+  import Picker from '#lib/Picker.svelte';
 
   type Props = { user: User | null; onsaved: (user: User) => void; onclose: () => void };
   let { user, onsaved, onclose }: Props = $props();
@@ -67,7 +68,7 @@
         {#each roles as role (role)}<option value={role}>{t(role)}</option>{/each}
       </select>
     </label>
-    <PeoplePicker label={t('manager')} limit={1} bind:chosen={form.manager} />
+    <Picker label={t('manager')} hint={t('assign_hint')} find={findPeople} limit={1} bind:chosen={form.manager} />
     {#if user}
       <label class="flex items-center gap-2">
         <input type="checkbox" class="size-4 accent-brand" bind:checked={form.enabled} />{t('can_sign_in')}

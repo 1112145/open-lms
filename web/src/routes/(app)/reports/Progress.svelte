@@ -5,7 +5,7 @@
   import { t } from '#lib/i18n.svelte.ts';
   import ProgressTable, { type ProgressRow } from '#lib/ProgressTable.svelte';
 
-  let { by }: { by: 'courses' | 'people' | 'groups' } = $props();
+  let { by }: { by: 'courses' | 'paths' | 'people' | 'groups' } = $props();
 
   type Page = { rows: ProgressRow[]; next: number | null };
   let list = $state<Page>();
@@ -18,7 +18,7 @@
     });
   onMount(() => void load());
 
-  let filter = $derived({ courses: 'course', people: 'user', groups: 'group' }[by]);
+  let filter = $derived({ courses: 'course', paths: 'path', people: 'user', groups: 'group' }[by]);
 </script>
 
 <p class="mt-5 flex flex-wrap gap-x-5 gap-y-2">

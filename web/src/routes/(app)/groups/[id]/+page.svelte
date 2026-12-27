@@ -4,8 +4,9 @@
   import { api, type GroupDetail } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
   import { brand } from '#lib/brand.svelte.ts';
+  import { type Choice, findPeople } from '#lib/find.ts';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
-  import PeoplePicker, { type Choice } from '#lib/PeoplePicker.svelte';
+  import Picker from '#lib/Picker.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -63,7 +64,7 @@
   <Dialog title={t(open === 'add' ? 'add_members' : 'rename')} onclose={() => (open = null)}>
     <form class="mt-5 space-y-4" onsubmit={open === 'add' ? add : rename}>
       {#if open === 'add'}
-        <PeoplePicker label={t('members')} bind:chosen />
+        <Picker label={t('members')} hint={t('assign_hint')} find={findPeople} bind:chosen />
       {:else}
         <label class="block">{t('group_name')}<input class="field" maxlength="200" required bind:value={name} /></label>
       {/if}
@@ -105,24 +106,28 @@
   {/if}
 </section>
 
-{#if group.courses.length}
-  <section class="mt-8">
-    <h2 class="text-lg font-semibold">{t('courses')}</h2>
-    <p class="text-stone-600">{t('group_courses_hint')}</p>
-    <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
-      {#each group.courses as course (course.id)}
-        <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-          <a class="grow text-brand-dark underline underline-offset-2" href="/courses/{course.id}">{course.title}</a>
-          {#if course.due_at}
-            <span class="text-sm text-stone-600">{t('due', { date: formatDate(course.due_at) })}</span>
-          {/if}
-          <button
-            class="link"
-            aria-label="{t('remove')}: {course.title}"
-            onclick={() => change(() => api('DELETE', `${path}/courses/${course.id}`))}>{t('remove')}</button
-          >
-        </li>
-      {/each}
-    </ul>
-  </section>
-{/if}
+{#snippet given(kind: 'courses' | 'paths', hint: string, items: { id: number; name: string; due_at: string | null }[])}
+  {#if items.length}
+    <section class="mt-8">
+      <h2 class="text-lg font-semibold">{t(kind)}</h2>
+      <p class="text-stone-600">{hint}</p>
+      <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+        {#each items as item (item.id)}
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+            <a class="grow text-brand-dark underline underline-offset-2" href="/{kind}/{item.id}">{item.name}</a>
+            {#if item.due_at}
+              <span class="text-sm text-stone-600">{t('due', { date: formatDate(item.due_at) })}</span>
+            {/if}
+            <button
+              class="link"
+              aria-label="{t('remove')}: {item.name}"
+              onclick={() => change(() => api('DELETE', `${path}/${kind}/${item.id}`))}>{t('remove')}</button
+            >
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+{/snippet}
+{@render given('paths', t('group_paths_hint'), group.paths)}
+{@render given('courses', t('group_courses_hint'), group.courses.map((c) => ({ ...c, name: c.title })))}

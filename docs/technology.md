@@ -71,6 +71,8 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Every administrator change is logged in the same transaction as the change, so neither can exist without the other.
 - An import saves everybody or nobody. People who already have an account are left as they are.
 - The site works on every domain that leads to it. The domain in the settings only decides which address links in emails have.
+- Someone who gets a course also gets the courses that it requires. A course waits only for courses that the learner has and has not completed, and a course that has been started stays open, so later changes never lock anybody out.
+- Changes to a learning path also reach the people who have not completed it. They get the new courses and lose those that they have not started.
 - An administrator can create the link that lets someone choose a password, because email does not always arrive. The log shows who created a link and for whom.
 
 ## Build pipeline

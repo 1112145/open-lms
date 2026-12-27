@@ -32,8 +32,10 @@ WHERE m.group_id = @group_id AND u.id > @after_id ORDER BY u.id LIMIT @max_rows;
 SELECT c.id, c.title, g.due_at FROM group_courses g JOIN courses c ON c.id = g.course_id
 WHERE g.group_id = @group_id ORDER BY c.title;
 
--- name: AddGroupMembers :exec
-INSERT INTO group_members (group_id, user_id) SELECT @group_id, unnest(@user_ids::bigint[]) ON CONFLICT DO NOTHING;
+-- name: AddGroupMembers :many
+-- Returns only the people who were not in the group yet.
+INSERT INTO group_members (group_id, user_id) SELECT @group_id, unnest(@user_ids::bigint[])
+ON CONFLICT DO NOTHING RETURNING user_id;
 
 -- name: RemoveGroupMember :execrows
 DELETE FROM group_members WHERE group_id = @group_id AND user_id = @user_id;
@@ -52,22 +54,31 @@ DELETE FROM group_courses WHERE group_id = @group_id AND course_id = @course_id;
 SELECT title FROM courses WHERE id = @id;
 
 -- name: Enroll :many
--- Returns only the people who did not have the course yet. Progress from an earlier
--- assignment counts again.
-INSERT INTO enrollments (user_id, course_id, due_at, lessons_done, completed_at)
-SELECT u.id, c.id, sqlc.narg('due_at'), d.done,
-  CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END
-FROM unnest(@user_ids::bigint[]) AS u(id) CROSS JOIN courses c
-CROSS JOIN LATERAL (
-  SELECT count(*)::int AS done, max(p.completed_at) AS last
-  FROM lesson_progress p JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
-  WHERE p.user_id = u.id AND p.course_id = c.id
-) d
-WHERE c.id = @course_id
-ON CONFLICT (user_id, course_id) DO NOTHING RETURNING user_id;
+-- Gives the course to those of these people who do not have it, and returns them. It is due
+-- together with the path or the course that it is needed for, unless that day is over. Progress
+-- from an earlier assignment counts again.
+WITH added AS (
+  INSERT INTO enrollments (user_id, course_id, path_id, due_at, lessons_done, completed_at)
+  SELECT u.id, c.id, p.path_id,
+    coalesce(CASE WHEN p.due_at > now() THEN p.due_at END, CASE WHEN n.due_at > now() THEN n.due_at END, sqlc.narg('due_at')::timestamptz) AS due_at,
+    d.done, CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END AS completed_at
+  FROM unnest(@user_ids::bigint[]) AS u(id) CROSS JOIN courses c
+  LEFT JOIN path_enrollments p ON p.user_id = u.id AND p.path_id = sqlc.narg('path_id')::bigint
+  LEFT JOIN enrollments n ON n.user_id = u.id AND n.course_id = sqlc.narg('needed_by')::bigint
+  CROSS JOIN LATERAL (
+    SELECT count(*)::int AS done, max(p.completed_at) AS last
+    FROM lesson_progress p JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
+    WHERE p.user_id = u.id AND p.course_id = c.id
+  ) d
+  WHERE c.id = @course_id
+  ON CONFLICT (user_id, course_id) DO NOTHING RETURNING user_id, completed_at
+)
+SELECT a.user_id, u.name, (a.completed_at IS NOT NULL)::boolean AS completed
+FROM added a JOIN users u ON u.id = a.user_id ORDER BY a.user_id;
 
 -- name: SetDueDate :exec
-UPDATE enrollments SET due_at = sqlc.narg('due_at')
+-- The course no longer depends on the path that gave it to them.
+UPDATE enrollments SET due_at = sqlc.narg('due_at'), path_id = NULL
 WHERE course_id = @course_id AND user_id = ANY(@user_ids::bigint[]);
 
 -- name: Unenroll :execrows

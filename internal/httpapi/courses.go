@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -143,6 +144,11 @@ type lessonItem struct {
 	Kind  string `json:"kind"`
 }
 
+type courseRef struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
 type chapterItem struct {
 	ID      int64        `json:"id"`
 	Title   string       `json:"title"`
@@ -174,15 +180,28 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		Ordered     bool   `json:"ordered"`
 		// CertificateID is the template of the certificate, which is valid for ValidMonths or
 		// does not expire. The course is assigned again ReassignDays before that, or never.
-		CertificateID *int64     `json:"certificate_id"`
-		ValidMonths   *int32     `json:"valid_months"`
-		ReassignDays  *int32     `json:"reassign_days"`
-		PublishedAt   *time.Time `json:"published_at"`
+		CertificateID *int64 `json:"certificate_id"`
+		ValidMonths   *int32 `json:"valid_months"`
+		ReassignDays  *int32 `json:"reassign_days"`
+		// Requires are the courses that have to be completed first.
+		Requires []courseRef `json:"requires"`
+		// DueDays is how many days people have when no due date is given, or null.
+		DueDays     *int32     `json:"due_days"`
+		PublishedAt *time.Time `json:"published_at"`
 		// Changed is true when learners do not see the latest version yet.
 		Changed  bool          `json:"changed"`
 		Chapters []chapterItem `json:"chapters"`
-	}{c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, c.PublishedAt,
-		c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), []chapterItem{}}
+	}{c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, []courseRef{}, c.DueDays,
+		c.PublishedAt, c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), []chapterItem{}}
+	if len(c.Requires) > 0 {
+		rows, err := s.q.CourseTitles(r.Context(), c.Requires)
+		if err != nil {
+			return err
+		}
+		for _, k := range rows {
+			out.Requires = append(out.Requires, courseRef(k))
+		}
+	}
 	if c.CategoryID != nil {
 		if out.Category, err = s.q.CategoryName(r.Context(), *c.CategoryID); err != nil {
 			return err
@@ -200,6 +219,33 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 	return reply(w, http.StatusOK, out)
 }
 
+// usable checks the courses that someone chose for a path or as a requirement. They must be
+// published, and it must be possible for this person to assign them. What was chosen before may
+// stay.
+func usable(ctx context.Context, q *store.Queries, u store.User, ids, before []int64) error {
+	rows, err := q.CoursesInBranch(ctx, store.CoursesInBranchParams{Ids: ids, BranchID: u.BranchID})
+	if err != nil {
+		return err
+	}
+	if len(rows) != len(ids) {
+		return errNotFound
+	}
+	for _, c := range rows {
+		if slices.Contains(before, c.ID) {
+			continue
+		}
+		if c.OwnerID != u.ID && !auth.Role(u.Role).Can(auth.EditAnyCourses) {
+			return errNotFound
+		}
+		if c.PublishedAt == nil {
+			return errNotPublished
+		}
+	}
+	return nil
+}
+
+func validDays(days *int32) bool { return days == nil || *days >= 1 && *days <= 3650 }
+
 func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.User) error {
 	c, err := s.editable(r, u)
 	if err != nil {
@@ -211,6 +257,8 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		CertificateID                optional[int64] `json:"certificate_id"`
 		ValidMonths                  optional[int32] `json:"valid_months"`
 		ReassignDays                 optional[int32] `json:"reassign_days"`
+		RequireIDs                   *[]int64        `json:"require_ids"`
+		DueDays                      optional[int32] `json:"due_days"`
 	}](r)
 	if err != nil {
 		return err
@@ -247,8 +295,31 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	if d, m := in.ReassignDays.Value, in.ValidMonths.Value; d != nil && (*d < 0 || m != nil && *d >= *m*28) {
 		return errInvalid
 	}
-	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
+	if !in.DueDays.Given {
+		in.DueDays.Value = c.DueDays
+	}
+	requires := c.Requires
+	if in.RequireIDs != nil {
+		requires = append([]int64{}, unique(*in.RequireIDs)...)
+	}
+	if !validDays(in.DueDays.Value) || len(requires) > 50 {
+		return errInvalid
+	}
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		if len(requires) > 0 {
+			// Otherwise two courses could be made to require each other at the same moment.
+			if err := q.LockBranch(r.Context(), u.BranchID); err != nil {
+				return err
+			}
+			if err := usable(r.Context(), q, u, requires, c.Requires); err != nil {
+				return err
+			}
+			if loop, err := q.RequiresLoop(r.Context(), store.RequiresLoopParams{ID: c.ID, Requires: requires}); err != nil {
+				return err
+			} else if loop {
+				return errRequiresLoop
+			}
+		}
 		var categoryID *int64
 		if category != "" {
 			id, err := q.EnsureCategory(r.Context(), store.EnsureCategoryParams{BranchID: c.BranchID, Name: category})
@@ -259,7 +330,8 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 		}
 		if err := q.UpdateCourse(r.Context(), store.UpdateCourseParams{ID: c.ID, Title: title,
 			Description: strings.TrimSpace(*in.Description), Ordered: *in.Ordered, CategoryID: categoryID,
-			CertificateID: in.CertificateID.Value, ValidMonths: in.ValidMonths.Value, ReassignDays: in.ReassignDays.Value}); err != nil {
+			CertificateID: in.CertificateID.Value, ValidMonths: in.ValidMonths.Value, ReassignDays: in.ReassignDays.Value,
+			Requires: requires, DueDays: in.DueDays.Value}); err != nil {
 			return err
 		}
 		return q.DeleteEmptyCategories(r.Context(), c.BranchID)
@@ -399,7 +471,8 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 	}
 	ctx := r.Context()
 	err = s.change(r, func(q *store.Queries, changes *enroll.Changes) error {
-		if _, err := q.LockCourse(ctx, c.ID); err != nil {
+		before, err := q.LockCourse(ctx, c.ID)
+		if err != nil {
 			return err
 		}
 		incomplete, err := q.IncompleteLessons(ctx, c.ID)
@@ -430,14 +503,19 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 		if err := q.MarkPublished(ctx, store.MarkPublishedParams{ID: c.ID, LessonCount: int32(n)}); err != nil {
 			return err
 		}
-		if err := q.RecountProgress(ctx, store.RecountProgressParams{CourseID: c.ID, LessonCount: int32(n)}); err != nil {
+		done, err := q.RecountProgress(ctx, store.RecountProgressParams{CourseID: c.ID, LessonCount: int32(n)})
+		if err != nil {
 			return err
 		}
+		changes.Completed(c.ID, done)
 		// The course may have a certificate only now.
 		if err := changes.IssueCertificates(ctx, c.ID, learners); err != nil {
 			return err
 		}
-		return logEvent(ctx, q, u, "course.published", c.Title, nil)
+		if err := logEvent(ctx, q, u, "course.published", c.Title, nil); err != nil {
+			return err
+		}
+		return changes.Require(ctx, c.ID, before.PublishedRequires)
 	})
 	if err != nil {
 		return err

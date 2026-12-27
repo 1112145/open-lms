@@ -84,6 +84,10 @@ type Course struct {
 	PublishedValidMonths   *int32
 	ReassignDays           *int32
 	PublishedReassignDays  *int32
+	Requires               []int64
+	DueDays                *int32
+	PublishedRequires      []int64
+	PublishedDueDays       *int32
 }
 
 type Enrollment struct {
@@ -95,6 +99,7 @@ type Enrollment struct {
 	LastLessonID *int64
 	CompletedAt  *time.Time
 	RemindedOn   pgtype.Date
+	PathID       *int64
 }
 
 type Event struct {
@@ -137,6 +142,12 @@ type GroupMember struct {
 	UserID  int64
 }
 
+type GroupPath struct {
+	GroupID int64
+	PathID  int64
+	DueAt   *time.Time
+}
+
 type Lesson struct {
 	ID        int64
 	CourseID  int64
@@ -163,6 +174,30 @@ type PasswordToken struct {
 	UserID    int64
 	CreatedAt time.Time
 	ExpiresAt time.Time
+}
+
+type Path struct {
+	ID          int64
+	BranchID    int64
+	OwnerID     int64
+	Name        string
+	Description string
+	Ordered     bool
+	DueDays     *int32
+}
+
+type PathCourse struct {
+	PathID   int64
+	CourseID int64
+	Position int32
+}
+
+type PathEnrollment struct {
+	UserID      int64
+	PathID      int64
+	AssignedAt  time.Time
+	DueAt       *time.Time
+	CompletedAt *time.Time
 }
 
 type PublishedLesson struct {

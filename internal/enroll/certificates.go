@@ -2,8 +2,6 @@ package enroll
 
 import (
 	"context"
-	"encoding/json"
-	"time"
 
 	"github.com/1112145/open-lms/internal/db/store"
 )
@@ -38,28 +36,4 @@ func (c *Changes) Renew(ctx context.Context, course int64) error {
 		return err
 	}
 	return c.tell(ctx, course, ids)
-}
-
-// endOfDay returns the end of the day that is so many days from now, as a due date.
-func (c *Changes) endOfDay(days int) time.Time {
-	y, m, d := time.Now().In(c.loc).Date()
-	return time.Date(y, m, d+days, 23, 59, 59, 0, c.loc)
-}
-
-// Affected says how many people a change concerns and names them, or the groups they are in.
-// The list ends early, because an import can have thousands of people.
-func Affected(count int, names []string) map[string]any {
-	if len(names) > 20 {
-		names = append(names[:20:20], "…")
-	}
-	return map[string]any{"count": count, "names": names}
-}
-
-// logAutomatic records something that nobody did by hand. Such an event has no actor.
-func (c *Changes) logAutomatic(ctx context.Context, branch int64, action, target string, details map[string]any) error {
-	b, err := json.Marshal(details)
-	if err != nil {
-		return err
-	}
-	return c.Q.LogEvent(ctx, store.LogEventParams{BranchID: branch, Action: action, TargetName: target, Details: b})
 }

@@ -17,12 +17,10 @@ func (s *server) tx(r *http.Request, work func(q *store.Queries, tx pgx.Tx) erro
 	return pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error { return work(s.q.WithTx(tx), tx) })
 }
 
-// change is a transaction in which people may receive or complete courses.
+// change is a transaction in which people may receive or complete courses. The work can run
+// again from the start, so it must not add to variables outside of it.
 func (s *server) change(r *http.Request, work func(q *store.Queries, c *enroll.Changes) error) error {
-	return pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-		c := enroll.In(tx, s.jobs, s.cfg.Location)
-		return work(c.Q, c)
-	})
+	return enroll.Run(r.Context(), s.pool, s.jobs, s.cfg.Location, func(c *enroll.Changes) error { return work(c.Q, c) })
 }
 
 type details map[string]any

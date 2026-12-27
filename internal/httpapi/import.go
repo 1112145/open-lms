@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"maps"
@@ -8,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/riverqueue/river"
 
@@ -198,7 +198,8 @@ func (s *server) importUsers(w http.ResponseWriter, r *http.Request, u store.Use
 		Saved    bool            `json:"saved"`
 		Problems []importProblem `json:"problems"`
 	}{}
-	err = s.tx(r, func(q *store.Queries, tx pgx.Tx) error {
+	err = s.change(r, func(q *store.Queries, c *enroll.Changes) error {
+		people, problems := slices.Clone(people), slices.Clone(problems)
 		var emails []string
 		managers := store.SetManagersParams{BranchID: u.BranchID}
 		for _, p := range people {
@@ -238,7 +239,7 @@ func (s *server) importUsers(w http.ResponseWriter, r *http.Request, u store.Use
 			return nil
 		}
 		if len(people) > 0 {
-			if err := s.saveImport(r, q, tx, u, people); err != nil {
+			if err := saveImport(ctx, q, c, u, people); err != nil {
 				return err
 			}
 		}
@@ -255,12 +256,11 @@ func (s *server) importUsers(w http.ResponseWriter, r *http.Request, u store.Use
 	if err != nil {
 		return err
 	}
-	out.Saved = r.URL.Query().Get("preview") == "" && len(problems) == 0
+	out.Saved = r.URL.Query().Get("preview") == "" && len(out.Problems) == 0
 	return reply(w, http.StatusOK, out)
 }
 
-func (s *server) saveImport(r *http.Request, q *store.Queries, tx pgx.Tx, u store.User, people []importRow) error {
-	ctx := r.Context()
+func saveImport(ctx context.Context, q *store.Queries, c *enroll.Changes, u store.User, people []importRow) error {
 	users := store.CreateUsersParams{BranchID: u.BranchID}
 	var emails []river.InsertManyParams
 	for _, p := range people {
@@ -275,8 +275,8 @@ func (s *server) saveImport(r *http.Request, q *store.Queries, tx pgx.Tx, u stor
 		return err
 	}
 	ids := map[string]int64{}
-	for _, c := range created {
-		ids[c.Email] = c.ID
+	for _, n := range created {
+		ids[n.Email] = n.ID
 	}
 	members := map[string][]int64{}
 	for _, p := range people {
@@ -296,11 +296,11 @@ func (s *server) saveImport(r *http.Request, q *store.Queries, tx pgx.Tx, u stor
 		if err != nil {
 			return err
 		}
-		if err := enroll.In(tx, s.jobs, s.cfg.Location).JoinGroup(ctx, group, unique(members[name])); err != nil {
+		if err := c.JoinGroup(ctx, group, unique(members[name])); err != nil {
 			return err
 		}
 	}
-	if _, err := s.jobs.InsertManyTx(ctx, tx, emails); err != nil {
+	if err := c.Queue(ctx, emails); err != nil {
 		return err
 	}
 	return logEvent(ctx, q, u, "user.imported", "", enroll.Affected(len(people), users.Names))

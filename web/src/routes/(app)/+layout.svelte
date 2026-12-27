@@ -17,8 +17,12 @@
     ...(data.me.permissions.includes('settings.manage') ? [{ href: '/settings', label: t('settings') }] : []),
   ]);
 
-  const here = (href: string) =>
-    href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+  function here(href: string): boolean {
+    const path = page.url.pathname;
+    if (href === '/') return path === '/';
+    // Learning paths are a tab next to the courses.
+    return path.startsWith(href) || (href === '/courses' && path.startsWith('/paths'));
+  }
 </script>
 
 <header class="border-b border-stone-300 bg-white">

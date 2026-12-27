@@ -85,10 +85,15 @@ func (s *server) teamMember(w http.ResponseWriter, r *http.Request, u store.User
 		CompletedAt *time.Time `json:"completed_at"`
 		Certificate string     `json:"certificate"`
 	}
+	paths, err := s.q.MyPaths(r.Context(), id)
+	if err != nil {
+		return err
+	}
 	out := struct {
 		person
 		Courses []course `json:"courses"`
-	}{person{p.ID, p.Name, p.Email}, []course{}}
+		Paths   []myPath `json:"paths"`
+	}{person{p.ID, p.Name, p.Email}, []course{}, myPaths(paths)}
 	for _, c := range rows {
 		out.Courses = append(out.Courses, course{c.ID, c.Title, c.LessonCount, c.LessonsDone, c.DueAt, c.CompletedAt, c.Certificate})
 	}

@@ -63,8 +63,6 @@ func (c *Changes) CompleteLesson(ctx context.Context, user, course, lesson int64
 	if err != nil || !completed {
 		return err
 	}
-	if err := c.IssueCertificates(ctx, course, []int64{user}); err != nil {
-		return err
-	}
+	c.Completed(course, []int64{user})
 	return c.Q.LogCompletion(ctx, store.LogCompletionParams{UserID: user, CourseID: course})
 }

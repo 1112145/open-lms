@@ -47,7 +47,7 @@ func (q *Queries) CopyDraftLessons(ctx context.Context, courseID int64) (int64, 
 }
 
 const courseInBranch = `-- name: CourseInBranch :one
-SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count, published_category, certificate_id, valid_months, published_certificate_id, published_valid_months, reassign_days, published_reassign_days FROM courses WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count, published_category, certificate_id, valid_months, published_certificate_id, published_valid_months, reassign_days, published_reassign_days, requires, due_days, published_requires, published_due_days FROM courses WHERE id = $1 AND branch_id = $2
 `
 
 type CourseInBranchParams struct {
@@ -81,6 +81,10 @@ func (q *Queries) CourseInBranch(ctx context.Context, arg CourseInBranchParams) 
 		&i.PublishedValidMonths,
 		&i.ReassignDays,
 		&i.PublishedReassignDays,
+		&i.Requires,
+		&i.DueDays,
+		&i.PublishedRequires,
+		&i.PublishedDueDays,
 	)
 	return i, err
 }
@@ -418,18 +422,27 @@ func (q *Queries) ListLessons(ctx context.Context, courseID int64) ([]ListLesson
 }
 
 const lockCourse = `-- name: LockCourse :one
-SELECT branch_id, published_title FROM courses WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, branch_id, published_title, published_requires, published_due_days FROM courses WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type LockCourseRow struct {
-	BranchID       int64
-	PublishedTitle string
+	ID                int64
+	BranchID          int64
+	PublishedTitle    string
+	PublishedRequires []int64
+	PublishedDueDays  *int32
 }
 
 func (q *Queries) LockCourse(ctx context.Context, id int64) (LockCourseRow, error) {
 	row := q.db.QueryRow(ctx, lockCourse, id)
 	var i LockCourseRow
-	err := row.Scan(&i.BranchID, &i.PublishedTitle)
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.PublishedTitle,
+		&i.PublishedRequires,
+		&i.PublishedDueDays,
+	)
 	return i, err
 }
 
@@ -463,7 +476,8 @@ UPDATE courses SET published_at = now(), published_title = title, published_desc
   published_ordered = ordered, published_lesson_count = $1,
   published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), ''),
   published_certificate_id = certificate_id, published_valid_months = valid_months,
-  published_reassign_days = CASE WHEN valid_months IS NOT NULL THEN reassign_days END
+  published_reassign_days = CASE WHEN valid_months IS NOT NULL THEN reassign_days END,
+  published_requires = requires, published_due_days = due_days
 WHERE courses.id = $2
 `
 
@@ -498,17 +512,21 @@ func (q *Queries) MoveLesson(ctx context.Context, arg MoveLessonParams) error {
 	return err
 }
 
-const recountProgress = `-- name: RecountProgress :exec
-UPDATE enrollments e SET lessons_done = d.done,
-  completed_at = coalesce(e.completed_at, CASE WHEN d.done >= $1::int THEN now() END)
-FROM (
-  SELECT en.user_id, count(l.lesson_id)::int AS done
-  FROM enrollments en
-  LEFT JOIN lesson_progress p ON p.user_id = en.user_id AND p.course_id = en.course_id
-  LEFT JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
-  WHERE en.course_id = $2 GROUP BY en.user_id
-) d
-WHERE e.course_id = $2 AND e.user_id = d.user_id
+const recountProgress = `-- name: RecountProgress :many
+WITH counted AS (
+  UPDATE enrollments e SET lessons_done = d.done,
+    completed_at = coalesce(e.completed_at, CASE WHEN d.done >= $1::int THEN now() END)
+  FROM (
+    SELECT en.user_id, en.completed_at, count(l.lesson_id)::int AS done
+    FROM enrollments en
+    LEFT JOIN lesson_progress p ON p.user_id = en.user_id AND p.course_id = en.course_id
+    LEFT JOIN published_lessons l ON l.course_id = p.course_id AND l.lesson_id = p.lesson_id
+    WHERE en.course_id = $2 GROUP BY en.user_id, en.completed_at
+  ) d
+  WHERE e.course_id = $2 AND e.user_id = d.user_id
+  RETURNING e.user_id, (e.completed_at IS NOT NULL AND d.completed_at IS NULL)::boolean AS completed
+)
+SELECT user_id FROM counted WHERE completed
 `
 
 type RecountProgressParams struct {
@@ -517,10 +535,26 @@ type RecountProgressParams struct {
 }
 
 // After publishing, counts completed lessons again, because lessons may have been added or
-// removed. Someone who has completed the course stays completed.
-func (q *Queries) RecountProgress(ctx context.Context, arg RecountProgressParams) error {
-	_, err := q.db.Exec(ctx, recountProgress, arg.LessonCount, arg.CourseID)
-	return err
+// removed. Someone who has completed the course stays completed. Returns the people who have
+// completed it only because of the change.
+func (q *Queries) RecountProgress(ctx context.Context, arg RecountProgressParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, recountProgress, arg.LessonCount, arg.CourseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const searchCourses = `-- name: SearchCourses :many
@@ -618,8 +652,8 @@ func (q *Queries) UpdateChapter(ctx context.Context, arg UpdateChapterParams) (i
 const updateCourse = `-- name: UpdateCourse :exec
 UPDATE courses SET title = $1, description = $2, ordered = $3,
   category_id = $4, certificate_id = $5, valid_months = $6,
-  reassign_days = $7, updated_at = now()
-WHERE id = $8
+  reassign_days = $7, requires = $8, due_days = $9, updated_at = now()
+WHERE id = $10
 `
 
 type UpdateCourseParams struct {
@@ -630,6 +664,8 @@ type UpdateCourseParams struct {
 	CertificateID *int64
 	ValidMonths   *int32
 	ReassignDays  *int32
+	Requires      []int64
+	DueDays       *int32
 	ID            int64
 }
 
@@ -642,6 +678,8 @@ func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) erro
 		arg.CertificateID,
 		arg.ValidMonths,
 		arg.ReassignDays,
+		arg.Requires,
+		arg.DueDays,
 		arg.ID,
 	)
 	return err

@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/certificate"
 	"github.com/1112145/open-lms/internal/enroll"
@@ -227,9 +225,7 @@ func TestRenewACertificate(t *testing.T) {
 	}
 	renew := func() {
 		t.Helper()
-		if err := pgx.BeginFunc(t.Context(), f.a.pool, func(tx pgx.Tx) error {
-			return enroll.In(tx, queue, time.UTC).Renew(t.Context(), 1)
-		}); err != nil {
+		if err := enroll.Run(t.Context(), f.a.pool, queue, time.UTC, func(c *enroll.Changes) error { return c.Renew(t.Context(), 1) }); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -122,7 +122,8 @@ SELECT c.id, c.published_title AS title, c.published_description AS description,
   e.lessons_done, e.due_at, e.completed_at, c.published_category AS category,
   coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
     AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate,
-  r.expires_at AS renew_before
+  r.expires_at AS renew_before, e.path_id, c.published_requires AS requires,
+  (e.lessons_done > 0 OR e.last_lesson_id IS NOT NULL)::boolean AS started
 FROM enrollments e JOIN courses c ON c.id = e.course_id
 LEFT JOIN certificates r ON r.user_id = e.user_id AND r.course_id = e.course_id AND r.renewed_at = e.assigned_at
 WHERE e.user_id = $1 AND c.published_at IS NOT NULL
@@ -140,6 +141,9 @@ type MyCoursesRow struct {
 	Category    string
 	Certificate string
 	RenewBefore *time.Time
+	PathID      *int64
+	Requires    []int64
+	Started     bool
 }
 
 // renew_before is set when the course was assigned again because a certificate expires then.
@@ -163,6 +167,9 @@ func (q *Queries) MyCourses(ctx context.Context, userID int64) ([]MyCoursesRow, 
 			&i.Category,
 			&i.Certificate,
 			&i.RenewBefore,
+			&i.PathID,
+			&i.Requires,
+			&i.Started,
 		); err != nil {
 			return nil, err
 		}

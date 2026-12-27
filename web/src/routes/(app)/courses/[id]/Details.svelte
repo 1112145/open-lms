@@ -3,7 +3,9 @@
   import { goto } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api, errorText, type Course } from '#lib/api.ts';
+  import { type Choice, findCourses } from '#lib/find.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import Picker from '#lib/Picker.svelte';
 
   let { course, onchange }: { course: Course; onchange: (course: Course) => void } = $props();
 
@@ -16,17 +18,21 @@
       certificate_id: course.certificate_id,
       valid_months: course.valid_months,
       reassign_days: course.reassign_days,
+      due_days: course.due_days,
     })),
   );
+  let requires = $state(untrack(() => course.requires.map((c): Choice => ({ type: 'course', id: c.id, name: c.title, detail: '' }))));
   let saved = $state(false);
   const action = new Action();
   const categories = api<{ categories: string[] }>('GET', '/api/categories').catch(() => ({ categories: [] }));
   const templates = api<{ templates: { id: number; name: string }[] }>('GET', '/api/certificate-templates').then((r) => r.templates);
 
+  const findOthers = async (query: string) => (await findCourses(query)).filter((c) => c.id !== course.id);
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     saved = await action.run(async () => {
-      await api('PUT', `/api/courses/${course.id}`, form);
+      await api('PUT', `/api/courses/${course.id}`, { ...form, require_ids: requires.map((c) => c.id) });
       onchange(await api<Course>('GET', `/api/courses/${course.id}`));
     });
   }
@@ -56,6 +62,16 @@
   <label class="flex items-center gap-2">
     <input type="checkbox" class="size-4 accent-brand" bind:checked={form.ordered} />{t('ordered')}
   </label>
+  <div>
+    <Picker label={t('requires')} hint={t('find_course')} find={findOthers} bind:chosen={requires} />
+    <p class="mt-1 text-sm text-stone-600">{t('requires_hint')}</p>
+  </div>
+  <div>
+    <label class="block">{t('due_days')}
+      <input class="field" type="number" min="1" max="3650" aria-describedby="due-hint" bind:value={form.due_days} />
+    </label>
+    <p id="due-hint" class="mt-1 text-sm text-stone-600">{t('due_days_hint')}</p>
+  </div>
   {#await templates then list}
     <div>
       <label class="block">{t('certificate')}
