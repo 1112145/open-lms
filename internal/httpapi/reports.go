@@ -153,7 +153,7 @@ func (s *server) exportReport(w http.ResponseWriter, r *http.Request, u store.Us
 
 func (s *server) sendReport(w http.ResponseWriter, r *http.Request, u store.User, name string, p store.ExportEnrollmentsParams) error {
 	// Read before writing anything, so that a failing query still gives a proper error.
-	rows, err := s.q.ExportEnrollments(r.Context(), p)
+	rows, err := s.reports.ExportEnrollments(r.Context(), p)
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,8 @@ func (s *server) writeReport(r *http.Request, u store.User, out *sheet.Writer, p
 		[]string{"Họ tên", "Email", "Khóa học", "Bài đã học", "Tổng số bài", "Trạng thái", "Ngày giao", "Hạn", "Ngày hoàn thành"})); err != nil {
 		return err
 	}
-	states := pick(u, []string{"Not started", "In progress", "Completed", "Overdue"}, []string{"Chưa học", "Đang học", "Đã hoàn thành", "Quá hạn"})
+	states := pick(u, []string{"Not started", "In progress", "Completed", "Overdue", "Waiting for a grade"},
+		[]string{"Chưa học", "Đang học", "Đã hoàn thành", "Quá hạn", "Chờ chấm bài"})
 	day := func(t *time.Time) any {
 		if t == nil {
 			return ""
@@ -186,6 +187,8 @@ func (s *server) writeReport(r *http.Request, u store.User, out *sheet.Writer, p
 			switch {
 			case e.CompletedAt != nil:
 				state = states[2]
+			case e.HandedIn:
+				state = states[4]
 			case e.DueAt != nil && e.DueAt.Before(time.Now()):
 				state = states[3]
 			case e.LessonsDone == 0:
@@ -199,7 +202,7 @@ func (s *server) writeReport(r *http.Request, u store.User, out *sheet.Writer, p
 			return out.Close()
 		}
 		p.AfterUser, p.AfterCourse = rows[len(rows)-1].UserID, rows[len(rows)-1].CourseID
-		if rows, err = s.q.ExportEnrollments(r.Context(), p); err != nil {
+		if rows, err = s.reports.ExportEnrollments(r.Context(), p); err != nil {
 			return err
 		}
 	}

@@ -118,6 +118,7 @@ type Enrollment struct {
 	CompletedAt  *time.Time
 	RemindedOn   pgtype.Date
 	PathID       *int64
+	HandedIn     bool
 }
 
 type Event struct {
@@ -132,14 +133,16 @@ type Event struct {
 }
 
 type File struct {
-	ID          uuid.UUID
-	BranchID    int64
-	UploadedBy  int64
-	Name        string
-	ContentType string
-	Size        int64
-	Ready       bool
-	CreatedAt   time.Time
+	ID           uuid.UUID
+	BranchID     int64
+	UploadedBy   int64
+	Name         string
+	ContentType  string
+	Size         int64
+	Ready        bool
+	CreatedAt    time.Time
+	CourseID     *int64
+	SubmissionID *int64
 }
 
 type Group struct {
@@ -284,6 +287,22 @@ type Signup struct {
 	ConfirmedAt  *time.Time
 }
 
+type Submission struct {
+	ID          int64
+	UserID      int64
+	CourseID    int64
+	LessonID    int64
+	SubmittedAt time.Time
+	Body        string
+	GradedAt    *time.Time
+	GradedBy    *int64
+	Score       *int32
+	Passed      bool
+	Feedback    string
+	Archived    bool
+	Waiting     bool
+}
+
 type SurveyResponse struct {
 	ID          uuid.UUID
 	CourseID    int64
@@ -294,17 +313,18 @@ type SurveyResponse struct {
 }
 
 type User struct {
-	ID           int64
-	BranchID     int64
-	Email        string
-	Name         string
-	PasswordHash *string
-	Role         string
-	Locale       string
-	DisabledAt   *time.Time
-	CreatedAt    time.Time
-	Search       string
-	ManagerID    *int64
-	SsoIssuer    *string
-	SsoSubject   *string
+	ID            int64
+	BranchID      int64
+	Email         string
+	Name          string
+	PasswordHash  *string
+	Role          string
+	Locale        string
+	DisabledAt    *time.Time
+	CreatedAt     time.Time
+	Search        string
+	ManagerID     *int64
+	SsoIssuer     *string
+	SsoSubject    *string
+	ToldToGradeOn pgtype.Date
 }

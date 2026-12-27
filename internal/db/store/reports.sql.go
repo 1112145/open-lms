@@ -39,7 +39,7 @@ const courseReport = `-- name: CourseReport :many
 SELECT c.id, c.published_title AS name, r.assigned, r.completed, r.overdue
 FROM courses c CROSS JOIN LATERAL (
   SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
-    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now()))::int AS overdue
+    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in))::int AS overdue
   FROM enrollments e WHERE e.course_id = c.id
 ) r
 WHERE c.branch_id = $1 AND c.published_at IS NOT NULL AND c.id > $2
@@ -197,7 +197,7 @@ func (q *Queries) ExistingUsers(ctx context.Context, emails []string) ([]Existin
 
 const exportEnrollments = `-- name: ExportEnrollments :many
 SELECT u.id AS user_id, c.id AS course_id, u.name, u.email, u.disabled_at, c.published_title AS course,
-  c.published_lesson_count AS lesson_count, e.lessons_done, e.assigned_at, e.due_at, e.completed_at
+  c.published_lesson_count AS lesson_count, e.lessons_done, e.assigned_at, e.due_at, e.completed_at, e.handed_in
 FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id
 WHERE u.branch_id = $1 AND (e.user_id, e.course_id) > ($2::bigint, $3::bigint)
   AND ($4::bigint IS NULL OR c.owner_id = $4)
@@ -236,6 +236,7 @@ type ExportEnrollmentsRow struct {
 	AssignedAt  time.Time
 	DueAt       *time.Time
 	CompletedAt *time.Time
+	HandedIn    bool
 }
 
 // One batch of a report, which continues after the last user and course of the previous batch.
@@ -271,6 +272,7 @@ func (q *Queries) ExportEnrollments(ctx context.Context, arg ExportEnrollmentsPa
 			&i.AssignedAt,
 			&i.DueAt,
 			&i.CompletedAt,
+			&i.HandedIn,
 		); err != nil {
 			return nil, err
 		}
@@ -341,7 +343,7 @@ const groupReport = `-- name: GroupReport :many
 SELECT g.id, g.name, r.assigned, r.completed, r.overdue
 FROM groups g CROSS JOIN LATERAL (
   SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
-    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now()))::int AS overdue
+    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in))::int AS overdue
   FROM group_members m JOIN enrollments e ON e.user_id = m.user_id WHERE m.group_id = g.id
 ) r
 WHERE g.branch_id = $1 AND g.id > $2 ORDER BY g.id LIMIT $3
@@ -506,7 +508,7 @@ func (q *Queries) MainBranding(ctx context.Context) (MainBrandingRow, error) {
 }
 
 const mainLogo = `-- name: MainLogo :one
-SELECT f.id, f.branch_id, f.uploaded_by, f.name, f.content_type, f.size, f.ready, f.created_at FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.slug = 'main' AND f.ready
+SELECT f.id, f.branch_id, f.uploaded_by, f.name, f.content_type, f.size, f.ready, f.created_at, f.course_id, f.submission_id FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.slug = 'main' AND f.ready
 `
 
 func (q *Queries) MainLogo(ctx context.Context) (File, error) {
@@ -521,6 +523,8 @@ func (q *Queries) MainLogo(ctx context.Context) (File, error) {
 		&i.Size,
 		&i.Ready,
 		&i.CreatedAt,
+		&i.CourseID,
+		&i.SubmissionID,
 	)
 	return i, err
 }
@@ -529,7 +533,7 @@ const peopleReport = `-- name: PeopleReport :many
 SELECT u.id, u.name, u.email, r.assigned, r.completed, r.overdue
 FROM users u CROSS JOIN LATERAL (
   SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
-    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now()))::int AS overdue
+    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in))::int AS overdue
   FROM enrollments e WHERE e.user_id = u.id
 ) r
 WHERE u.branch_id = $1 AND u.id > $2 ORDER BY u.id LIMIT $3

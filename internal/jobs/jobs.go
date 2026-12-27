@@ -41,6 +41,8 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &pathEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &announcementEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &gradedEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &gradingEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &remindWorker{pool: pool, cfg: cfg, jobs: client})
 	river.AddWorker(workers, &reminderEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &overdueEmailWorker{pool: pool, cfg: cfg, send: send})
@@ -175,7 +177,7 @@ type cleanupWorker struct {
 func (w *cleanupWorker) Work(ctx context.Context, _ *river.Job[CleanupArgs]) error {
 	q := store.New(w.pool)
 	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), q.DeleteOldSignups(ctx), q.DeleteSignupsOfUsers(ctx),
-		w.unfinishedFiles(ctx, q), w.expiredAttempts(ctx, q))
+		w.unusedFiles(ctx, q), w.expiredAttempts(ctx, q))
 }
 
 // expiredAttempts grades quizzes whose time ran out while the learner was away.
@@ -195,9 +197,9 @@ func (w *cleanupWorker) expiredAttempts(ctx context.Context, q *store.Queries) e
 	return nil
 }
 
-// unfinishedFiles removes uploads that were started but never finished.
-func (w *cleanupWorker) unfinishedFiles(ctx context.Context, q *store.Queries) error {
-	ids, err := q.UnfinishedFiles(ctx)
+// unusedFiles removes uploads that were never finished, and those that learners never handed in.
+func (w *cleanupWorker) unusedFiles(ctx context.Context, q *store.Queries) error {
+	ids, err := q.TakeUnusedFiles(ctx)
 	if err != nil {
 		return err
 	}

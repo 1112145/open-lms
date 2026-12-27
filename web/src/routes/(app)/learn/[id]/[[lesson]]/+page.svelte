@@ -8,6 +8,7 @@
   import LessonFile from '#lib/LessonFile.svelte';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
+  import Assignment from './Assignment.svelte';
   import Quiz from './Quiz.svelte';
   import Survey from './Survey.svelte';
 
@@ -23,6 +24,9 @@
   /** The lesson whose recording has been played to the end. */
   let played = $state<number>();
   let blocked = $derived(lesson.must_play && !done && played !== lesson.id);
+  let latest = $derived(lesson.assignment?.work[0]);
+  /** There is nothing left to do here for now. */
+  let settled = $derived(done || (!!latest && !latest.graded_at));
   const action = new Action();
 
   let path = $derived(`/api/my/courses/${course.id}/lessons/${lesson.id}`);
@@ -67,8 +71,10 @@
 <div class="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
   <aside>
     <p class="text-lg font-semibold">{course.title}</p>
-    {#if course.due_at && !course.completed_at}
-      <p class="mb-2 text-sm text-stone-600">{t('due', { date: formatDate(course.due_at) })}</p>
+    {#if !course.completed_at && (course.handed_in || course.due_at)}
+      <p class="mb-2 text-sm text-stone-600">
+        {course.handed_in ? t('handed_in') : t('due', { date: formatDate(course.due_at!) })}
+      </p>
     {/if}
     <div class="mt-2">
       <ProgressBar
@@ -104,15 +110,16 @@
         {#if lesson.url}<LessonEmbed url={lesson.url} title={lesson.title} />{/if}
         {#if lesson.quiz}<Quiz {path} quiz={lesson.quiz} />{/if}
         {#if lesson.survey}<Survey {path} survey={lesson.survey} {done} onsent={proceed} />{/if}
+        {#if lesson.assignment}<Assignment {path} assignment={lesson.assignment} />{/if}
       </div>
     {/key}
-    <!-- A survey has its own button until it has been answered. -->
-    <div class="mt-8 border-t border-stone-300 pt-5" hidden={!!lesson.survey && !done}>
+    <!-- Surveys and assignments have their own buttons. -->
+    <div class="mt-8 border-t border-stone-300 pt-5" hidden={(!!lesson.survey || !!lesson.assignment) && !settled}>
       {#if blocked}<p id="blocked" class="mb-3 text-stone-700">{t('play_first')}</p>{/if}
       {#if action.error}<p class="mb-3 text-red-700" role="alert">{action.error}</p>{/if}
-      {#if !done && lesson.quiz}
+      {#if !settled && lesson.quiz}
         <p class="text-stone-700">{t('quiz_pass_first')}</p>
-      {:else if !done}
+      {:else if !settled}
         <button
           class="button"
           disabled={blocked || action.busy}

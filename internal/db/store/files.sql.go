@@ -11,9 +11,49 @@ import (
 	"github.com/google/uuid"
 )
 
+const anyFileInBranch = `-- name: AnyFileInBranch :one
+SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id FROM files WHERE id = $1 AND branch_id = $2
+`
+
+type AnyFileInBranchParams struct {
+	ID       uuid.UUID
+	BranchID int64
+}
+
+// Also finds what learners hand in, which only some people may open.
+func (q *Queries) AnyFileInBranch(ctx context.Context, arg AnyFileInBranchParams) (File, error) {
+	row := q.db.QueryRow(ctx, anyFileInBranch, arg.ID, arg.BranchID)
+	var i File
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.UploadedBy,
+		&i.Name,
+		&i.ContentType,
+		&i.Size,
+		&i.Ready,
+		&i.CreatedAt,
+		&i.CourseID,
+		&i.SubmissionID,
+	)
+	return i, err
+}
+
+const countUnusedFiles = `-- name: CountUnusedFiles :one
+SELECT count(*) FROM files WHERE uploaded_by = $1 AND course_id IS NOT NULL AND submission_id IS NULL
+`
+
+// What someone has uploaded for an assignment and not handed in.
+func (q *Queries) CountUnusedFiles(ctx context.Context, userID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnusedFiles, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createFile = `-- name: CreateFile :one
-INSERT INTO files (branch_id, uploaded_by, name, content_type, size)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, branch_id, uploaded_by, name, content_type, size, ready, created_at
+INSERT INTO files (branch_id, uploaded_by, name, content_type, size, course_id)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id
 `
 
 type CreateFileParams struct {
@@ -22,6 +62,7 @@ type CreateFileParams struct {
 	Name        string
 	ContentType string
 	Size        int64
+	CourseID    *int64
 }
 
 func (q *Queries) CreateFile(ctx context.Context, arg CreateFileParams) (File, error) {
@@ -31,6 +72,7 @@ func (q *Queries) CreateFile(ctx context.Context, arg CreateFileParams) (File, e
 		arg.Name,
 		arg.ContentType,
 		arg.Size,
+		arg.CourseID,
 	)
 	var i File
 	err := row.Scan(
@@ -42,6 +84,8 @@ func (q *Queries) CreateFile(ctx context.Context, arg CreateFileParams) (File, e
 		&i.Size,
 		&i.Ready,
 		&i.CreatedAt,
+		&i.CourseID,
+		&i.SubmissionID,
 	)
 	return i, err
 }
@@ -56,7 +100,7 @@ func (q *Queries) DeleteUnfinishedFile(ctx context.Context, id uuid.UUID) error 
 }
 
 const fileInBranch = `-- name: FileInBranch :one
-SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at FROM files WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id FROM files WHERE id = $1 AND branch_id = $2 AND course_id IS NULL
 `
 
 type FileInBranchParams struct {
@@ -64,6 +108,7 @@ type FileInBranchParams struct {
 	BranchID int64
 }
 
+// A file that everybody in the branch may open.
 func (q *Queries) FileInBranch(ctx context.Context, arg FileInBranchParams) (File, error) {
 	row := q.db.QueryRow(ctx, fileInBranch, arg.ID, arg.BranchID)
 	var i File
@@ -76,6 +121,8 @@ func (q *Queries) FileInBranch(ctx context.Context, arg FileInBranchParams) (Fil
 		&i.Size,
 		&i.Ready,
 		&i.CreatedAt,
+		&i.CourseID,
+		&i.SubmissionID,
 	)
 	return i, err
 }
@@ -89,12 +136,18 @@ func (q *Queries) SetFileReady(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const unfinishedFiles = `-- name: UnfinishedFiles :many
-SELECT id FROM files WHERE NOT ready AND created_at < now() - interval '1 day' ORDER BY created_at LIMIT 1000
+const takeUnusedFiles = `-- name: TakeUnusedFiles :many
+UPDATE files f SET ready = false FROM (
+  SELECT x.id FROM files x
+  WHERE (NOT x.ready OR (x.course_id IS NOT NULL AND x.submission_id IS NULL)) AND x.created_at < now() - interval '1 day'
+  ORDER BY x.created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+) old WHERE f.id = old.id RETURNING f.id
 `
 
-func (q *Queries) UnfinishedFiles(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, unfinishedFiles)
+// Uploads that were never finished, and files that were never handed in. Nobody can hand them in
+// any more after this.
+func (q *Queries) TakeUnusedFiles(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, takeUnusedFiles)
 	if err != nil {
 		return nil, err
 	}

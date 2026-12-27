@@ -62,8 +62,8 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 ## Decisions made while building
 
 - Learners see a published copy of each course. Publishing replaces that copy in one step, so nobody sees half-finished changes. Someone who has completed a course stays completed when lessons are added later.
-- The number of completed lessons is stored with each assignment, so lists never count progress rows.
-- Any signed-in user of a branch can open an uploaded file if they have its address. The addresses are random and cannot be guessed, but someone who has had access to a file can pass the address on to a colleague.
+- The number of completed lessons is stored with each enrolment, and so is whether work waits for a grade. Lists and reports never have to look those up.
+- Any signed-in user of a branch can open an uploaded file if they have its address. The addresses are random and cannot be guessed, but someone who has had access to a file can pass the address on to a colleague. Only files that learners hand in are different: they open for the learner and for the people who can edit the course.
 - Playing a recording to the end is checked in the browser only. A determined learner can get around it.
 - With local storage, large files arrive in parts, because proxies often limit the size and duration of a request. Cloudflare, for example, accepts at most 100 MB. A part that fails is sent again.
 - Each quiz attempt stores its own questions in the order that the learner saw. Grading stays correct when the quiz is changed later, and correct answers leave the server only after submission, if the instructor allows it.
@@ -78,6 +78,7 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - With Google and Microsoft, an account is found by email address only on the first visit. After that the ID counts that the provider never changes. Google also has accounts with addresses that it does not manage, and Microsoft has organizations that can enter any address, so neither of those is accepted.
 - An announcement for groups whose groups have all been deleted is for nobody. It never reaches more people than intended.
 - Answers to an anonymous survey are stored without a name or a time, and in random order. No page and no export can tell who wrote what. Only someone with direct access to the database who knows how PostgreSQL stores rows could still find out.
+- Nobody is reminded or overdue while their work waits for a grade. A pass is final, because it may already have completed the course.
 - An administrator can create the link that lets someone choose a password, because email does not always arrive. The log shows who created a link and for whom.
 
 ## Build pipeline
@@ -88,7 +89,7 @@ In place since phase 0:
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
-5. Browser tests cover users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses, quizzes and surveys, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
+5. Browser tests cover users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses, quizzes, surveys and assignments, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
 6. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
 7. Pushing a version tag publishes the image for amd64 and arm64.
 

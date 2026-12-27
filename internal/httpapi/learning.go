@@ -33,6 +33,8 @@ func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User)
 		// RenewBefore is set when the course was assigned again because an earlier certificate
 		// expires at that time.
 		RenewBefore *time.Time `json:"renew_before"`
+		// HandedIn is true while work of the learner waits for a grade.
+		HandedIn bool `json:"handed_in"`
 		// WaitsFor are the courses to complete before this one opens.
 		WaitsFor []enroll.Course `json:"waits_for"`
 	}
@@ -43,7 +45,7 @@ func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User)
 	waiting := enroll.Waiting(rows, paths)
 	for _, c := range rows {
 		out.Courses = append(out.Courses, item{c.ID, c.Title, c.Description, c.LessonCount, c.LessonsDone, c.DueAt, c.CompletedAt,
-			c.Category, c.Certificate, c.RenewBefore, append([]enroll.Course{}, waiting[c.ID]...)})
+			c.Category, c.Certificate, c.RenewBefore, c.HandedIn, append([]enroll.Course{}, waiting[c.ID]...)})
 	}
 	return reply(w, http.StatusOK, out)
 }
@@ -109,9 +111,10 @@ func (s *server) myCourse(w http.ResponseWriter, r *http.Request, u store.User) 
 		CompletedAt  *time.Time      `json:"completed_at"`
 		Certificate  string          `json:"certificate"`
 		RenewBefore  *time.Time      `json:"renew_before"`
+		HandedIn     bool            `json:"handed_in"`
 		WaitsFor     []enroll.Course `json:"waits_for"`
 		Lessons      []myLesson      `json:"lessons"`
-	}{o.ID, o.Title, o.Description, o.LastLessonID, o.DueAt, o.CompletedAt, o.Certificate, o.RenewBefore,
+	}{o.ID, o.Title, o.Description, o.LastLessonID, o.DueAt, o.CompletedAt, o.Certificate, o.RenewBefore, o.HandedIn,
 		append([]enroll.Course{}, o.waitsFor...), o.lessons})
 }
 
@@ -156,16 +159,17 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		return err
 	}
 	out := struct {
-		ID       int64            `json:"id"`
-		Title    string           `json:"title"`
-		Kind     string           `json:"kind"`
-		Body     string           `json:"body"`
-		URL      string           `json:"url"`
-		File     *fileInfo        `json:"file"`
-		MustPlay bool             `json:"must_play"`
-		Quiz     *myQuiz          `json:"quiz"`
-		Survey   *survey.Settings `json:"survey"`
-	}{l.LessonID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil, nil}
+		ID         int64            `json:"id"`
+		Title      string           `json:"title"`
+		Kind       string           `json:"kind"`
+		Body       string           `json:"body"`
+		URL        string           `json:"url"`
+		File       *fileInfo        `json:"file"`
+		MustPlay   bool             `json:"must_play"`
+		Quiz       *myQuiz          `json:"quiz"`
+		Survey     *survey.Settings `json:"survey"`
+		Assignment *myTask          `json:"assignment"`
+	}{ID: l.LessonID, Title: l.Title, Kind: l.Kind, Body: l.Body, URL: l.Url, MustPlay: l.MustPlay}
 	switch l.Kind {
 	case "quiz":
 		if out.Quiz, err = s.quizState(r.Context(), u.ID, course, l); err != nil {
@@ -173,6 +177,10 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		}
 	case "survey":
 		if err := json.Unmarshal(l.Settings, &out.Survey); err != nil {
+			return err
+		}
+	case "assignment":
+		if out.Assignment, err = s.taskState(r.Context(), u.ID, course, l); err != nil {
 			return err
 		}
 	}
@@ -199,8 +207,8 @@ func (s *server) completeLesson(w http.ResponseWriter, r *http.Request, u store.
 		case "quiz":
 			// Only passing the quiz completes it.
 			return errQuizNotPassed
-		case "survey":
-			// Only answering it completes it.
+		case "survey", "assignment":
+			// Only answering or passing it completes it.
 			return errInvalid
 		}
 		return c.CompleteLesson(r.Context(), u.ID, course, lesson.ID)

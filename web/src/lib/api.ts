@@ -71,7 +71,7 @@ export type GroupDetail = {
   paths: { id: number; name: string; due_at: string | null }[];
 };
 
-export type LessonKind = 'page' | 'file' | 'embed' | 'quiz' | 'survey';
+export type LessonKind = 'page' | 'file' | 'embed' | 'quiz' | 'survey' | 'assignment';
 export type FileInfo = { id: string; name: string; content_type: string };
 type LessonBase = {
   id: number;
@@ -84,9 +84,9 @@ type LessonBase = {
   survey: Survey | null;
 };
 /** A lesson as its author sees it. */
-export type Lesson = LessonBase & { quiz: QuizSettings | null };
+export type Lesson = LessonBase & { quiz: QuizSettings | null; assignment: Assignment | null };
 /** A lesson as a learner sees it. */
-export type OpenLesson = LessonBase & { quiz: MyQuiz | null };
+export type OpenLesson = LessonBase & { quiz: MyQuiz | null; assignment: MyAssignment | null };
 
 export type QuestionType = 'single' | 'multiple' | 'true_false' | 'gap' | 'match' | 'order';
 export type Question = {
@@ -153,6 +153,31 @@ export type SurveyResult = {
   }[];
 };
 
+/** Whether learners can hand in text, files, or both, and what they need to pass. */
+export type Assignment = { text: boolean; files: boolean; pass_score: number };
+export type WorkFile = FileInfo & { size: number };
+/** What a learner has handed in. The score is null while it waits for a grade. */
+export type Work = {
+  id: number;
+  submitted_at: string;
+  text: string;
+  files: WorkFile[];
+  graded_at: string | null;
+  graded_by: string;
+  score: number | null;
+  passed: boolean;
+  feedback: string;
+  /** Handed in before the course was assigned again. */
+  archived: boolean;
+};
+/** The newest work comes first. */
+export type MyAssignment = Assignment & { work: Work[] };
+export type SubmissionPage = {
+  submissions: (Pick<Work, 'id' | 'submitted_at' | 'score' | 'passed'> & { lesson: string; name: string; email: string })[];
+  next: number | null;
+};
+export type Submission = { lesson: string; instructions: string; pass_score: number; learner: Person; work: Work[] };
+
 export type CourseItem = {
   id: number;
   title: string;
@@ -160,6 +185,8 @@ export type CourseItem = {
   owner_name: string;
   published: boolean;
   updated_at: string;
+  /** How much work waits for a grade. */
+  waiting: number;
 };
 export type CourseRef = { id: number; title: string };
 export type CoursePage = { courses: CourseItem[]; next: number | null };
@@ -178,6 +205,8 @@ export type Course = {
   due_days: number | null;
   published_at: string | null;
   changed: boolean;
+  /** How much work waits for a grade. */
+  waiting: number;
   chapters: Chapter[];
 };
 /** Someone who has a course or a learning path. */
@@ -185,6 +214,8 @@ export type Assigned = Person & {
   assigned_at: string;
   due_at: string | null;
   completed_at: string | null;
+  /** Work waits for a grade. Until then the course is not overdue. */
+  handed_in?: boolean;
   certificate?: string;
 };
 export type Learner = Assigned & { lessons_done: number };
@@ -202,7 +233,7 @@ export type PathLearner = Assigned & { courses: number; courses_done: number };
 
 export type TeamPage = { rows: (ProgressRow & { disabled: boolean; reports: number })[]; next: number | null };
 export type TeamMember = Person & {
-  courses: Pick<MyCourseItem, 'id' | 'title' | 'lesson_count' | 'lessons_done' | 'due_at' | 'completed_at' | 'certificate'>[];
+  courses: Pick<MyCourseItem, 'id' | 'title' | 'lesson_count' | 'lessons_done' | 'due_at' | 'completed_at' | 'handed_in' | 'certificate'>[];
   paths: MyPath[];
 };
 
@@ -221,6 +252,8 @@ export type MyCourseItem = {
   lessons_done: number;
   due_at: string | null;
   completed_at: string | null;
+  /** Work waits for a grade. Until then the course is not overdue. */
+  handed_in: boolean;
   category: string;
   /** The code of the certificate, or empty. */
   certificate: string;
@@ -294,6 +327,7 @@ export type MyCourse = {
   last_lesson_id: number | null;
   due_at: string | null;
   completed_at: string | null;
+  handed_in: boolean;
   certificate: string;
   renew_before: string | null;
   waits_for: CourseRef[];
@@ -302,9 +336,9 @@ export type MyCourse = {
 
 type UploadTarget = { url: string; headers: Record<string, string>; parts: boolean };
 
-/** Uploads a file and reports progress from 0 to 1. */
-export async function upload(file: File, onprogress: (part: number) => void): Promise<FileInfo> {
-  const { id, upload } = await api<{ id: string; upload: UploadTarget }>('POST', '/api/files', {
+/** Uploads a file and reports progress from 0 to 1. Learners announce theirs at another address. */
+export async function upload(file: File, onprogress: (part: number) => void, announce = '/api/files'): Promise<FileInfo> {
+  const { id, upload } = await api<{ id: string; upload: UploadTarget }>('POST', announce, {
     name: file.name,
     content_type: file.type || 'application/octet-stream',
     size: file.size,

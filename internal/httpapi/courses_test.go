@@ -439,14 +439,18 @@ func TestLearningSpeed(t *testing.T) {
 	a := newApp(t, nil)
 	a.addUser("admin@example.com", auth.Admin)
 	// 10,000 learners with 20 of 100 courses each, half of 20 lessons done: 2 million progress rows.
+	// Every fourth course is overdue, and for a tenth of those, work waits for a grade.
 	if _, err := a.pool.Exec(t.Context(), `
 		INSERT INTO users (branch_id, email, name, role) SELECT 1, 'user' || i || '@example.com', 'User ' || i, 'learner' FROM generate_series(1, 9999) i;
 		INSERT INTO courses (branch_id, owner_id, title, published_at, published_title, published_lesson_count)
 			SELECT 1, 1, 'Course ' || i, now(), 'Course ' || i, 20 FROM generate_series(1, 100) i;
 		INSERT INTO published_lessons (course_id, lesson_id, position, chapter_title, title, kind, body, url, must_play)
 			SELECT c, c * 100 + l, l, 'Chapter', 'Lesson ' || l, 'page', '', '', false FROM generate_series(1, 100) c, generate_series(1, 20) l;
-		INSERT INTO enrollments (user_id, course_id, lessons_done)
-			SELECT u, (u * 7 + k * 5) % 100 + 1, 10 FROM generate_series(1, 10000) u, generate_series(0, 19) k;
+		INSERT INTO enrollments (user_id, course_id, lessons_done, due_at, handed_in)
+			SELECT u, (u * 7 + k * 5) % 100 + 1, 10, CASE WHEN k % 4 = 0 THEN now() - interval '1 day' END, k % 4 = 0 AND u % 10 = 0
+			FROM generate_series(1, 10000) u, generate_series(0, 19) k;
+		INSERT INTO submissions (user_id, course_id, lesson_id, submitted_at, body)
+			SELECT user_id, course_id, course_id * 100 + 11, now(), '' FROM enrollments WHERE handed_in;
 		INSERT INTO groups (branch_id, name) SELECT 1, 'Group ' || i FROM generate_series(1, 50) i;
 		INSERT INTO group_members (group_id, user_id) SELECT u % 50 + 1, u FROM generate_series(1, 10000) u;
 		INSERT INTO lesson_progress (user_id, course_id, lesson_id)
@@ -466,6 +470,8 @@ func TestLearningSpeed(t *testing.T) {
 		{"GET", first + "/lessons/" + str(mine[0].ID*100+3)},
 		{"POST", first + "/lessons/" + str(mine[0].ID*100+15) + "/complete"},
 		{"GET", fmt.Sprintf("/api/courses/%d/learners", mine[0].ID)},
+		{"GET", fmt.Sprintf("/api/courses/%d/submissions", mine[0].ID)},
+		{"GET", "/api/courses"},
 		{"GET", "/api/users?q=user+49"},
 		{"GET", "/api/reports/courses"},
 		{"GET", "/api/reports/people"},

@@ -49,7 +49,7 @@ components:
       properties: { id: { type: integer }, name: { type: string }, members: { type: integer } }
     Next: { type: [integer, "null"], description: Send this back to get the next page. Null on the last page. }
     Time: { type: [string, "null"], format: date-time }
-    Kind: { type: string, enum: [page, file, embed, quiz, survey] }
+    Kind: { type: string, enum: [page, file, embed, quiz, survey, assignment] }
     Question:
       type: object
       required: [type, prompt]
@@ -229,7 +229,7 @@ components:
       properties: { id: { type: integer } }
     Course:
       type: object
-      required: [id, title, description, category, ordered, certificate_id, valid_months, reassign_days, requires, due_days, published_at, changed, chapters]
+      required: [id, title, description, category, ordered, certificate_id, valid_months, reassign_days, requires, due_days, published_at, changed, waiting, chapters]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -243,6 +243,7 @@ components:
         due_days: { type: [integer, "null"], description: How many days people have when the course is assigned without a due date. Null means no limit. }
         published_at: { $ref: "#/components/schemas/Time" }
         changed: { type: boolean, description: The draft has changes that learners do not see yet. }
+        waiting: { $ref: "#/components/schemas/Waiting" }
         chapters:
           type: array
           items:
@@ -276,6 +277,39 @@ components:
           description: Only for quizzes. Authors get the settings, and learners what they need to know before they start.
           oneOf: [{ $ref: "#/components/schemas/QuizSettings" }, { $ref: "#/components/schemas/MyQuiz" }, { type: "null" }]
         survey: { oneOf: [{ $ref: "#/components/schemas/Survey" }, { type: "null" }], description: Only for surveys. }
+        assignment:
+          description: Only for assignments. Learners also get what they have handed in.
+          oneOf: [{ $ref: "#/components/schemas/Task" }, { $ref: "#/components/schemas/MyTask" }, { type: "null" }]
+    Task:
+      type: object
+      required: [text, files, pass_score]
+      description: What learners can hand in for an assignment. At least one of text and files is true.
+      properties:
+        text: { type: boolean }
+        files: { type: boolean }
+        pass_score: { type: integer, minimum: 0, maximum: 100 }
+    MyTask:
+      allOf:
+        - { $ref: "#/components/schemas/Task" }
+        - { type: object, required: [work], properties: { work: { type: array, items: { $ref: "#/components/schemas/Work" }, description: Newest first. } } }
+    Work:
+      type: object
+      required: [id, submitted_at, text, files, graded_at, graded_by, score, passed, feedback, archived]
+      properties:
+        id: { type: integer }
+        submitted_at: { type: string, format: date-time }
+        text: { type: string }
+        files:
+          type: array
+          items: { allOf: [{ $ref: "#/components/schemas/File" }, { type: object, required: [size], properties: { size: { type: integer } } }] }
+        graded_at: { $ref: "#/components/schemas/Time" }
+        graded_by: { type: string }
+        score: { type: [integer, "null"], description: In percent. Null until the work is graded. }
+        passed: { type: boolean }
+        feedback: { type: string }
+        archived: { type: boolean, description: Handed in before the course was assigned again. Learners do not get this work. }
+    HandedIn: { type: boolean, description: "Work waits for a grade. Until then the course is not overdue." }
+    Waiting: { type: integer, description: How much work waits for a grade. }
     Survey:
       type: object
       required: [anonymous, questions]
@@ -317,7 +351,7 @@ components:
               texts: { type: array, maxItems: 50, items: { type: object, required: [text, name, submitted_at], properties: { text: { type: string }, name: { type: string }, submitted_at: { $ref: "#/components/schemas/Time" } } }, description: Written answers. The export has all of them. }
     MyCourse:
       type: object
-      required: [id, title, description, last_lesson_id, due_at, completed_at, certificate, renew_before, waits_for, lessons]
+      required: [id, title, description, last_lesson_id, due_at, completed_at, handed_in, certificate, renew_before, waits_for, lessons]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -325,6 +359,7 @@ components:
         last_lesson_id: { type: [integer, "null"] }
         due_at: { $ref: "#/components/schemas/Time" }
         completed_at: { $ref: "#/components/schemas/Time" }
+        handed_in: { $ref: "#/components/schemas/HandedIn" }
         certificate: { $ref: "#/components/schemas/Certificate" }
         renew_before: { $ref: "#/components/schemas/RenewBefore" }
         waits_for: { $ref: "#/components/schemas/WaitsFor" }
@@ -347,12 +382,38 @@ components:
     user: { name: user, in: path, required: true, schema: { type: integer } }
     course: { name: course, in: path, required: true, schema: { type: integer } }
     path: { name: path, in: path, required: true, schema: { type: integer } }
+    submission: { name: submission, in: path, required: true, schema: { type: integer } }
     provider: { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
     q: { name: q, in: query, schema: { type: string }, description: Search text. Case and diacritics do not matter. }
     before: { name: before, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
     after: { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
+  requestBodies:
+    Upload:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, content_type, size]
+            properties:
+              name: { type: string }
+              content_type: { type: string }
+              size: { type: integer }
   responses:
     Saved: { description: Saved. }
+    Upload:
+      description: >
+        PUT the file to upload.url with these headers, then call finish. If upload.parts is true,
+        the file may also be sent in several requests, one after the other, that add ?offset= with
+        the number of bytes sent before.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, upload]
+            properties:
+              id: { type: string, format: uuid }
+              upload: { type: object, required: [url, headers, parts], properties: { url: { type: string }, headers: { type: object, additionalProperties: { type: string } }, parts: { type: boolean } } }
     Created:
       description: The new item.
       content: { application/json: { schema: { $ref: "#/components/schemas/Created" } } }
@@ -728,7 +789,7 @@ paths:
                 type: object
                 required: [courses, next]
                 properties:
-                  courses: { type: array, items: { type: object, required: [id, title, category, owner_name, published, updated_at], properties: { id: { type: integer }, title: { type: string }, category: { type: string }, owner_name: { type: string }, published: { type: boolean }, updated_at: { type: string, format: date-time } } } }
+                  courses: { type: array, items: { type: object, required: [id, title, category, owner_name, published, updated_at, waiting], properties: { id: { type: integer }, title: { type: string }, category: { type: string }, owner_name: { type: string }, published: { type: boolean }, updated_at: { type: string, format: date-time }, waiting: { $ref: "#/components/schemas/Waiting" } } } }
                   next: { $ref: "#/components/schemas/Next" }
         default: { $ref: "#/components/responses/Error" }
     post:
@@ -847,6 +908,7 @@ paths:
                 must_play: { type: boolean }
                 quiz: { $ref: "#/components/schemas/QuizSettings" }
                 survey: { $ref: "#/components/schemas/Survey" }
+                assignment: { $ref: "#/components/schemas/Task" }
       responses:
         "200": { $ref: "#/components/responses/Lesson" }
         default: { $ref: "#/components/responses/Error" }
@@ -870,7 +932,7 @@ paths:
                 required: [lesson_count, learners, next]
                 properties:
                   lesson_count: { type: integer }
-                  learners: { type: array, items: { type: object, required: [id, name, email, lessons_done, assigned_at, due_at, completed_at, certificate], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, lessons_done: { type: integer }, assigned_at: { type: string, format: date-time }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, certificate: { $ref: "#/components/schemas/Certificate" } } } }
+                  learners: { type: array, items: { type: object, required: [id, name, email, lessons_done, assigned_at, due_at, completed_at, handed_in, certificate], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, lessons_done: { type: integer }, assigned_at: { type: string, format: date-time }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, handed_in: { $ref: "#/components/schemas/HandedIn" }, certificate: { $ref: "#/components/schemas/Certificate" } } } }
                   next: { $ref: "#/components/schemas/Next" }
         default: { $ref: "#/components/responses/Error" }
     post:
@@ -992,32 +1054,10 @@ paths:
         default: { $ref: "#/components/responses/Error" }
   /api/files:
     post:
-      summary: Announce an upload
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name, content_type, size]
-              properties:
-                name: { type: string }
-                content_type: { type: string }
-                size: { type: integer }
+      summary: Announce the upload of a file for a course
+      requestBody: { $ref: "#/components/requestBodies/Upload" }
       responses:
-        "201":
-          description: >
-            PUT the file to upload.url with these headers, then call finish. If upload.parts is
-            true, the file may also be sent in several requests, one after the other, that add
-            ?offset= with the number of bytes sent before.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, upload]
-                properties:
-                  id: { type: string, format: uuid }
-                  upload: { type: object, required: [url, headers, parts], properties: { url: { type: string }, headers: { type: object, additionalProperties: { type: string } }, parts: { type: boolean } } }
+        "201": { $ref: "#/components/responses/Upload" }
         default: { $ref: "#/components/responses/Error" }
   /api/files/{id}/content:
     put:
@@ -1040,7 +1080,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
   /api/files/{id}:
     get:
-      summary: Open a file
+      summary: Open a file. Only the learner and people who can edit the course can open what was handed in
       parameters: [{ $ref: "#/components/parameters/file" }]
       responses:
         "200": { description: The file. }
@@ -1198,7 +1238,7 @@ paths:
       summary: The courses of someone in the user's team
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "200": { description: The person., content: { application/json: { schema: { type: object, required: [id, name, email, courses, paths], properties: { paths: { type: array, items: { $ref: "#/components/schemas/MyPath" } }, id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: array, items: { type: object, required: [id, title, lesson_count, lessons_done, due_at, completed_at, certificate], properties: { id: { type: integer }, title: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, certificate: { $ref: "#/components/schemas/Certificate" } } } } } } } } }
+        "200": { description: The person., content: { application/json: { schema: { type: object, required: [id, name, email, courses, paths], properties: { paths: { type: array, items: { $ref: "#/components/schemas/MyPath" } }, id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: array, items: { type: object, required: [id, title, lesson_count, lessons_done, due_at, completed_at, handed_in, certificate], properties: { id: { type: integer }, title: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, handed_in: { $ref: "#/components/schemas/HandedIn" }, certificate: { $ref: "#/components/schemas/Certificate" } } } } } } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/team/export:
     get:
@@ -1220,7 +1260,7 @@ paths:
                 required: [courses, paths]
                 properties:
                   paths: { type: array, items: { $ref: "#/components/schemas/MyPath" } }
-                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category, certificate, renew_before, waits_for], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string }, certificate: { $ref: "#/components/schemas/Certificate" }, renew_before: { $ref: "#/components/schemas/RenewBefore" }, waits_for: { $ref: "#/components/schemas/WaitsFor" } } } }
+                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, handed_in, category, certificate, renew_before, waits_for], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, handed_in: { $ref: "#/components/schemas/HandedIn" }, category: { type: string }, certificate: { $ref: "#/components/schemas/Certificate" }, renew_before: { $ref: "#/components/schemas/RenewBefore" }, waits_for: { $ref: "#/components/schemas/WaitsFor" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/my/courses/{id}:
     get:
@@ -1345,6 +1385,88 @@ paths:
       parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }, { name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }]
       responses:
         "200": { description: The file. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/files:
+    post:
+      summary: Announce the upload of a file to hand in. Files that are not handed in are deleted after a day
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      requestBody: { $ref: "#/components/requestBodies/Upload" }
+      responses:
+        "201": { $ref: "#/components/responses/Upload" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/submission:
+    put:
+      summary: Hand in work for an assignment, or replace work that has no grade yet
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, file_ids]
+              properties:
+                text: { type: string, maxLength: 50000 }
+                file_ids: { type: array, maxItems: 10, items: { type: string, format: uuid }, description: New files, and those of the replaced work that stay. }
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/submissions:
+    get:
+      summary: What learners have handed in
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { $ref: "#/components/parameters/q" }
+        - { name: graded, in: query, schema: { type: boolean, default: false }, description: Graded work, newest first, instead of work that waits for a grade, oldest first. }
+        - { name: from, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [submissions, next]
+                properties:
+                  submissions: { type: array, items: { type: object, required: [id, lesson, name, email, submitted_at, score, passed], properties: { id: { type: integer }, lesson: { type: string }, name: { type: string }, email: { type: string }, submitted_at: { type: string, format: date-time }, score: { type: [integer, "null"] }, passed: { type: boolean } } } }
+                  next: { $ref: "#/components/schemas/Next" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/submissions/{submission}:
+    get:
+      summary: Work, with everything else that the learner has handed in for the lesson
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/submission" }]
+      responses:
+        "200":
+          description: The work.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lesson, instructions, pass_score, learner, work]
+                properties:
+                  lesson: { type: string }
+                  instructions: { type: string, description: Clean HTML. }
+                  pass_score: { type: integer }
+                  learner: { $ref: "#/components/schemas/Person" }
+                  work: { type: array, items: { $ref: "#/components/schemas/Work" }, description: Newest first. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/submissions/{submission}/grade:
+    put:
+      summary: Grade work. Enough for a pass completes the lesson, which cannot be taken back
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/submission" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [submitted_at, score, feedback]
+              properties:
+                submitted_at: { type: string, format: date-time, description: Of the work that was graded. The grade is refused when the learner has replaced it. }
+                score: { type: integer, minimum: 0, maximum: 100 }
+                feedback: { type: string, maxLength: 10000 }
+      responses:
+        "200": { description: The next work to grade., content: { application/json: { schema: { type: object, required: [next], properties: { next: { $ref: "#/components/schemas/Next" } } } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/reports/courses:
     get:

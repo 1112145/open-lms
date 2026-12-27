@@ -238,7 +238,7 @@ func TestEmailsAboutSeveralCourses(t *testing.T) {
 	work("has been assigned to you.\n\nStart here:\n\nhttps://lms.example.com/learn/2\n")
 }
 
-func TestCleanupRemovesUnfinishedUploads(t *testing.T) {
+func TestCleanupRemovesUnusedUploads(t *testing.T) {
 	pool := testdb.New(t, nil)
 	ctx := t.Context()
 	if _, err := pool.Exec(ctx, `
@@ -246,7 +246,13 @@ func TestCleanupRemovesUnfinishedUploads(t *testing.T) {
 		INSERT INTO files (branch_id, uploaded_by, name, content_type, size, ready, created_at) VALUES
 			(1, 1, 'abandoned', '', 1, false, now() - interval '2 days'),
 			(1, 1, 'finished', '', 1, true, now() - interval '2 days'),
-			(1, 1, 'uploading', '', 1, false, now())`); err != nil {
+			(1, 1, 'uploading', '', 1, false, now());
+		INSERT INTO courses (branch_id, owner_id, title) VALUES (1, 1, '');
+		INSERT INTO submissions (user_id, course_id, lesson_id, submitted_at, body) VALUES (1, 1, 1, now(), '');
+		INSERT INTO files (branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id) VALUES
+			(1, 1, 'forgotten', '', 1, true, now() - interval '2 days', 1, NULL),
+			(1, 1, 'handed-in', '', 1, true, now() - interval '2 days', 1, 1),
+			(1, 1, 'chosen', '', 1, true, now(), 1, NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	storage, err := files.New(config.Config{StorageDir: t.TempDir()})
@@ -257,7 +263,7 @@ func TestCleanupRemovesUnfinishedUploads(t *testing.T) {
 		t.Fatal(err)
 	}
 	var left string
-	if err := pool.QueryRow(ctx, "SELECT string_agg(name, ' ' ORDER BY name) FROM files").Scan(&left); err != nil || left != "finished uploading" {
+	if err := pool.QueryRow(ctx, "SELECT string_agg(name, ' ' ORDER BY name) FROM files").Scan(&left); err != nil || left != "chosen finished handed-in uploading" {
 		t.Errorf("left: %q, %v", left, err)
 	}
 }

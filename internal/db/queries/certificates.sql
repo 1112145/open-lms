@@ -78,8 +78,11 @@ WITH due AS (
 ), finished AS (
   UPDATE quiz_attempts a SET archived = true FROM due
   WHERE a.user_id = due.user_id AND a.course_id = due.course_id AND a.submitted_at IS NOT NULL
+), work AS (
+  UPDATE submissions s SET archived = true FROM due
+  WHERE s.user_id = due.user_id AND s.course_id = due.course_id AND NOT s.archived
 )
 UPDATE enrollments e SET lessons_done = 0, completed_at = NULL, last_lesson_id = NULL, assigned_at = now(),
-  reminded_on = NULL, due_at = due.due_at
+  reminded_on = NULL, due_at = due.due_at, handed_in = false
 FROM due WHERE e.user_id = due.user_id AND e.course_id = due.course_id
 RETURNING e.user_id, due.name;

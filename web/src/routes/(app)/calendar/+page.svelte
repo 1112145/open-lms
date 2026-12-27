@@ -1,28 +1,30 @@
 <script lang="ts">
   import { brand } from '#lib/brand.svelte.ts';
   import { i18n, t } from '#lib/i18n.svelte.ts';
+  import { waitsForGrade } from '#lib/progress.ts';
   import Head from '../Head.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
 
-  type Entry = { date: Date; name: string; href: string; kind: 'due' | 'overdue' | 'done' | 'expires' };
+  type Entry = { date: Date; name: string; href: string; kind: 'due' | 'overdue' | 'handed_in' | 'done' | 'expires' };
 
   const now = new Date();
-  const kind = (date: Date, completed: string | null) => (completed ? 'done' : date < now ? 'overdue' : 'due');
+  const kind = (date: Date, completed: string | null, handedIn: boolean) =>
+    completed ? 'done' : handedIn ? 'handed_in' : date < now ? 'overdue' : 'due';
 
   let entries = $derived.by(() => {
     const out: Entry[] = [];
     for (const p of data.paths) {
       if (!p.due_at) continue;
       const date = new Date(p.due_at);
-      out.push({ date, name: p.name, href: '/', kind: kind(date, p.completed_at) });
+      out.push({ date, name: p.name, href: '/', kind: kind(date, p.completed_at, waitsForGrade(p, data.courses)) });
     }
     for (const c of data.courses) {
       // The courses of a path usually have the same due date, which is listed once.
       if (!c.due_at || data.paths.some((p) => p.due_at === c.due_at && p.course_ids.includes(c.id))) continue;
       const date = new Date(c.due_at);
-      out.push({ date, name: c.title, href: `/learn/${c.id}`, kind: kind(date, c.completed_at) });
+      out.push({ date, name: c.title, href: `/learn/${c.id}`, kind: kind(date, c.completed_at, c.handed_in) });
     }
     // The list starts with the newest, which replaces earlier ones for the same course.
     const seen = new Set<number>();
@@ -57,6 +59,7 @@
   const colors = {
     due: 'bg-brand-soft text-brand-dark',
     overdue: 'bg-red-50 text-red-800',
+    handed_in: 'bg-stone-100 text-stone-600',
     done: 'bg-stone-100 text-stone-600',
     expires: 'bg-amber-50 text-amber-900',
   };

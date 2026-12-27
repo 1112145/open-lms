@@ -3,6 +3,7 @@
   import { brand } from '#lib/brand.svelte.ts';
   import CertificateLink from '#lib/CertificateLink.svelte';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
+  import { waitsForGrade } from '#lib/progress.ts';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
   import Current from './Current.svelte';
@@ -28,15 +29,19 @@
 
 <svelte:head><title>{t('my_courses')} · {brand.name}</title></svelte:head>
 
-{#snippet due(of: MyCourseItem | MyPath)}
-  {const overdue = $derived(new Date(of.due_at!) < new Date())}
-  <span class="text-sm {overdue ? 'font-medium text-red-700' : 'text-stone-600'}">
-    {t(overdue ? 'overdue' : 'renew_before' in of && of.renew_before ? 'renew_by' : 'due', { date: formatDate(of.due_at!) })}
-  </span>
+{#snippet due(of: MyCourseItem | MyPath, handedIn: boolean)}
+  {#if handedIn}
+    <span class="text-sm text-stone-600">{t('handed_in')}</span>
+  {:else if of.due_at}
+    {const overdue = $derived(new Date(of.due_at) < new Date())}
+    <span class="text-sm {overdue ? 'font-medium text-red-700' : 'text-stone-600'}">
+      {t(overdue ? 'overdue' : 'renew_before' in of && of.renew_before ? 'renew_by' : 'due', { date: formatDate(of.due_at) })}
+    </span>
+  {/if}
 {/snippet}
 
 {#snippet open(course: MyCourseItem)}
-  {const text = $derived(t(course.completed_at ? 'review' : course.lessons_done ? 'continue_course' : 'start'))}
+  {const text = $derived(t(course.completed_at ? 'review' : course.lessons_done || course.handed_in ? 'continue_course' : 'start'))}
   <a class="shrink-0 {course.completed_at ? 'button-plain' : 'button'}" href="/learn/{course.id}" aria-label="{text}: {course.title}">{text}</a>
 {/snippet}
 
@@ -63,7 +68,7 @@
   <section class="mt-6 rounded-lg border border-stone-300 bg-white p-5" aria-labelledby="path-{path.id}">
     <div class="flex flex-wrap items-baseline justify-between gap-x-6">
       <h2 id="path-{path.id}" class="text-lg font-semibold">{path.name}</h2>
-      {#if path.due_at}{@render due(path)}{/if}
+      {@render due(path, waitsForGrade(path, courses))}
     </div>
     <p class="mt-1 max-w-prose whitespace-pre-line text-stone-700">{path.description}</p>
     <div class="mt-3">
@@ -87,7 +92,7 @@
                 {t('opens_after')} {opensAfter(course)}
               {:else}
                 <span>{t('progress_of', { done: course.lessons_done, total: course.lesson_count })}</span>
-                {#if course.due_at && course.due_at !== path.due_at}{@render due(course)}{/if}
+                {#if course.handed_in || course.due_at !== path.due_at}{@render due(course, course.handed_in)}{/if}
               {/if}
             </p>
           </div>
@@ -116,7 +121,7 @@
             <p class="text-sm text-stone-600">{t('opens_after')} {opensAfter(course)}</p>
           {:else}
             {@render open(course)}
-            {#if course.completed_at}{@render done(course)}{:else if course.due_at}{@render due(course)}{/if}
+            {#if course.completed_at}{@render done(course)}{:else}{@render due(course, course.handed_in)}{/if}
           {/if}
         </div>
       </div>

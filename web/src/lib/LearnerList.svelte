@@ -37,7 +37,7 @@
     });
   onMount(() => void load(null));
 
-  const overdue = (l: L) => !!l.due_at && !l.completed_at && new Date(l.due_at) < new Date();
+  const overdue = (l: L) => !!l.due_at && !l.completed_at && !l.handed_in && new Date(l.due_at) < new Date();
   const today = new Date().toLocaleDateString('sv');
 
   async function submit(event: SubmitEvent) {
@@ -98,7 +98,7 @@
         </div>
         <span class="w-40 text-sm {overdue(l) ? 'font-medium text-red-700' : 'text-stone-600'}">
           {#if l.certificate}<CertificateLink code={l.certificate} of={l.name} />{/if}
-          {l.due_at && !l.completed_at ? t(overdue(l) ? 'overdue' : 'due', { date: formatDate(l.due_at) }) : ''}
+          {#if l.completed_at}{:else if l.handed_in}{t('handed_in')}{:else if l.due_at}{t(overdue(l) ? 'overdue' : 'due', { date: formatDate(l.due_at) })}{/if}
         </span>
         {@render extra?.(l)}
         <button class="link" aria-label="{t('remove')}: {l.name}" onclick={() => remove(l)}>{t('remove')}</button>

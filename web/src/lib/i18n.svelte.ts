@@ -28,6 +28,12 @@ export function formatTime(iso: string): string {
   return new Date(iso).toLocaleString(current === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+export function formatSize(bytes: number): string {
+  const mb = bytes / 1024 / 1024;
+  if (mb < 1) return `${Math.ceil(bytes / 1024)} KB`;
+  return `${mb.toLocaleString(current === 'vi' ? 'vi-VN' : 'en-GB', { maximumFractionDigits: 1 })} MB`;
+}
+
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(current === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium' });
 }

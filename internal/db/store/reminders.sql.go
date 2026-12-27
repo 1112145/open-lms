@@ -45,6 +45,7 @@ const dueCourses = `-- name: DueCourses :many
 SELECT c.id, c.published_title AS title, e.due_at::timestamptz AS due_at
 FROM enrollments e JOIN courses c ON c.id = e.course_id
 WHERE e.user_id = $1 AND e.completed_at IS NULL AND e.due_at < $2::timestamptz AND c.published_at IS NOT NULL
+  AND NOT e.handed_in
 ORDER BY e.due_at, c.id
 `
 
@@ -84,6 +85,7 @@ SELECT u.name, c.published_title AS title, e.due_at::timestamptz AS due_at
 FROM users u JOIN enrollments e ON e.user_id = u.id JOIN courses c ON c.id = e.course_id
 WHERE u.manager_id = $1::bigint AND u.disabled_at IS NULL
   AND e.completed_at IS NULL AND e.due_at < now() AND c.published_at IS NOT NULL
+  AND NOT e.handed_in
 ORDER BY u.name, u.id, e.due_at, c.id
 `
 
@@ -158,6 +160,7 @@ WITH due AS (
   ) d
   WHERE e.completed_at IS NULL AND e.due_at < $1::timestamptz + interval '91 days'
     AND c.published_at IS NOT NULL AND u.disabled_at IS NULL
+    AND NOT e.handed_in
     AND greatest(d.assigned, e.reminded_on) < CASE
       WHEN t.today <= d.due THEN (SELECT max(d.due - n) FROM unnest(b.reminder_days) n WHERE d.due - n <= t.today)
       -- The day after the due date, and then every few days.
@@ -184,7 +187,7 @@ type TakeRemindersRow struct {
 // Finds the courses whose learners should get an email today, and marks them as reminded. Each
 // due date has some days on which that happens. It counts only if such a day came after the
 // course was assigned and after the last email. That also covers days on which nothing ran, and
-// due dates that were changed.
+// due dates that were changed. It is not the learner's turn while work waits for a grade.
 func (q *Queries) TakeReminders(ctx context.Context, arg TakeRemindersParams) ([]TakeRemindersRow, error) {
 	rows, err := q.db.Query(ctx, takeReminders, arg.Now, arg.Zone)
 	if err != nil {

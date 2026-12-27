@@ -19,6 +19,7 @@
     ['file', 'kind_file'],
     ['embed', 'kind_embed'],
     ['quiz', 'kind_quiz'],
+    ['assignment', 'kind_assignment'],
     ['survey', 'kind_survey'],
   ];
 

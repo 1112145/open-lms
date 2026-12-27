@@ -4,6 +4,7 @@
   import { brand } from '#lib/brand.svelte.ts';
   import CertificateLink from '#lib/CertificateLink.svelte';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
+  import { waitsForGrade } from '#lib/progress.ts';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import ProgressTable from '#lib/ProgressTable.svelte';
   import type { PageProps } from './$types';
@@ -21,13 +22,13 @@
       team = { rows: [...team.rows, ...page.rows], next: page.next };
     });
 
-  type Item = { due_at: string | null; completed_at: string | null; certificate?: string };
+  type Item = { due_at: string | null; completed_at: string | null; handed_in: boolean; certificate?: string };
 </script>
 
 <svelte:head><title>{person?.name ?? t('my_team')} · {brand.name}</title></svelte:head>
 
 {#snippet progress(title: string, of: Item, value: number, max: number, label: string)}
-  {const late = $derived(!!of.due_at && !of.completed_at && new Date(of.due_at) < new Date())}
+  {const late = $derived(!!of.due_at && !of.completed_at && !of.handed_in && new Date(of.due_at) < new Date())}
   <li class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
     <span class="min-w-0 grow basis-56 font-medium">{title}</span>
     <div class="w-44">
@@ -35,7 +36,7 @@
     </div>
     <span class="w-40 text-sm {late ? 'font-medium text-red-700' : 'text-stone-600'}">
       {#if of.certificate}<CertificateLink code={of.certificate} of={title} />{/if}
-      {of.due_at && !of.completed_at ? t(late ? 'overdue' : 'due', { date: formatDate(of.due_at) }) : ''}
+      {#if of.completed_at}{:else if of.handed_in}{t('handed_in')}{:else if of.due_at}{t(late ? 'overdue' : 'due', { date: formatDate(of.due_at) })}{/if}
     </span>
   </li>
 {/snippet}
@@ -50,7 +51,7 @@
       {#each person.paths as p (p.id)}
         {const done = $derived(p.course_ids.filter((id) => person.courses.find((c) => c.id === id)?.completed_at).length)}
         {const total = $derived(p.course_ids.length)}
-        {@render progress(p.name, p, done, total, t('progress_courses', { done, total }))}
+        {@render progress(p.name, { ...p, handed_in: waitsForGrade(p, person.courses) }, done, total, t('progress_courses', { done, total }))}
       {/each}
     </ul>
   {/if}

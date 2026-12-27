@@ -58,10 +58,11 @@ SELECT title FROM courses WHERE id = @id;
 -- together with the path or the course that it is needed for, unless that day is over. Progress
 -- from an earlier assignment counts again.
 WITH added AS (
-  INSERT INTO enrollments (user_id, course_id, path_id, due_at, lessons_done, completed_at)
+  INSERT INTO enrollments (user_id, course_id, path_id, due_at, lessons_done, completed_at, handed_in)
   SELECT u.id, c.id, p.path_id,
     coalesce(CASE WHEN p.due_at > now() THEN p.due_at END, CASE WHEN n.due_at > now() THEN n.due_at END, sqlc.narg('due_at')::timestamptz) AS due_at,
-    d.done, CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END AS completed_at
+    d.done, CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END AS completed_at,
+    EXISTS (SELECT FROM submissions s WHERE s.user_id = u.id AND s.course_id = c.id AND s.waiting) AS handed_in
   FROM unnest(@user_ids::bigint[]) AS u(id) CROSS JOIN courses c
   LEFT JOIN path_enrollments p ON p.user_id = u.id AND p.path_id = sqlc.narg('path_id')::bigint
   LEFT JOIN enrollments n ON n.user_id = u.id AND n.course_id = sqlc.narg('needed_by')::bigint
@@ -85,7 +86,7 @@ WHERE course_id = @course_id AND user_id = ANY(@user_ids::bigint[]);
 DELETE FROM enrollments WHERE user_id = @user_id AND course_id = @course_id;
 
 -- name: ListLearners :many
-SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at,
+SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at, e.handed_in,
   coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
     AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
 FROM enrollments e JOIN users u ON u.id = e.user_id

@@ -41,6 +41,11 @@
         <a class="font-medium text-brand-dark underline underline-offset-2" href="/courses/{course.id}">{course.title}</a>
         <p class="text-sm text-stone-600">{[course.category, course.owner_name].filter(Boolean).join(' · ')}</p>
       </div>
+      {#if course.waiting}
+        <a class="link text-sm" href="/courses/{course.id}?tab=submissions" aria-label="{course.title}, {t('work_waiting', { count: course.waiting })}">
+          {t('work_waiting', { count: course.waiting })}
+        </a>
+      {/if}
       <span class="text-sm {course.published ? 'text-brand-dark' : 'text-stone-600'}">
         {t(course.published ? 'published' : 'draft')}
       </span>

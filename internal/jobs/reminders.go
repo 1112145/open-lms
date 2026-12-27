@@ -18,7 +18,7 @@ import (
 // RemindFrom is the hour of the day from which reminders are sent.
 const RemindFrom = 8
 
-// RemindArgs looks for due dates that people should hear about today.
+// RemindArgs looks for due dates, and for work to grade, that people should hear about today.
 type RemindArgs struct{}
 
 func (RemindArgs) Kind() string { return "remind" }
@@ -40,7 +40,12 @@ func (w *remindWorker) Work(ctx context.Context, _ *river.Job[RemindArgs]) error
 
 func (w *remindWorker) remind(ctx context.Context, now time.Time) error {
 	return pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
-		due, err := store.New(tx).TakeReminders(ctx, store.TakeRemindersParams{Now: now, Zone: w.cfg.Location.String()})
+		q := store.New(tx)
+		due, err := q.TakeReminders(ctx, store.TakeRemindersParams{Now: now, Zone: w.cfg.Location.String()})
+		if err != nil {
+			return err
+		}
+		graders, err := q.TakeGraders(ctx, store.TakeGradersParams{Now: now, Zone: w.cfg.Location.String()})
 		if err != nil {
 			return err
 		}
@@ -58,6 +63,9 @@ func (w *remindWorker) remind(ctx context.Context, now time.Time) error {
 		}
 		for _, id := range distinct(managers) {
 			emails = append(emails, river.InsertManyParams{Args: OverdueEmailArgs{ManagerID: id}})
+		}
+		for _, id := range graders {
+			emails = append(emails, river.InsertManyParams{Args: GradingEmailArgs{UserID: id}})
 		}
 		if len(emails) == 0 {
 			return nil

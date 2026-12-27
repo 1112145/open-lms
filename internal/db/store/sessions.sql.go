@@ -99,7 +99,7 @@ func (q *Queries) UsePasswordToken(ctx context.Context, tokenHash []byte) (int64
 }
 
 const userBySession = `-- name: UserBySession :one
-SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject, u.told_to_grade_on FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL
 `
 
@@ -124,6 +124,7 @@ func (q *Queries) UserBySession(ctx context.Context, tokenHash []byte) (UserBySe
 		&i.User.ManagerID,
 		&i.User.SsoIssuer,
 		&i.User.SsoSubject,
+		&i.User.ToldToGradeOn,
 	)
 	return i, err
 }

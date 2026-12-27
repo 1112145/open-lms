@@ -223,11 +223,12 @@ const incompleteLessons = `-- name: IncompleteLessons :many
 SELECT title FROM lessons
 WHERE course_id = $1 AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = '')
   OR (kind = 'quiz' AND coalesce(jsonb_array_length(settings -> 'question_ids'), 0) = 0)
-  OR (kind = 'survey' AND coalesce(jsonb_array_length(settings -> 'questions'), 0) = 0))
+  OR (kind = 'survey' AND coalesce(jsonb_array_length(settings -> 'questions'), 0) = 0)
+  OR (kind = 'assignment' AND body = ''))
 ORDER BY position
 `
 
-// Lessons that learners could not open, because the file or address is missing.
+// Lessons that learners could not take, for example because the file or address is missing.
 func (q *Queries) IncompleteLessons(ctx context.Context, courseID int64) ([]string, error) {
 	rows, err := q.db.Query(ctx, incompleteLessons, courseID)
 	if err != nil {

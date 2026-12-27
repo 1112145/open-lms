@@ -132,10 +132,11 @@ func (q *Queries) DeleteGroup(ctx context.Context, arg DeleteGroupParams) (int64
 
 const enroll = `-- name: Enroll :many
 WITH added AS (
-  INSERT INTO enrollments (user_id, course_id, path_id, due_at, lessons_done, completed_at)
+  INSERT INTO enrollments (user_id, course_id, path_id, due_at, lessons_done, completed_at, handed_in)
   SELECT u.id, c.id, p.path_id,
     coalesce(CASE WHEN p.due_at > now() THEN p.due_at END, CASE WHEN n.due_at > now() THEN n.due_at END, $1::timestamptz) AS due_at,
-    d.done, CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END AS completed_at
+    d.done, CASE WHEN c.published_lesson_count > 0 AND d.done >= c.published_lesson_count THEN d.last END AS completed_at,
+    EXISTS (SELECT FROM submissions s WHERE s.user_id = u.id AND s.course_id = c.id AND s.waiting) AS handed_in
   FROM unnest($2::bigint[]) AS u(id) CROSS JOIN courses c
   LEFT JOIN path_enrollments p ON p.user_id = u.id AND p.path_id = $3::bigint
   LEFT JOIN enrollments n ON n.user_id = u.id AND n.course_id = $4::bigint
@@ -339,7 +340,7 @@ func (q *Queries) ListGroups(ctx context.Context, branchID int64) ([]ListGroupsR
 }
 
 const listLearners = `-- name: ListLearners :many
-SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at,
+SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at, e.handed_in,
   coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
     AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
 FROM enrollments e JOIN users u ON u.id = e.user_id
@@ -360,6 +361,7 @@ type ListLearnersRow struct {
 	AssignedAt  time.Time
 	DueAt       *time.Time
 	CompletedAt *time.Time
+	HandedIn    bool
 	Certificate string
 }
 
@@ -380,6 +382,7 @@ func (q *Queries) ListLearners(ctx context.Context, arg ListLearnersParams) ([]L
 			&i.AssignedAt,
 			&i.DueAt,
 			&i.CompletedAt,
+			&i.HandedIn,
 			&i.Certificate,
 		); err != nil {
 			return nil, err

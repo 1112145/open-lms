@@ -87,11 +87,12 @@ UPDATE lessons SET settings = @settings WHERE id = @id AND course_id = @course_i
 DELETE FROM lessons WHERE id = @id AND course_id = @course_id;
 
 -- name: IncompleteLessons :many
--- Lessons that learners could not open, because the file or address is missing.
+-- Lessons that learners could not take, for example because the file or address is missing.
 SELECT title FROM lessons
 WHERE course_id = @course_id AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = '')
   OR (kind = 'quiz' AND coalesce(jsonb_array_length(settings -> 'question_ids'), 0) = 0)
-  OR (kind = 'survey' AND coalesce(jsonb_array_length(settings -> 'questions'), 0) = 0))
+  OR (kind = 'survey' AND coalesce(jsonb_array_length(settings -> 'questions'), 0) = 0)
+  OR (kind = 'assignment' AND body = ''))
 ORDER BY position;
 
 -- name: ClearPublishedLessons :exec

@@ -15,7 +15,7 @@ WHERE branch_id = @branch_id AND id < @before_id ORDER BY id DESC LIMIT @max_row
 SELECT c.id, c.published_title AS name, r.assigned, r.completed, r.overdue
 FROM courses c CROSS JOIN LATERAL (
   SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
-    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now()))::int AS overdue
+    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in))::int AS overdue
   FROM enrollments e WHERE e.course_id = c.id
 ) r
 WHERE c.branch_id = @branch_id AND c.published_at IS NOT NULL AND c.id > @after_id
@@ -26,7 +26,7 @@ ORDER BY c.id LIMIT @max_rows;
 SELECT u.id, u.name, u.email, r.assigned, r.completed, r.overdue
 FROM users u CROSS JOIN LATERAL (
   SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
-    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now()))::int AS overdue
+    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in))::int AS overdue
   FROM enrollments e WHERE e.user_id = u.id
 ) r
 WHERE u.branch_id = @branch_id AND u.id > @after_id ORDER BY u.id LIMIT @max_rows;
@@ -35,7 +35,7 @@ WHERE u.branch_id = @branch_id AND u.id > @after_id ORDER BY u.id LIMIT @max_row
 SELECT g.id, g.name, r.assigned, r.completed, r.overdue
 FROM groups g CROSS JOIN LATERAL (
   SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
-    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now()))::int AS overdue
+    (count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in))::int AS overdue
   FROM group_members m JOIN enrollments e ON e.user_id = m.user_id WHERE m.group_id = g.id
 ) r
 WHERE g.branch_id = @branch_id AND g.id > @after_id ORDER BY g.id LIMIT @max_rows;
@@ -43,7 +43,7 @@ WHERE g.branch_id = @branch_id AND g.id > @after_id ORDER BY g.id LIMIT @max_row
 -- name: ExportEnrollments :many
 -- One batch of a report, which continues after the last user and course of the previous batch.
 SELECT u.id AS user_id, c.id AS course_id, u.name, u.email, u.disabled_at, c.published_title AS course,
-  c.published_lesson_count AS lesson_count, e.lessons_done, e.assigned_at, e.due_at, e.completed_at
+  c.published_lesson_count AS lesson_count, e.lessons_done, e.assigned_at, e.due_at, e.completed_at, e.handed_in
 FROM enrollments e JOIN users u ON u.id = e.user_id JOIN courses c ON c.id = e.course_id
 WHERE u.branch_id = @branch_id AND (e.user_id, e.course_id) > (@after_user::bigint, @after_course::bigint)
   AND (sqlc.narg('owner_id')::bigint IS NULL OR c.owner_id = sqlc.narg('owner_id'))

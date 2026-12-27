@@ -18,6 +18,7 @@ import (
 
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/config"
+	"github.com/1112145/open-lms/internal/db"
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/jobs"
@@ -31,6 +32,7 @@ type server struct {
 	cfg     config.Config
 	pool    *pgxpool.Pool
 	q       *store.Queries
+	reports *store.Queries // For queries with many optional filters.
 	jobs    *jobs.Client
 	storage files.Storage
 	sso     []*sso.Provider
@@ -125,8 +127,9 @@ func (s *server) routes() []route {
 		{"DELETE", "/api/paths/{id}/learners/{user}", needs(auth.EditCourses), s.unassignPath},
 
 		{"POST", "/api/files", needs(auth.EditCourses), s.createFile},
-		{"PUT", "/api/files/{id}/content", needs(auth.EditCourses), s.saveFile},
-		{"POST", "/api/files/{id}/finish", needs(auth.EditCourses), s.finishFile},
+		// These two only work for uploads that the same user has announced.
+		{"PUT", "/api/files/{id}/content", signedIn, s.saveFile},
+		{"POST", "/api/files/{id}/finish", signedIn, s.finishFile},
 		{"GET", "/api/files/{id}", signedIn, s.getFile},
 
 		{"GET", "/api/courses/{id}/questions", needs(auth.EditCourses), s.listQuestions},
@@ -139,6 +142,12 @@ func (s *server) routes() []route {
 		{"GET", "/api/my/attempts/{id}", signedIn, s.getAttempt},
 		{"PUT", "/api/my/attempts/{id}", signedIn, s.saveAttempt},
 		{"POST", "/api/my/attempts/{id}/submit", signedIn, s.submitAttempt},
+
+		{"POST", "/api/my/courses/{id}/lessons/{lesson}/files", signedIn, s.createWorkFile},
+		{"PUT", "/api/my/courses/{id}/lessons/{lesson}/submission", signedIn, s.handIn},
+		{"GET", "/api/courses/{id}/submissions", needs(auth.EditCourses), s.listSubmissions},
+		{"GET", "/api/courses/{id}/submissions/{submission}", needs(auth.EditCourses), s.getSubmission},
+		{"PUT", "/api/courses/{id}/submissions/{submission}/grade", needs(auth.EditCourses), s.grade},
 
 		{"POST", "/api/my/courses/{id}/lessons/{lesson}/survey", signedIn, s.answerSurvey},
 		{"GET", "/api/courses/{id}/surveys", needs(auth.EditCourses), s.surveyResults},
@@ -188,7 +197,7 @@ func (s *server) routes() []route {
 
 func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage files.Storage) *server {
 	s := &server{
-		cfg: cfg, pool: pool, q: store.New(pool), jobs: client, storage: storage,
+		cfg: cfg, pool: pool, q: store.New(pool), reports: store.New(db.FreshPlans{DBTX: pool}), jobs: client, storage: storage,
 		loginByAccount: auth.NewLimiter(10, 15*time.Minute),
 		loginByIP:      auth.NewLimiter(100, 15*time.Minute),
 		resetByIP:      auth.NewLimiter(20, time.Hour),
@@ -303,6 +312,7 @@ var (
 	errNoAttemptsLeft   = apiError{http.StatusConflict, "no_attempts_left"}
 	errAttemptOver      = apiError{http.StatusConflict, "attempt_over"}
 	errSurveyChanged    = apiError{http.StatusConflict, "survey_changed"}
+	errWorkChanged      = apiError{http.StatusConflict, "work_changed"}
 	errBadFile          = apiError{http.StatusBadRequest, "bad_file"}
 	errBadColor         = apiError{http.StatusBadRequest, "bad_color"}
 	errBadDomain        = apiError{http.StatusBadRequest, "bad_domain"}

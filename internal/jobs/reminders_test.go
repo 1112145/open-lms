@@ -87,6 +87,26 @@ func TestReminders(t *testing.T) {
 			t.Errorf("after assigning it late, on day %d: %q, want %q", day, got, want)
 		}
 	}
+	// It is not the learner's turn while work waits for a grade. The author of the course hears
+	// about that once a day.
+	exec("INSERT INTO submissions (user_id, course_id, lesson_id, submitted_at, body) VALUES (2, 2, 1, now(), '')")
+	exec("UPDATE enrollments SET handed_in = true WHERE user_id = 2 AND course_id = 2")
+	for _, step := range []struct {
+		day, hour int
+		want      string
+	}{{8, 8, ""}, {8, 9, "grading1"}, {8, 10, ""}, {9, 8, "grading1"}, {10, 8, "overdue1 reminder2"}} {
+		switch {
+		case step.hour == 9:
+			exec("UPDATE users SET role = 'instructor' WHERE id = 1")
+		case step.day == 10:
+			exec("UPDATE submissions SET graded_at = now(), score = 1")
+			exec("UPDATE enrollments SET handed_in = false")
+		}
+		if got := run(time.Date(2030, 5, step.day, step.hour, 0, 0, 0, loc)); got != step.want {
+			t.Errorf("with work to grade, on day %d at %d: %q, want %q", step.day, step.hour, got, step.want)
+		}
+	}
+
 	exec("UPDATE branches SET overdue_every = 0, reminder_days = '{}'")
 	exec("UPDATE enrollments SET reminded_on = NULL")
 	if got := run(time.Date(2030, 5, 10, 12, 0, 0, 0, loc)); got != "" {
@@ -135,6 +155,13 @@ func TestReminderEmails(t *testing.T) {
 	}
 	if len(sent) != 2 || sent[0] != want[0] || sent[1] != want[1] {
 		t.Errorf("got  %+v\nwant %+v", sent, want)
+	}
+	// Work that waits for a grade is not overdue.
+	if _, err := pool.Exec(ctx, "UPDATE enrollments SET handed_in = true WHERE user_id = 2 AND course_id = 1"); err != nil {
+		t.Fatal(err)
+	}
+	if work(); len(sent) != 1 || strings.Contains(sent[0].Body, "Safety") {
+		t.Errorf("handed in, but still sent %+v", sent)
 	}
 	// Nobody hears about something that is done by the time the email is sent.
 	if _, err := pool.Exec(ctx, "UPDATE enrollments SET completed_at = now()"); err != nil {

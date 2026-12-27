@@ -58,6 +58,12 @@ func search(r *http.Request) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
 }
 
+// mayEdit also decides who can see the work and the results of the learners.
+func mayEdit(u store.User, c store.Course) bool {
+	role := auth.Role(u.Role)
+	return role.Can(auth.EditAnyCourses) || role.Can(auth.EditCourses) && c.OwnerID == u.ID
+}
+
 // editable returns the course in the path if this user may change it. To everyone else it does
 // not exist.
 func (s *server) editable(r *http.Request, u store.User) (store.Course, error) {
@@ -66,7 +72,7 @@ func (s *server) editable(r *http.Request, u store.User) (store.Course, error) {
 		return store.Course{}, err
 	}
 	c, err := s.q.CourseInBranch(r.Context(), store.CourseInBranchParams{ID: id, BranchID: u.BranchID})
-	if err == nil && c.OwnerID != u.ID && !auth.Role(u.Role).Can(auth.EditAnyCourses) {
+	if err == nil && !mayEdit(u, c) {
 		return store.Course{}, errNotFound
 	}
 	return c, err
@@ -79,6 +85,8 @@ type courseItem struct {
 	OwnerName string    `json:"owner_name"`
 	Published bool      `json:"published"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Waiting is how much work there is to grade.
+	Waiting int32 `json:"waiting"`
 }
 
 func (s *server) listCourses(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -111,8 +119,16 @@ func (s *server) listCourses(w http.ResponseWriter, r *http.Request, u store.Use
 		rows = rows[:coursesPerPage]
 		out.Next = &rows[coursesPerPage-1].ID
 	}
+	ids := make([]int64, len(rows))
+	for i, c := range rows {
+		ids[i] = c.ID
+	}
+	waiting, err := s.waiting(r.Context(), ids...)
+	if err != nil {
+		return err
+	}
 	for _, c := range rows {
-		out.Courses = append(out.Courses, courseItem{c.ID, c.Title, c.Category, c.OwnerName, c.PublishedAt != nil, c.UpdatedAt})
+		out.Courses = append(out.Courses, courseItem{c.ID, c.Title, c.Category, c.OwnerName, c.PublishedAt != nil, c.UpdatedAt, waiting[c.ID]})
 	}
 	return reply(w, http.StatusOK, out)
 }
@@ -173,6 +189,10 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 	if err != nil {
 		return err
 	}
+	waiting, err := s.waiting(r.Context(), c.ID)
+	if err != nil {
+		return err
+	}
 	out := struct {
 		ID          int64  `json:"id"`
 		Title       string `json:"title"`
@@ -190,10 +210,12 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		DueDays     *int32     `json:"due_days"`
 		PublishedAt *time.Time `json:"published_at"`
 		// Changed is true when learners do not see the latest version yet.
-		Changed  bool          `json:"changed"`
+		Changed bool `json:"changed"`
+		// Waiting is how much work there is to grade.
+		Waiting  int32         `json:"waiting"`
 		Chapters []chapterItem `json:"chapters"`
 	}{c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, []courseRef{}, c.DueDays,
-		c.PublishedAt, c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), []chapterItem{}}
+		c.PublishedAt, c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), waiting[c.ID], []chapterItem{}}
 	if len(c.Requires) > 0 {
 		rows, err := s.q.CourseTitles(r.Context(), c.Requires)
 		if err != nil {
@@ -501,6 +523,9 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 		if err := publishQuizzes(ctx, q, c.ID); err != nil {
 			return err
 		}
+		if err := q.ArchiveRemovedWork(ctx, c.ID); err != nil {
+			return err
+		}
 		if err := q.MarkPublished(ctx, store.MarkPublishedParams{ID: c.ID, LessonCount: int32(n)}); err != nil {
 			return err
 		}
@@ -538,7 +563,7 @@ func (s *server) createLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	title, ok := cleanName(in.Title)
-	if !ok || !slices.Contains([]string{"page", "file", "embed", "quiz", "survey"}, in.Kind) {
+	if !ok || !slices.Contains([]string{"page", "file", "embed", "quiz", "survey", "assignment"}, in.Kind) {
 		return errInvalid
 	}
 	var id int64
@@ -584,18 +609,25 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		return err
 	}
 	out := struct {
-		ID       int64            `json:"id"`
-		Title    string           `json:"title"`
-		Kind     string           `json:"kind"`
-		Body     string           `json:"body"`
-		URL      string           `json:"url"`
-		File     *fileInfo        `json:"file"`
-		MustPlay bool             `json:"must_play"`
-		Quiz     *quiz.Settings   `json:"quiz"`
-		Survey   *survey.Settings `json:"survey"`
-	}{l.ID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil, nil}
+		ID         int64            `json:"id"`
+		Title      string           `json:"title"`
+		Kind       string           `json:"kind"`
+		Body       string           `json:"body"`
+		URL        string           `json:"url"`
+		File       *fileInfo        `json:"file"`
+		MustPlay   bool             `json:"must_play"`
+		Quiz       *quiz.Settings   `json:"quiz"`
+		Survey     *survey.Settings `json:"survey"`
+		Assignment *task            `json:"assignment"`
+	}{ID: l.ID, Title: l.Title, Kind: l.Kind, Body: l.Body, URL: l.Url, MustPlay: l.MustPlay}
 	var settings any
 	switch l.Kind {
+	case "assignment":
+		t, err := readTask(l.Settings)
+		if err != nil {
+			return err
+		}
+		out.Assignment = &t
 	case "quiz":
 		out.Quiz = &quiz.Settings{QuestionIDs: []int64{}, PassScore: 80, Shuffle: true}
 		settings = out.Quiz
@@ -603,7 +635,7 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		out.Survey = &survey.Settings{Anonymous: true, Questions: []survey.Question{}}
 		settings = out.Survey
 	}
-	if l.Settings != nil {
+	if l.Settings != nil && settings != nil {
 		if err := json.Unmarshal(l.Settings, settings); err != nil {
 			return err
 		}
@@ -628,13 +660,14 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	in, err := decode[struct {
-		Title    string
-		Body     string
-		URL      string
-		FileID   *uuid.UUID `json:"file_id"`
-		MustPlay bool       `json:"must_play"`
-		Quiz     *quiz.Settings
-		Survey   *survey.Settings
+		Title      string
+		Body       string
+		URL        string
+		FileID     *uuid.UUID `json:"file_id"`
+		MustPlay   bool       `json:"must_play"`
+		Quiz       *quiz.Settings
+		Survey     *survey.Settings
+		Assignment *task
 	}](r)
 	if err != nil {
 		return err
@@ -669,6 +702,13 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 			return errInvalid
 		}
 		if settings, err = json.Marshal(clean); err != nil {
+			return err
+		}
+	case l.Kind == "assignment" && in.Assignment != nil:
+		if !in.Assignment.valid() {
+			return errInvalid
+		}
+		if settings, err = json.Marshal(in.Assignment); err != nil {
 			return err
 		}
 	case l.Kind == "file" && in.FileID != nil:
@@ -729,6 +769,11 @@ func (s *server) deleteLesson(w http.ResponseWriter, r *http.Request, u store.Us
 // createFile announces an upload. The browser then sends the file to the returned address and
 // calls finishFile.
 func (s *server) createFile(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.announceFile(w, r, u, nil)
+}
+
+// announceFile creates a file. If it is for the work of a learner, it belongs to a course.
+func (s *server) announceFile(w http.ResponseWriter, r *http.Request, u store.User, course *int64) error {
 	in, err := decode[struct {
 		Name        string
 		ContentType string `json:"content_type"`
@@ -745,7 +790,7 @@ func (s *server) createFile(w http.ResponseWriter, r *http.Request, u store.User
 		return errTooLarge
 	}
 	f, err := s.q.CreateFile(r.Context(), store.CreateFileParams{BranchID: u.BranchID, UploadedBy: u.ID,
-		Name: name, ContentType: strings.ToLower(in.ContentType), Size: in.Size})
+		Name: name, ContentType: strings.ToLower(in.ContentType), Size: in.Size, CourseID: course})
 	if err != nil {
 		return err
 	}
@@ -761,7 +806,7 @@ func (s *server) file(r *http.Request, u store.User) (store.File, error) {
 	if err != nil {
 		return store.File{}, errNotFound
 	}
-	return s.q.FileInBranch(r.Context(), store.FileInBranchParams{ID: id, BranchID: u.BranchID})
+	return s.q.AnyFileInBranch(r.Context(), store.AnyFileInBranchParams{ID: id, BranchID: u.BranchID})
 }
 
 // ownUpload returns a file that this user is still uploading.
@@ -789,7 +834,8 @@ func (s *server) finishFile(w http.ResponseWriter, r *http.Request, u store.User
 }
 
 // getFile is open to everyone signed in to the branch. Ids are random, so people can only
-// open files that a lesson has shown them.
+// open files that a lesson has shown them. What a learner hands in is only for that learner and
+// the people who can edit the course.
 func (s *server) getFile(w http.ResponseWriter, r *http.Request, u store.User) error {
 	f, err := s.file(r, u)
 	if err != nil {
@@ -797,6 +843,15 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request, u store.User) e
 	}
 	if !f.Ready {
 		return errNotFound
+	}
+	if f.CourseID != nil && f.UploadedBy != u.ID {
+		c, err := s.q.CourseInBranch(r.Context(), store.CourseInBranchParams{ID: *f.CourseID, BranchID: u.BranchID})
+		if err != nil {
+			return err
+		}
+		if !mayEdit(u, c) {
+			return errNotFound
+		}
 	}
 	h := w.Header()
 	h.Set("Cache-Control", "private, max-age=86400")

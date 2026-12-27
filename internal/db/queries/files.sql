@@ -1,15 +1,30 @@
 -- name: CreateFile :one
-INSERT INTO files (branch_id, uploaded_by, name, content_type, size)
-VALUES (@branch_id, @uploaded_by, @name, @content_type, @size) RETURNING *;
+INSERT INTO files (branch_id, uploaded_by, name, content_type, size, course_id)
+VALUES (@branch_id, @uploaded_by, @name, @content_type, @size, sqlc.narg('course_id')) RETURNING *;
 
 -- name: FileInBranch :one
+-- A file that everybody in the branch may open.
+SELECT * FROM files WHERE id = @id AND branch_id = @branch_id AND course_id IS NULL;
+
+-- name: AnyFileInBranch :one
+-- Also finds what learners hand in, which only some people may open.
 SELECT * FROM files WHERE id = @id AND branch_id = @branch_id;
 
 -- name: SetFileReady :exec
 UPDATE files SET ready = true WHERE id = @id;
 
--- name: UnfinishedFiles :many
-SELECT id FROM files WHERE NOT ready AND created_at < now() - interval '1 day' ORDER BY created_at LIMIT 1000;
+-- name: CountUnusedFiles :one
+-- What someone has uploaded for an assignment and not handed in.
+SELECT count(*) FROM files WHERE uploaded_by = @user_id AND course_id IS NOT NULL AND submission_id IS NULL;
+
+-- name: TakeUnusedFiles :many
+-- Uploads that were never finished, and files that were never handed in. Nobody can hand them in
+-- any more after this.
+UPDATE files f SET ready = false FROM (
+  SELECT x.id FROM files x
+  WHERE (NOT x.ready OR (x.course_id IS NOT NULL AND x.submission_id IS NULL)) AND x.created_at < now() - interval '1 day'
+  ORDER BY x.created_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+) old WHERE f.id = old.id RETURNING f.id;
 
 -- name: DeleteUnfinishedFile :exec
 DELETE FROM files WHERE id = @id AND NOT ready;
