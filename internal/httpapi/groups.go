@@ -372,6 +372,7 @@ func (s *server) listLearners(w http.ResponseWriter, r *http.Request, u store.Us
 		AssignedAt  time.Time  `json:"assigned_at"`
 		DueAt       *time.Time `json:"due_at"`
 		CompletedAt *time.Time `json:"completed_at"`
+		Certificate string     `json:"certificate"`
 	}
 	out := struct {
 		LessonCount int32     `json:"lesson_count"`
@@ -383,7 +384,7 @@ func (s *server) listLearners(w http.ResponseWriter, r *http.Request, u store.Us
 		out.Next = &rows[usersPerPage-1].ID
 	}
 	for _, l := range rows {
-		out.Learners = append(out.Learners, learner{person{l.ID, l.Name, l.Email}, l.LessonsDone, l.AssignedAt, l.DueAt, l.CompletedAt})
+		out.Learners = append(out.Learners, learner{person{l.ID, l.Name, l.Email}, l.LessonsDone, l.AssignedAt, l.DueAt, l.CompletedAt, l.Certificate})
 	}
 	return reply(w, http.StatusOK, out)
 }

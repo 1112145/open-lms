@@ -2,6 +2,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api } from '#lib/api.ts';
+  import CertificateLink from '#lib/CertificateLink.svelte';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import LessonEmbed from '#lib/LessonEmbed.svelte';
   import LessonFile from '#lib/LessonFile.svelte';
@@ -83,7 +84,10 @@
 
   <article class="min-w-0">
     {#if course.completed_at}
-      <p class="mb-6 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">{t('course_done')}</p>
+      <p class="mb-6 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">
+        {t('course_done')}
+        {#if course.certificate}<CertificateLink code={course.certificate} of={course.title} />{/if}
+      </p>
     {/if}
     <h1 class="text-2xl font-semibold">{lesson.title}</h1>
     <!-- The server has removed everything unsafe from this text. -->

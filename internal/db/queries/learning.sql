@@ -1,13 +1,17 @@
 -- name: MyCourses :many
 SELECT c.id, c.published_title AS title, c.published_description AS description, c.published_lesson_count AS lesson_count,
-  e.lessons_done, e.due_at, e.completed_at, c.published_category AS category
+  e.lessons_done, e.due_at, e.completed_at, c.published_category AS category,
+  coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
+    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
 FROM enrollments e JOIN courses c ON c.id = e.course_id
 WHERE e.user_id = @user_id AND c.published_at IS NOT NULL
 ORDER BY (e.completed_at IS NOT NULL), e.due_at NULLS LAST, c.id;
 
 -- name: MyCourse :one
 SELECT c.id, c.published_title AS title, c.published_description AS description, c.published_ordered AS ordered,
-  c.published_lesson_count AS lesson_count, e.lessons_done, e.last_lesson_id, e.due_at, e.completed_at
+  c.published_lesson_count AS lesson_count, e.lessons_done, e.last_lesson_id, e.due_at, e.completed_at,
+  coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
+    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
 FROM enrollments e JOIN courses c ON c.id = e.course_id
 WHERE e.user_id = @user_id AND e.course_id = @course_id AND c.published_at IS NOT NULL;
 

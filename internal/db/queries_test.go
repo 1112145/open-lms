@@ -12,6 +12,7 @@ import (
 )
 
 var param = regexp.MustCompile(`@\w+|sqlc\.narg\('\w+'\)`)
+var embed = regexp.MustCompile(`sqlc\.embed\((\w+)\)`)
 
 // Every query must have an index it can use. With sequential scans discouraged, PostgreSQL
 // falls back to one only when no index fits, which would be slow once the table is large.
@@ -34,7 +35,7 @@ func TestQueriesUseIndexes(t *testing.T) {
 		}
 		for _, q := range strings.Split(string(b), "-- name: ")[1:] {
 			name, sql, _ := strings.Cut(q, "\n")
-			sql = strings.ReplaceAll(sql, "sqlc.embed(u)", "u.*")
+			sql = embed.ReplaceAllString(sql, "$1.*")
 			numbers := map[string]string{}
 			sql = param.ReplaceAllStringFunc(sql, func(p string) string {
 				if numbers[p] == "" {

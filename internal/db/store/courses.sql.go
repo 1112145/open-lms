@@ -47,7 +47,7 @@ func (q *Queries) CopyDraftLessons(ctx context.Context, courseID int64) (int64, 
 }
 
 const courseInBranch = `-- name: CourseInBranch :one
-SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count, published_category FROM courses WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, owner_id, category_id, title, description, ordered, created_at, updated_at, search, published_at, published_title, published_description, published_ordered, published_lesson_count, published_category, certificate_id, valid_months, published_certificate_id, published_valid_months FROM courses WHERE id = $1 AND branch_id = $2
 `
 
 type CourseInBranchParams struct {
@@ -75,6 +75,10 @@ func (q *Queries) CourseInBranch(ctx context.Context, arg CourseInBranchParams) 
 		&i.PublishedOrdered,
 		&i.PublishedLessonCount,
 		&i.PublishedCategory,
+		&i.CertificateID,
+		&i.ValidMonths,
+		&i.PublishedCertificateID,
+		&i.PublishedValidMonths,
 	)
 	return i, err
 }
@@ -422,20 +426,36 @@ func (q *Queries) LockCourse(ctx context.Context, id int64) (int64, error) {
 	return id_2, err
 }
 
-const lockEnrollments = `-- name: LockEnrollments :exec
+const lockEnrollments = `-- name: LockEnrollments :many
 SELECT user_id FROM enrollments WHERE course_id = $1 ORDER BY user_id FOR UPDATE
 `
 
 // Makes RecountProgress wait for lessons that are being completed right now.
-func (q *Queries) LockEnrollments(ctx context.Context, courseID int64) error {
-	_, err := q.db.Exec(ctx, lockEnrollments, courseID)
-	return err
+func (q *Queries) LockEnrollments(ctx context.Context, courseID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, lockEnrollments, courseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markPublished = `-- name: MarkPublished :exec
 UPDATE courses SET published_at = now(), published_title = title, published_description = description,
   published_ordered = ordered, published_lesson_count = $1,
-  published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), '')
+  published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), ''),
+  published_certificate_id = certificate_id, published_valid_months = valid_months
 WHERE courses.id = $2
 `
 
@@ -589,16 +609,19 @@ func (q *Queries) UpdateChapter(ctx context.Context, arg UpdateChapterParams) (i
 
 const updateCourse = `-- name: UpdateCourse :exec
 UPDATE courses SET title = $1, description = $2, ordered = $3,
-  category_id = $4, updated_at = now()
-WHERE id = $5
+  category_id = $4, certificate_id = $5, valid_months = $6,
+  updated_at = now()
+WHERE id = $7
 `
 
 type UpdateCourseParams struct {
-	Title       string
-	Description string
-	Ordered     bool
-	CategoryID  *int64
-	ID          int64
+	Title         string
+	Description   string
+	Ordered       bool
+	CategoryID    *int64
+	CertificateID *int64
+	ValidMonths   *int32
+	ID            int64
 }
 
 func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) error {
@@ -607,6 +630,8 @@ func (q *Queries) UpdateCourse(ctx context.Context, arg UpdateCourseParams) erro
 		arg.Description,
 		arg.Ordered,
 		arg.CategoryID,
+		arg.CertificateID,
+		arg.ValidMonths,
 		arg.ID,
 	)
 	return err

@@ -33,7 +33,7 @@ type server struct {
 	jobs    *jobs.Client
 	storage files.Storage
 
-	loginByAccount, loginByIP, resetByIP *auth.Limiter
+	loginByAccount, loginByIP, resetByIP, verifyByIP *auth.Limiter
 }
 
 // handler gets the signed-in user, or an empty one on public routes.
@@ -128,6 +128,17 @@ func (s *server) routes() []route {
 		{"GET", "/api/settings/reminders", needs(auth.ManageSettings), s.getReminders},
 		{"PUT", "/api/settings/reminders", needs(auth.ManageSettings), s.setReminders},
 
+		{"GET", "/api/certificate-templates", needs(auth.EditCourses), s.listTemplates},
+		{"POST", "/api/certificate-templates", needs(auth.ManageSettings), s.createTemplate},
+		{"GET", "/api/certificate-templates/{id}", needs(auth.ManageSettings), s.getTemplate},
+		{"PUT", "/api/certificate-templates/{id}", needs(auth.ManageSettings), s.updateTemplate},
+		{"DELETE", "/api/certificate-templates/{id}", needs(auth.ManageSettings), s.deleteTemplate},
+		{"GET", "/api/certificate-templates/{id}/sample", needs(auth.ManageSettings), s.sampleCertificate},
+		{"GET", "/api/certificate-fonts/{name}", needs(auth.ManageSettings), s.certificateFont},
+		{"GET", "/api/certificates/{code}", public, s.verifyCertificate},
+		{"GET", "/api/certificates/{code}/pdf", signedIn, s.certificatePDF},
+		{"GET", "/api/my/certificates", signedIn, s.myCertificates},
+
 		{"GET", "/api/team", signedIn, s.teamReport},
 		{"GET", "/api/team/export", signedIn, s.exportTeam},
 		{"GET", "/api/team/{id}", signedIn, s.teamMember},
@@ -145,6 +156,7 @@ func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, stora
 		loginByAccount: auth.NewLimiter(10, 15*time.Minute),
 		loginByIP:      auth.NewLimiter(100, 15*time.Minute),
 		resetByIP:      auth.NewLimiter(20, time.Hour),
+		verifyByIP:     auth.NewLimiter(50, time.Hour),
 	}
 }
 
@@ -253,6 +265,8 @@ var (
 	errBadColor         = apiError{http.StatusBadRequest, "bad_color"}
 	errBadDomain        = apiError{http.StatusBadRequest, "bad_domain"}
 	errLocked           = apiError{http.StatusForbidden, "lesson_locked"}
+	errBadPicture       = apiError{http.StatusBadRequest, "bad_picture"}
+	errTemplateInUse    = apiError{http.StatusConflict, "template_in_use"}
 )
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

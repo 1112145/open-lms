@@ -74,7 +74,9 @@ WHERE course_id = @course_id AND user_id = ANY(@user_ids::bigint[]);
 DELETE FROM enrollments WHERE user_id = @user_id AND course_id = @course_id;
 
 -- name: ListLearners :many
-SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at
+SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at,
+  coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
+    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
 FROM enrollments e JOIN users u ON u.id = e.user_id
 WHERE e.course_id = @course_id AND e.user_id > @after_id ORDER BY e.user_id LIMIT @max_rows;
 

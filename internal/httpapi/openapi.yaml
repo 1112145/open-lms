@@ -17,7 +17,7 @@ components:
       properties: { error: { type: string } }
     Me:
       type: object
-      required: [id, email, name, role, locale, permissions, has_team]
+      required: [id, email, name, role, locale, permissions, has_team, has_certificates]
       properties:
         id: { type: integer }
         email: { type: string }
@@ -26,6 +26,7 @@ components:
         locale: { $ref: "#/components/schemas/Locale" }
         permissions: { type: array, items: { type: string, enum: [users.manage, groups.manage, courses.edit, courses.edit_any, reports.view, settings.manage] } }
         has_team: { type: boolean, description: Others report to this user. }
+        has_certificates: { type: boolean }
     User:
       type: object
       required: [id, email, name, role, disabled, invited, created_at, manager]
@@ -121,19 +122,48 @@ components:
         overdue_every: { type: integer, description: Learners and their managers hear about overdue courses the day after the due date and then every so many days. 0 means never. }
         from_hour: { type: integer, description: Emails go out after this hour. }
         time_zone: { type: string }
+    Certificate: { type: string, description: "The code of the learner's certificate for the course, or empty." }
+    CertificateDesign:
+      type: object
+      description: Positions and widths are in millimeters, from the top left corner of an A4 page.
+      required: [landscape, locale, frame, background, blocks]
+      properties:
+        landscape: { type: boolean }
+        locale: { type: string, enum: [en, vi], description: The language of the dates. }
+        frame: { type: string, description: The color of the lines around the page, or empty. }
+        background: { type: [string, "null"], format: uuid, description: A picture that covers the page. }
+        blocks:
+          type: array
+          items:
+            type: object
+            required: [kind, x, y, width]
+            properties:
+              kind: { type: string, enum: [text, picture, qr] }
+              x: { type: number }
+              y: { type: number }
+              width: { type: number }
+              text: { type: string, description: "Can contain {name}, {course}, {date}, {expires} and {code}. Lines with {expires} disappear when the certificate does not expire." }
+              font: { type: string, enum: [sans, serif] }
+              bold: { type: boolean }
+              align: { type: string, enum: [left, center, right] }
+              color: { type: string }
+              size: { type: number, description: In points. }
+              picture: { type: [string, "null"], format: uuid }
     Created:
       type: object
       required: [id]
       properties: { id: { type: integer } }
     Course:
       type: object
-      required: [id, title, description, category, ordered, published_at, changed, chapters]
+      required: [id, title, description, category, ordered, certificate_id, valid_months, published_at, changed, chapters]
       properties:
         id: { type: integer }
         title: { type: string }
         description: { type: string }
         category: { type: string }
         ordered: { type: boolean, description: Lessons must be taken in order. }
+        certificate_id: { type: [integer, "null"], description: The template of the certificate for completing the course. }
+        valid_months: { type: [integer, "null"], description: How long the certificate is valid. Null means that it does not expire. }
         published_at: { $ref: "#/components/schemas/Time" }
         changed: { type: boolean, description: The draft has changes that learners do not see yet. }
         chapters:
@@ -167,7 +197,7 @@ components:
         must_play: { type: boolean, description: The recording must be played before the lesson can be completed. }
     MyCourse:
       type: object
-      required: [id, title, description, last_lesson_id, due_at, completed_at, lessons]
+      required: [id, title, description, last_lesson_id, due_at, completed_at, certificate, lessons]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -175,6 +205,7 @@ components:
         last_lesson_id: { type: [integer, "null"] }
         due_at: { $ref: "#/components/schemas/Time" }
         completed_at: { $ref: "#/components/schemas/Time" }
+        certificate: { $ref: "#/components/schemas/Certificate" }
         lessons:
           type: array
           items:
@@ -537,6 +568,8 @@ paths:
                 description: { type: string }
                 category: { type: string, description: Created when it does not exist. Empty for none. }
                 ordered: { type: boolean }
+                certificate_id: { type: [integer, "null"], description: Left out to keep the current one. }
+                valid_months: { type: [integer, "null"], minimum: 1, maximum: 1200, description: Left out to keep the current one. }
       responses:
         "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
@@ -634,7 +667,7 @@ paths:
                 required: [lesson_count, learners, next]
                 properties:
                   lesson_count: { type: integer }
-                  learners: { type: array, items: { type: object, required: [id, name, email, lessons_done, assigned_at, due_at, completed_at], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, lessons_done: { type: integer }, assigned_at: { type: string, format: date-time }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" } } } }
+                  learners: { type: array, items: { type: object, required: [id, name, email, lessons_done, assigned_at, due_at, completed_at, certificate], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, lessons_done: { type: integer }, assigned_at: { type: string, format: date-time }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, certificate: { $ref: "#/components/schemas/Certificate" } } } }
                   next: { $ref: "#/components/schemas/Next" }
         default: { $ref: "#/components/responses/Error" }
     post:
@@ -717,6 +750,72 @@ paths:
         "200": { description: The file. }
         "302": { description: The file is on the storage service. }
         default: { $ref: "#/components/responses/Error" }
+  /api/certificate-templates:
+    get:
+      summary: Certificates that a course can give
+      responses:
+        "200": { description: The templates., content: { application/json: { schema: { type: object, required: [templates], properties: { templates: { type: array, items: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Add a template, which starts with a complete design
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
+      responses:
+        "201": { description: The id of the template., content: { application/json: { schema: { $ref: "#/components/schemas/Created" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/certificate-templates/{id}:
+    get:
+      summary: A template with its design
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The template., content: { application/json: { schema: { type: object, required: [id, name, design, samples], properties: { id: { type: integer }, name: { type: string }, design: { $ref: "#/components/schemas/CertificateDesign" }, samples: { type: object, description: "What to show for each placeholder while editing, by language.", additionalProperties: { type: object, additionalProperties: { type: string } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change a template. Certificates that were already issued stay as they are
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, design], properties: { name: { type: string }, design: { $ref: "#/components/schemas/CertificateDesign" } } } } } }
+      responses:
+        "204": { description: Saved. }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a template that no course uses
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Deleted. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/certificate-templates/{id}/sample:
+    get:
+      summary: The certificate of somebody made up, as a PDF file
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: The file., content: { application/pdf: {} } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/certificate-fonts/{name}:
+    get:
+      summary: A font of the certificates
+      parameters: [{ name: name, in: path, required: true, schema: { type: string, enum: [sans, sans-bold, serif, serif-bold] } }]
+      responses:
+        "200": { description: The file., content: { font/ttf: {} } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/certificates/{code}:
+    get:
+      summary: Check a certificate. Needs no session
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: The certificate., content: { application/json: { schema: { type: object, required: [code, name, course, issued_at, expires_at], properties: { code: { type: string }, name: { type: string }, course: { type: string }, issued_at: { type: string, format: date-time }, expires_at: { $ref: "#/components/schemas/Time" } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/certificates/{code}/pdf:
+    get:
+      summary: The certificate as a PDF file, for the learner, their managers, and those who can see the learner's results
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: The file., content: { application/pdf: {} } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/certificates:
+    get:
+      summary: Certificates of the signed-in user, newest first
+      responses:
+        "200": { description: The certificates., content: { application/json: { schema: { type: object, required: [certificates], properties: { certificates: { type: array, items: { type: object, required: [code, title, issued_at, expires_at], properties: { code: { type: string }, title: { type: string }, issued_at: { type: string, format: date-time }, expires_at: { $ref: "#/components/schemas/Time" } } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
   /api/team:
     get:
       summary: Progress of the people who report to the signed-in user
@@ -731,7 +830,7 @@ paths:
       summary: The courses of someone in the user's team
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "200": { description: The person., content: { application/json: { schema: { type: object, required: [id, name, email, courses], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: array, items: { type: object, required: [id, title, lesson_count, lessons_done, due_at, completed_at], properties: { id: { type: integer }, title: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" } } } } } } } } }
+        "200": { description: The person., content: { application/json: { schema: { type: object, required: [id, name, email, courses], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, courses: { type: array, items: { type: object, required: [id, title, lesson_count, lessons_done, due_at, completed_at, certificate], properties: { id: { type: integer }, title: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, certificate: { $ref: "#/components/schemas/Certificate" } } } } } } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/team/export:
     get:
@@ -752,7 +851,7 @@ paths:
                 type: object
                 required: [courses]
                 properties:
-                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string } } } }
+                  courses: { type: array, items: { type: object, required: [id, title, description, lesson_count, lessons_done, due_at, completed_at, category, certificate], properties: { id: { type: integer }, title: { type: string }, description: { type: string }, lesson_count: { type: integer }, lessons_done: { type: integer }, due_at: { $ref: "#/components/schemas/Time" }, completed_at: { $ref: "#/components/schemas/Time" }, category: { type: string }, certificate: { $ref: "#/components/schemas/Certificate" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/my/courses/{id}:
     get:

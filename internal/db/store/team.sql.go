@@ -47,15 +47,21 @@ func (q *Queries) Managers(ctx context.Context, branchID int64) ([]ManagersRow, 
 }
 
 const me = `-- name: Me :one
-SELECT EXISTS (SELECT FROM users r WHERE r.manager_id = $1::bigint) AS has_team
+SELECT EXISTS (SELECT FROM users r WHERE r.manager_id = $1::bigint) AS has_team,
+  EXISTS (SELECT FROM certificates c WHERE c.user_id = $1::bigint) AS has_certificates
 `
 
+type MeRow struct {
+	HasTeam         bool
+	HasCertificates bool
+}
+
 // What the menu needs to know about the signed-in user.
-func (q *Queries) Me(ctx context.Context, userID int64) (bool, error) {
+func (q *Queries) Me(ctx context.Context, userID int64) (MeRow, error) {
 	row := q.db.QueryRow(ctx, me, userID)
-	var has_team bool
-	err := row.Scan(&has_team)
-	return has_team, err
+	var i MeRow
+	err := row.Scan(&i.HasTeam, &i.HasCertificates)
+	return i, err
 }
 
 const reportsTo = `-- name: ReportsTo :one

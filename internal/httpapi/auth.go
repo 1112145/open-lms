@@ -146,7 +146,7 @@ func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.Use
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request, u store.User) error {
-	hasTeam, err := s.q.Me(r.Context(), u.ID)
+	more, err := s.q.Me(r.Context(), u.ID)
 	if err != nil {
 		return err
 	}
@@ -158,8 +158,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, u store.User) error 
 		Locale      string            `json:"locale"`
 		Permissions []auth.Permission `json:"permissions"`
 		// HasTeam is true when others report to this user.
-		HasTeam bool `json:"has_team"`
-	}{u.ID, u.Email, u.Name, u.Role, u.Locale, auth.Role(u.Role).Permissions(), hasTeam})
+		HasTeam         bool `json:"has_team"`
+		HasCertificates bool `json:"has_certificates"`
+	}{u.ID, u.Email, u.Name, u.Role, u.Locale, auth.Role(u.Role).Permissions(), more.HasTeam, more.HasCertificates})
 }
 
 func validLocale(l string) bool { return l == "en" || l == "vi" }

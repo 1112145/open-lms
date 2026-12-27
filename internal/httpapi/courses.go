@@ -166,16 +166,20 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		return err
 	}
 	out := struct {
-		ID          int64      `json:"id"`
-		Title       string     `json:"title"`
-		Description string     `json:"description"`
-		Category    string     `json:"category"`
-		Ordered     bool       `json:"ordered"`
-		PublishedAt *time.Time `json:"published_at"`
+		ID          int64  `json:"id"`
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		Category    string `json:"category"`
+		Ordered     bool   `json:"ordered"`
+		// CertificateID is the template of the certificate, which is valid for ValidMonths or
+		// does not expire.
+		CertificateID *int64     `json:"certificate_id"`
+		ValidMonths   *int32     `json:"valid_months"`
+		PublishedAt   *time.Time `json:"published_at"`
 		// Changed is true when learners do not see the latest version yet.
 		Changed  bool          `json:"changed"`
 		Chapters []chapterItem `json:"chapters"`
-	}{c.ID, c.Title, c.Description, "", c.Ordered, c.PublishedAt,
+	}{c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.PublishedAt,
 		c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), []chapterItem{}}
 	if c.CategoryID != nil {
 		if out.Category, err = s.q.CategoryName(r.Context(), *c.CategoryID); err != nil {
@@ -202,6 +206,8 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	in, err := decode[struct {
 		Title, Description, Category *string
 		Ordered                      *bool
+		CertificateID                optional[int64] `json:"certificate_id"`
+		ValidMonths                  optional[int32] `json:"valid_months"`
 	}](r)
 	if err != nil {
 		return err
@@ -217,6 +223,20 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 	if !ok && category != "" {
 		return errInvalid
 	}
+	if !in.CertificateID.Given {
+		in.CertificateID.Value = c.CertificateID
+	}
+	if !in.ValidMonths.Given {
+		in.ValidMonths.Value = c.ValidMonths
+	}
+	if id := in.CertificateID.Value; id == nil {
+		in.ValidMonths.Value = nil
+	} else if _, err := s.q.CertificateTemplate(r.Context(), store.CertificateTemplateParams{ID: *id, BranchID: u.BranchID}); err != nil {
+		return err
+	}
+	if m := in.ValidMonths.Value; m != nil && (*m < 1 || *m > 1200) {
+		return errInvalid
+	}
 	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		var categoryID *int64
@@ -228,7 +248,8 @@ func (s *server) updateCourse(w http.ResponseWriter, r *http.Request, u store.Us
 			categoryID = &id
 		}
 		if err := q.UpdateCourse(r.Context(), store.UpdateCourseParams{ID: c.ID, Title: title,
-			Description: strings.TrimSpace(*in.Description), Ordered: *in.Ordered, CategoryID: categoryID}); err != nil {
+			Description: strings.TrimSpace(*in.Description), Ordered: *in.Ordered, CategoryID: categoryID,
+			CertificateID: in.CertificateID.Value, ValidMonths: in.ValidMonths.Value}); err != nil {
 			return err
 		}
 		return q.DeleteEmptyCategories(r.Context(), c.BranchID)
@@ -380,7 +401,8 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 			return errIncompleteLesson
 		}
 		// Enrollments come before the lessons, in the same order as completeLesson.
-		if err := q.LockEnrollments(ctx, c.ID); err != nil {
+		learners, err := q.LockEnrollments(ctx, c.ID)
+		if err != nil {
 			return err
 		}
 		if err := q.ClearPublishedLessons(ctx, c.ID); err != nil {
@@ -400,6 +422,10 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 			return err
 		}
 		if err := q.RecountProgress(ctx, store.RecountProgressParams{CourseID: c.ID, LessonCount: int32(n)}); err != nil {
+			return err
+		}
+		// The course may have a certificate only now.
+		if err := q.IssueCertificates(ctx, store.IssueCertificatesParams{CourseID: c.ID, UserIds: learners}); err != nil {
 			return err
 		}
 		return logEvent(ctx, q, u, "course.published", c.Title, nil)

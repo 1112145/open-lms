@@ -83,13 +83,14 @@ func (s *server) teamMember(w http.ResponseWriter, r *http.Request, u store.User
 		LessonsDone int32      `json:"lessons_done"`
 		DueAt       *time.Time `json:"due_at"`
 		CompletedAt *time.Time `json:"completed_at"`
+		Certificate string     `json:"certificate"`
 	}
 	out := struct {
 		person
 		Courses []course `json:"courses"`
 	}{person{p.ID, p.Name, p.Email}, []course{}}
 	for _, c := range rows {
-		out.Courses = append(out.Courses, course{c.ID, c.Title, c.LessonCount, c.LessonsDone, c.DueAt, c.CompletedAt})
+		out.Courses = append(out.Courses, course{c.ID, c.Title, c.LessonCount, c.LessonsDone, c.DueAt, c.CompletedAt, c.Certificate})
 	}
 	return reply(w, http.StatusOK, out)
 }

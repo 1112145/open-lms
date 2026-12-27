@@ -34,6 +34,8 @@ type Storage interface {
 	// Size returns the size of what was uploaded, or an error when there is nothing.
 	Size(ctx context.Context, id uuid.UUID) (int64, error)
 	Serve(w http.ResponseWriter, r *http.Request, f store.File) error
+	// Open reads a file on the server.
+	Open(ctx context.Context, id uuid.UUID) (io.ReadSeekCloser, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	// Origin is the other site that browsers talk to, or empty.
 	Origin() string
@@ -128,6 +130,10 @@ func (d *Disk) Serve(w http.ResponseWriter, r *http.Request, f store.File) error
 	return nil
 }
 
+func (d *Disk) Open(_ context.Context, id uuid.UUID) (io.ReadSeekCloser, error) {
+	return os.Open(d.path(id))
+}
+
 func (d *Disk) Delete(_ context.Context, id uuid.UUID) error {
 	if err := os.Remove(d.path(id)); !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -184,6 +190,10 @@ func (s *s3) Serve(w http.ResponseWriter, r *http.Request, f store.File) error {
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	http.Redirect(w, r, u.String(), http.StatusFound)
 	return nil
+}
+
+func (s *s3) Open(ctx context.Context, id uuid.UUID) (io.ReadSeekCloser, error) {
+	return s.client.GetObject(ctx, s.bucket, id.String(), minio.GetObjectOptions{})
 }
 
 func (s *s3) Delete(ctx context.Context, id uuid.UUID) error {

@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 
 const limit = 150 * 1024;
 const manifest = JSON.parse(readFileSync('.svelte-kit/output/client/.vite/manifest.json', 'utf8'));
-const learnerPages = ['login', 'forgot-password', 'set-password', '(app)/+page', '(app)/learn/', '+layout', '+error'];
+const learnerPages = ['login', 'forgot-password', 'set-password', '(auth)/verify', '(app)/+page', '(app)/learn/', '(app)/certificates', '+layout', '+error'];
 
 const needed = new Set();
 function add(key) {

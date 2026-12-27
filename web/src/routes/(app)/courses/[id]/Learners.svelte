@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type Course, type Learner, type LearnerPage } from '#lib/api.ts';
+  import CertificateLink from '#lib/CertificateLink.svelte';
   import Dialog from '#lib/Dialog.svelte';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import PeoplePicker, { type Choice } from '#lib/PeoplePicker.svelte';
@@ -95,6 +96,7 @@
           />
         </div>
         <span class="w-40 text-sm {overdue(l) ? 'font-medium text-red-700' : 'text-stone-600'}">
+          {#if l.certificate}<CertificateLink code={l.certificate} of={l.name} />{/if}
           {l.due_at && !l.completed_at ? t(overdue(l) ? 'overdue' : 'due', { date: formatDate(l.due_at) }) : ''}
         </span>
         {#if hasQuiz}

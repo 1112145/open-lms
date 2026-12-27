@@ -1,6 +1,7 @@
 -- name: Me :one
 -- What the menu needs to know about the signed-in user.
-SELECT EXISTS (SELECT FROM users r WHERE r.manager_id = @user_id::bigint) AS has_team;
+SELECT EXISTS (SELECT FROM users r WHERE r.manager_id = @user_id::bigint) AS has_team,
+  EXISTS (SELECT FROM certificates c WHERE c.user_id = @user_id::bigint) AS has_certificates;
 
 -- name: ReportsTo :one
 -- Whether someone reports to this manager, directly or through others. UNION drops rows that

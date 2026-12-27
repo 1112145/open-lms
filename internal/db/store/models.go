@@ -30,6 +30,29 @@ type Category struct {
 	Name     string
 }
 
+type Certificate struct {
+	Code      string
+	UserID    int64
+	CourseID  int64
+	DesignID  int64
+	Name      string
+	Title     string
+	IssuedAt  time.Time
+	ExpiresAt *time.Time
+}
+
+type CertificateDesign struct {
+	ID      int64
+	Content []byte
+}
+
+type CertificateTemplate struct {
+	ID       int64
+	BranchID int64
+	Name     string
+	DesignID int64
+}
+
 type Chapter struct {
 	ID       int64
 	CourseID int64
@@ -38,22 +61,26 @@ type Chapter struct {
 }
 
 type Course struct {
-	ID                   int64
-	BranchID             int64
-	OwnerID              int64
-	CategoryID           *int64
-	Title                string
-	Description          string
-	Ordered              bool
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	Search               string
-	PublishedAt          *time.Time
-	PublishedTitle       string
-	PublishedDescription string
-	PublishedOrdered     bool
-	PublishedLessonCount int32
-	PublishedCategory    string
+	ID                     int64
+	BranchID               int64
+	OwnerID                int64
+	CategoryID             *int64
+	Title                  string
+	Description            string
+	Ordered                bool
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	Search                 string
+	PublishedAt            *time.Time
+	PublishedTitle         string
+	PublishedDescription   string
+	PublishedOrdered       bool
+	PublishedLessonCount   int32
+	PublishedCategory      string
+	CertificateID          *int64
+	ValidMonths            *int32
+	PublishedCertificateID *int64
+	PublishedValidMonths   *int32
 }
 
 type Enrollment struct {

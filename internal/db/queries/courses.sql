@@ -25,7 +25,8 @@ INSERT INTO courses (branch_id, owner_id, title) VALUES (@branch_id, @owner_id, 
 
 -- name: UpdateCourse :exec
 UPDATE courses SET title = @title, description = @description, ordered = @ordered,
-  category_id = sqlc.narg('category_id'), updated_at = now()
+  category_id = sqlc.narg('category_id'), certificate_id = sqlc.narg('certificate_id'), valid_months = sqlc.narg('valid_months'),
+  updated_at = now()
 WHERE id = @id;
 
 -- name: TouchCourse :exec
@@ -100,10 +101,11 @@ FROM lessons l JOIN chapters c ON c.id = l.chapter_id WHERE l.course_id = @cours
 -- name: MarkPublished :exec
 UPDATE courses SET published_at = now(), published_title = title, published_description = description,
   published_ordered = ordered, published_lesson_count = @lesson_count,
-  published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), '')
+  published_category = coalesce((SELECT k.name FROM categories k WHERE k.id = courses.category_id), ''),
+  published_certificate_id = certificate_id, published_valid_months = valid_months
 WHERE courses.id = @id;
 
--- name: LockEnrollments :exec
+-- name: LockEnrollments :many
 -- Makes RecountProgress wait for lessons that are being completed right now.
 SELECT user_id FROM enrollments WHERE course_id = @course_id ORDER BY user_id FOR UPDATE;
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MyCourseItem } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
+  import CertificateLink from '#lib/CertificateLink.svelte';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
@@ -38,7 +39,9 @@
             aria-label="{t(course.completed_at ? 'review' : course.lessons_done ? 'continue_course' : 'start')}: {course.title}"
             >{t(course.completed_at ? 'review' : course.lessons_done ? 'continue_course' : 'start')}</a
           >
-          {#if course.completed_at}
+          {#if course.certificate}
+            <CertificateLink code={course.certificate} of={course.title} />
+          {:else if course.completed_at}
             <span class="text-sm font-medium text-brand-dark">{t('my_courses_done')}</span>
           {:else if course.due_at}
             <span class="text-right text-sm {overdue(course) ? 'font-medium text-red-700' : 'text-stone-600'}">

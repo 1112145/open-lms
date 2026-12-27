@@ -2,6 +2,7 @@
   import { Action } from '#lib/action.svelte.ts';
   import { api, type TeamPage } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
+  import CertificateLink from '#lib/CertificateLink.svelte';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import ProgressTable from '#lib/ProgressTable.svelte';
@@ -44,6 +45,7 @@
           />
         </div>
         <span class="w-40 text-sm {c.due_at && overdue(c.due_at) ? 'font-medium text-red-700' : 'text-stone-600'}">
+          {#if c.certificate}<CertificateLink code={c.certificate} of={c.title} />{/if}
           {c.due_at && !c.completed_at ? t(overdue(c.due_at) ? 'overdue' : 'due', { date: formatDate(c.due_at) }) : ''}
         </span>
       </li>

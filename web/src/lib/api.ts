@@ -13,6 +13,7 @@ export type Me = {
   locale: 'en' | 'vi';
   permissions: ('users.manage' | 'groups.manage' | 'courses.edit' | 'courses.edit_any' | 'reports.view' | 'settings.manage')[];
   has_team: boolean;
+  has_certificates: boolean;
 };
 
 export type User = {
@@ -145,6 +146,8 @@ export type Course = {
   description: string;
   category: string;
   ordered: boolean;
+  certificate_id: number | null;
+  valid_months: number | null;
   published_at: string | null;
   changed: boolean;
   chapters: Chapter[];
@@ -154,12 +157,13 @@ export type Learner = Person & {
   assigned_at: string;
   due_at: string | null;
   completed_at: string | null;
+  certificate: string;
 };
 export type LearnerPage = { lesson_count: number; learners: Learner[]; next: number | null };
 
 export type TeamPage = { rows: (ProgressRow & { disabled: boolean; reports: number })[]; next: number | null };
 export type TeamMember = Person & {
-  courses: Pick<MyCourseItem, 'id' | 'title' | 'lesson_count' | 'lessons_done' | 'due_at' | 'completed_at'>[];
+  courses: Pick<MyCourseItem, 'id' | 'title' | 'lesson_count' | 'lessons_done' | 'due_at' | 'completed_at' | 'certificate'>[];
 };
 
 export type Reminders = { days: number[]; overdue_every: number; from_hour: number; time_zone: string };
@@ -173,6 +177,39 @@ export type MyCourseItem = {
   due_at: string | null;
   completed_at: string | null;
   category: string;
+  /** The code of the certificate, or empty. */
+  certificate: string;
+};
+export type Certificate = { code: string; title: string; issued_at: string; expires_at: string | null };
+export type CheckedCertificate = { code: string; name: string; course: string; issued_at: string; expires_at: string | null };
+
+/** Something on a certificate. Positions and widths are in millimeters, the size in points. */
+export type Block = {
+  kind: 'text' | 'picture' | 'qr';
+  x: number;
+  y: number;
+  width: number;
+  text: string;
+  font: 'sans' | 'serif' | '';
+  bold: boolean;
+  align: 'left' | 'center' | 'right' | '';
+  color: string;
+  size: number;
+  picture: string | null;
+};
+export type CertificateDesign = {
+  landscape: boolean;
+  locale: 'en' | 'vi';
+  frame: string;
+  background: string | null;
+  blocks: Block[];
+};
+export type CertificateTemplate = {
+  id: number;
+  name: string;
+  design: CertificateDesign;
+  /** What to show for each placeholder while editing, by language. */
+  samples: Record<'en' | 'vi', Record<string, string>>;
 };
 export type MyLesson = {
   id: number;
@@ -189,6 +226,7 @@ export type MyCourse = {
   last_lesson_id: number | null;
   due_at: string | null;
   completed_at: string | null;
+  certificate: string;
   lessons: MyLesson[];
 };
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/config"
@@ -403,6 +406,18 @@ func testFiles(t *testing.T, a *app, send func(files.Upload, string) int) {
 	}
 	if res = get(f.ID, "bytes=2-4"); res.StatusCode != 206 || read(res) != "234" {
 		t.Errorf("partial request: got %d", res.StatusCode)
+	}
+	storage, err := files.New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := storage.Open(t.Context(), uuid.MustParse(f.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if got, err := io.ReadAll(file); err != nil || string(got) != "0123456789" {
+		t.Errorf("the server read %q, %v", got, err)
 	}
 
 	page := announce("x.html", "text/html", 9)

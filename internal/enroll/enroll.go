@@ -43,6 +43,10 @@ func (c *Changes) Enroll(ctx context.Context, course int64, users []int64, due *
 	if err != nil || len(added) == 0 {
 		return err
 	}
+	// Some may have completed the course during an earlier assignment.
+	if err := c.Q.IssueCertificates(ctx, store.IssueCertificatesParams{CourseID: course, UserIds: added}); err != nil {
+		return err
+	}
 	emails := make([]river.InsertManyParams, len(added))
 	for i, id := range added {
 		emails[i].Args = AssignmentEmailArgs{UserID: id, CourseID: course}

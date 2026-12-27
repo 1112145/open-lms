@@ -35,7 +35,7 @@
         >
       {/each}
     </nav>
-    <div class="ml-auto"><UserMenu name={data.me.name} /></div>
+    <div class="ml-auto"><UserMenu me={data.me} /></div>
   </div>
 </header>
 <main class="mx-auto max-w-5xl px-4 py-8">{@render children()}</main>

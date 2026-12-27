@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
-  import { api, type Course } from '#lib/api.ts';
+  import { api, errorText, type Course } from '#lib/api.ts';
   import { t } from '#lib/i18n.svelte.ts';
 
   let { course, onchange }: { course: Course; onchange: (course: Course) => void } = $props();
@@ -13,11 +13,14 @@
       description: course.description,
       category: course.category,
       ordered: course.ordered,
+      certificate_id: course.certificate_id,
+      valid_months: course.valid_months,
     })),
   );
   let saved = $state(false);
   const action = new Action();
   const categories = api<{ categories: string[] }>('GET', '/api/categories').catch(() => ({ categories: [] }));
+  const templates = api<{ templates: { id: number; name: string }[] }>('GET', '/api/certificate-templates').then((r) => r.templates);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -52,6 +55,27 @@
   <label class="flex items-center gap-2">
     <input type="checkbox" class="size-4 accent-brand" bind:checked={form.ordered} />{t('ordered')}
   </label>
+  {#await templates then list}
+    <div>
+      <label class="block">{t('certificate')}
+        <select class="field" disabled={!list.length} aria-describedby="certificate-hint" bind:value={form.certificate_id}>
+          <option value={null}>{t('no_certificate')}</option>
+          {#each list as template (template.id)}<option value={template.id}>{template.name}</option>{/each}
+        </select>
+      </label>
+      <p id="certificate-hint" class="mt-1 text-sm text-stone-600">{t(list.length ? 'certificate_hint' : 'no_templates_hint')}</p>
+    </div>
+  {:catch err}
+    <p class="text-red-700" role="alert">{errorText(err)}</p>
+  {/await}
+  {#if form.certificate_id}
+    <div>
+      <label class="block">{t('valid_months')}
+        <input class="field" type="number" min="1" max="1200" aria-describedby="valid-hint" bind:value={form.valid_months} />
+      </label>
+      <p id="valid-hint" class="mt-1 text-sm text-stone-600">{t('valid_months_hint')}</p>
+    </div>
+  {/if}
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   <div class="flex items-center gap-4">
     <button class="button" disabled={action.busy}>{t('save')}</button>

@@ -297,7 +297,9 @@ func (q *Queries) ListGroups(ctx context.Context, branchID int64) ([]ListGroupsR
 }
 
 const listLearners = `-- name: ListLearners :many
-SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at
+SELECT u.id, u.name, u.email, e.lessons_done, e.assigned_at, e.due_at, e.completed_at,
+  coalesce((SELECT x.code FROM certificates x WHERE x.user_id = e.user_id AND x.course_id = e.course_id
+    AND e.completed_at IS NOT NULL ORDER BY x.issued_at DESC LIMIT 1), '')::text AS certificate
 FROM enrollments e JOIN users u ON u.id = e.user_id
 WHERE e.course_id = $1 AND e.user_id > $2 ORDER BY e.user_id LIMIT $3
 `
@@ -316,6 +318,7 @@ type ListLearnersRow struct {
 	AssignedAt  time.Time
 	DueAt       *time.Time
 	CompletedAt *time.Time
+	Certificate string
 }
 
 func (q *Queries) ListLearners(ctx context.Context, arg ListLearnersParams) ([]ListLearnersRow, error) {
@@ -335,6 +338,7 @@ func (q *Queries) ListLearners(ctx context.Context, arg ListLearnersParams) ([]L
 			&i.AssignedAt,
 			&i.DueAt,
 			&i.CompletedAt,
+			&i.Certificate,
 		); err != nil {
 			return nil, err
 		}
