@@ -477,15 +477,17 @@ func (q *Queries) LogEvent(ctx context.Context, arg LogEventParams) error {
 }
 
 const mainBranding = `-- name: MainBranding :one
-SELECT b.display_name, b.color, b.domain, f.id AS logo_id FROM branches b
+SELECT b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
 LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.slug = 'main'
 `
 
 type MainBrandingRow struct {
-	DisplayName string
-	Color       string
-	Domain      string
-	LogoID      *uuid.UUID
+	DisplayName   string
+	Color         string
+	Domain        string
+	LogoID        *uuid.UUID
+	SignupOpen    bool
+	SignupDomains []string
 }
 
 // The sign-in page has no user yet, so it shows the main branch.
@@ -497,6 +499,8 @@ func (q *Queries) MainBranding(ctx context.Context) (MainBrandingRow, error) {
 		&i.Color,
 		&i.Domain,
 		&i.LogoID,
+		&i.SignupOpen,
+		&i.SignupDomains,
 	)
 	return i, err
 }

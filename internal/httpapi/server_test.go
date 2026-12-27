@@ -194,7 +194,7 @@ func TestSetPassword(t *testing.T) {
 	c.want(400, "link_expired", "POST", "/api/auth/set-password", set(newLink(-time.Second), password))
 	token, other := newLink(time.Hour), newLink(time.Hour)
 	c.want(400, "weak_password", "POST", "/api/auth/set-password", set(token, "short"))
-	c.want(204, "", "POST", "/api/auth/set-password", set(token, "a brand new one"))
+	c.want(200, "", "POST", "/api/auth/set-password", set(token, "a brand new one"))
 	c.want(400, "link_expired", "POST", "/api/auth/set-password", set(token, password))
 	c.want(400, "link_expired", "POST", "/api/auth/set-password", set(other, password))
 	signedIn.want(401, "not_signed_in", "GET", "/api/me", "")
@@ -225,7 +225,7 @@ func TestPasswordLinkFromAdministrator(t *testing.T) {
 	if life != 7*24*time.Hour {
 		t.Errorf("an invited person's link works for %s", life)
 	}
-	c.want(204, "", "POST", "/api/auth/set-password", `{"token":"`+token+`","password":"`+password+`"}`)
+	c.want(200, "", "POST", "/api/auth/set-password", `{"token":"`+token+`","password":"`+password+`"}`)
 	a.signIn("an@example.com")
 	if _, life = link(); life != time.Hour {
 		t.Errorf("a link for a new password works for %s", life)

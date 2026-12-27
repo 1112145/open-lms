@@ -68,6 +68,36 @@ test('reminders are changed', async ({ page }) => {
   await expect(page.getByLabel('Email learners and their managers')).toHaveValue('1');
 });
 
+test('people of a company can ask for an account', async ({ page, browser }) => {
+  await signInAsNewAdmin(page, 'Quản trị viên');
+  await page.goto('/settings/sign-up');
+  await page.getByLabel('People can create an account themselves').check();
+  await page.getByLabel('Allowed email domains').fill('company.example, @branch.example');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.reload();
+  await expect(page.getByLabel('Allowed email domains')).toHaveValue('company.example, branch.example');
+  await expect(page.getByLabel('An administrator approves each new account')).toBeChecked();
+
+  const visitor = await browser.newPage();
+  await visitor.goto('/login');
+  await visitor.getByRole('link', { name: 'Create an account' }).click();
+  await visitor.getByLabel('Full name').fill('Trần Mai');
+  await visitor.getByLabel('Email').fill('mai@other.example');
+  await visitor.getByRole('button', { name: 'Continue' }).click();
+  await expect(visitor.getByRole('alert')).toContainText('cannot be used');
+  await visitor.getByLabel('Email').fill('mai@branch.example');
+  await visitor.getByRole('button', { name: 'Continue' }).click();
+  await expect(visitor.getByRole('status')).toContainText('mai@branch.example');
+
+  await page.getByLabel('People can create an account themselves').uncheck();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await visitor.goto('/sign-up');
+  await expect(visitor.getByText('Only an administrator can create accounts')).toBeVisible();
+  await visitor.close();
+});
+
 test('a rule assigns a course to people who join a group', async ({ page }) => {
   const id = Date.now();
   const api = await newAdminApi(page.request);

@@ -11,12 +11,13 @@ import (
 )
 
 const contact = `-- name: Contact :one
-SELECT u.id, u.name, u.email, u.locale, b.domain, b.reminder_days FROM users u JOIN branches b ON b.id = u.branch_id
+SELECT u.id, u.branch_id, u.name, u.email, u.locale, b.domain, b.reminder_days FROM users u JOIN branches b ON b.id = u.branch_id
 WHERE u.id = $1 AND u.disabled_at IS NULL
 `
 
 type ContactRow struct {
 	ID           int64
+	BranchID     int64
 	Name         string
 	Email        string
 	Locale       string
@@ -30,6 +31,7 @@ func (q *Queries) Contact(ctx context.Context, id int64) (ContactRow, error) {
 	var i ContactRow
 	err := row.Scan(
 		&i.ID,
+		&i.BranchID,
 		&i.Name,
 		&i.Email,
 		&i.Locale,

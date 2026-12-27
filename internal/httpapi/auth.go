@@ -52,12 +52,20 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ store.User) err
 		return errRateLimited
 	}
 	u, err := s.q.UserByEmail(r.Context(), email)
+	password, waiting := u.PasswordHash, false
+	if errors.Is(err, pgx.ErrNoRows) {
+		password, err = s.q.WaitingPassword(r.Context(), email)
+		waiting = err == nil
+	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	match, err := auth.CheckPassword(r.Context(), u.PasswordHash, in.Password)
+	match, err := auth.CheckPassword(r.Context(), password, in.Password)
 	if err != nil {
 		return err
+	}
+	if match && waiting {
+		return errSignupWaiting
 	}
 	if !match || u.DisabledAt != nil {
 		s.loginByAccount.Add(account)
@@ -111,6 +119,8 @@ func (s *server) forgotPassword(w http.ResponseWriter, r *http.Request, _ store.
 	return noContent(w)
 }
 
+// setPassword accepts the links from every kind of email. Someone who has signed up may have to
+// wait for approval before the password works.
 func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.User) error {
 	in, err := decode[struct{ Token, Password string }](r)
 	if err != nil {
@@ -119,12 +129,10 @@ func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.Use
 	if !auth.ValidPassword(in.Password) {
 		return errWeakPassword
 	}
-	err = pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		id, err := q.UsePasswordToken(r.Context(), auth.HashToken(in.Token))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errBadLink
-		}
+	waiting := false
+	token := auth.HashToken(in.Token)
+	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+		id, err := q.UsePasswordToken(r.Context(), token)
 		if err != nil {
 			return err
 		}
@@ -139,10 +147,13 @@ func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.Use
 			q.DeleteUserSessions(r.Context(), id),
 		)
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		waiting, err = s.confirmSignup(r, token, in.Password)
+	}
 	if err != nil {
 		return err
 	}
-	return noContent(w)
+	return reply(w, http.StatusOK, map[string]bool{"waiting": waiting})
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request, u store.User) error {

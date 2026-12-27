@@ -1,8 +1,14 @@
 import { api } from './api.ts';
 
-export type Brand = { name: string; color: string; domain: string; logo: string | null };
+export type Brand = {
+  name: string;
+  color: string;
+  domain: string;
+  logo: string | null;
+  signup: { domains: string[] } | null;
+};
 
-let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', domain: '', logo: null });
+let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', domain: '', logo: null, signup: null });
 
 /** The name, color, domain and logo chosen in the settings. */
 export const brand = {
@@ -18,6 +24,10 @@ export const brand = {
   },
   get logo() {
     return current.logo;
+  },
+  /** The email domains that people can sign up with, or null when only administrators add users. */
+  get signup() {
+    return current.signup;
   },
   set(value: Brand) {
     current = value;

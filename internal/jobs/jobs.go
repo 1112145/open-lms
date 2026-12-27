@@ -35,6 +35,9 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &passwordEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &signupEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &approvalEmailWorker{pool: pool, cfg: cfg, send: send})
+	river.AddWorker(workers, &welcomeEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &assignmentEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &pathEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &remindWorker{pool: pool, cfg: cfg, jobs: client})
@@ -170,7 +173,8 @@ type cleanupWorker struct {
 
 func (w *cleanupWorker) Work(ctx context.Context, _ *river.Job[CleanupArgs]) error {
 	q := store.New(w.pool)
-	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), w.unfinishedFiles(ctx, q), w.expiredAttempts(ctx, q))
+	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), q.DeleteOldSignups(ctx), q.DeleteSignupsOfUsers(ctx),
+		w.unfinishedFiles(ctx, q), w.expiredAttempts(ctx, q))
 }
 
 // expiredAttempts grades quizzes whose time ran out while the learner was away.

@@ -74,6 +74,7 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Someone who gets a course also gets the courses that it requires. A course waits only for courses that the learner has and has not completed, and a course that has been started stays open, so later changes never lock anybody out.
 - Changes to a learning path also reach the people who have not completed it. They get the new courses and lose those that they have not started.
 - Automation rules run in the same transaction as the change that they react to, and only for the people for whom something really changed. Rules that lead to each other therefore always come to an end.
+- Sign-up is closed until an administrator opens it. The form gives the same answer for every address, so it does not reveal who has an account, and an account exists only once the link in the email has been opened.
 - An administrator can create the link that lets someone choose a password, because email does not always arrive. The log shows who created a link and for whom.
 
 ## Build pipeline
@@ -84,7 +85,7 @@ In place since phase 0:
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
-5. Browser tests cover users, imports, groups, reports, branding, and writing, assigning and completing courses and quizzes, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
+5. Browser tests cover users, sign-up, imports, groups, reports, branding, and writing, assigning and completing courses and quizzes, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
 6. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
 7. Pushing a version tag publishes the image for amd64 and arm64.
 

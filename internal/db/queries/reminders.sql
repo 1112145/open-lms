@@ -34,7 +34,7 @@ RETURNING e.user_id, due.manager_id, due.overdue;
 
 -- name: Contact :one
 -- What an email to someone needs. People who cannot sign in get none.
-SELECT u.id, u.name, u.email, u.locale, b.domain, b.reminder_days FROM users u JOIN branches b ON b.id = u.branch_id
+SELECT u.id, u.branch_id, u.name, u.email, u.locale, b.domain, b.reminder_days FROM users u JOIN branches b ON b.id = u.branch_id
 WHERE u.id = @id AND u.disabled_at IS NULL;
 
 -- name: DueCourses :many

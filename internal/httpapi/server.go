@@ -33,7 +33,7 @@ type server struct {
 	jobs    *jobs.Client
 	storage files.Storage
 
-	loginByAccount, loginByIP, resetByIP, verifyByIP *auth.Limiter
+	loginByAccount, loginByIP, resetByIP, signupByIP, verifyByIP *auth.Limiter
 }
 
 // handler gets the signed-in user, or an empty one on public routes.
@@ -65,12 +65,16 @@ func (s *server) routes() []route {
 		{"POST", "/api/auth/logout", public, s.logout},
 		{"POST", "/api/auth/forgot-password", public, s.forgotPassword},
 		{"POST", "/api/auth/set-password", public, s.setPassword},
+		{"POST", "/api/auth/sign-up", public, s.signUp},
 		{"GET", "/api/me", signedIn, s.me},
 		{"PUT", "/api/me/locale", signedIn, s.setLocale},
 		{"GET", "/api/users", needs(auth.ManageUsers), s.listUsers},
 		{"POST", "/api/users", needs(auth.ManageUsers), s.createUser},
 		{"PUT", "/api/users/{id}", needs(auth.ManageUsers), s.updateUser},
 		{"POST", "/api/users/{id}/password-link", needs(auth.ManageUsers), s.createPasswordLink},
+		{"GET", "/api/signups", needs(auth.ManageUsers), s.listSignups},
+		{"POST", "/api/signups/{id}/approve", needs(auth.ManageUsers), s.approveSignup},
+		{"DELETE", "/api/signups/{id}", needs(auth.ManageUsers), s.refuseSignup},
 
 		{"GET", "/api/groups", needs(auth.ManageGroups), s.listGroups},
 		{"POST", "/api/groups", needs(auth.ManageGroups), s.createGroup},
@@ -138,6 +142,8 @@ func (s *server) routes() []route {
 		{"PUT", "/api/branding", needs(auth.ManageSettings), s.setBranding},
 		{"GET", "/api/settings/reminders", needs(auth.ManageSettings), s.getReminders},
 		{"PUT", "/api/settings/reminders", needs(auth.ManageSettings), s.setReminders},
+		{"GET", "/api/settings/sign-up", needs(auth.ManageSettings), s.getSignupSettings},
+		{"PUT", "/api/settings/sign-up", needs(auth.ManageSettings), s.setSignupSettings},
 		{"GET", "/api/rules", needs(auth.ManageSettings), s.listRules},
 		{"POST", "/api/rules", needs(auth.ManageSettings), s.createRule},
 		{"DELETE", "/api/rules/{id}", needs(auth.ManageSettings), s.deleteRule},
@@ -170,6 +176,7 @@ func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, stora
 		loginByAccount: auth.NewLimiter(10, 15*time.Minute),
 		loginByIP:      auth.NewLimiter(100, 15*time.Minute),
 		resetByIP:      auth.NewLimiter(20, time.Hour),
+		signupByIP:     auth.NewLimiter(20, time.Hour),
 		verifyByIP:     auth.NewLimiter(50, time.Hour),
 	}
 }
@@ -285,6 +292,9 @@ var (
 	errCourseLocked     = apiError{http.StatusForbidden, "course_locked"}
 	errEmptyPath        = apiError{http.StatusConflict, "path_empty"}
 	errRuleExists       = apiError{http.StatusConflict, "rule_exists"}
+	errSignupClosed     = apiError{http.StatusForbidden, "signup_closed"}
+	errSignupDomain     = apiError{http.StatusForbidden, "signup_domain"}
+	errSignupWaiting    = apiError{http.StatusForbidden, "signup_waiting"}
 )
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

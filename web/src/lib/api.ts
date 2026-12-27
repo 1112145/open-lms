@@ -184,6 +184,11 @@ export type TeamMember = Person & {
   paths: MyPath[];
 };
 
+export type SignUpSettings = { open: boolean; domains: string[]; approval: boolean };
+
+/** Someone who waits for an administrator to approve their account. */
+export type Signup = { id: number; name: string; email: string; confirmed_at: string };
+
 export type Reminders = { days: number[]; overdue_every: number; from_hour: number; time_zone: string };
 
 export type MyCourseItem = {

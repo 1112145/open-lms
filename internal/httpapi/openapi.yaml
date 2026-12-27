@@ -108,12 +108,24 @@ components:
             review: { type: [array, "null"], items: { type: object, required: [points, solution], properties: { points: { type: integer }, solution: { type: array, items: { type: string } } } } }
     Branding:
       type: object
-      required: [name, color, domain, logo]
+      required: [name, color, domain, logo, signup]
       properties:
         name: { type: string }
         color: { type: string }
         domain: { type: string, description: Links in emails point here. Empty when they use BASE_URL. }
         logo: { type: [string, "null"] }
+        signup:
+          description: Null when people cannot create an account themselves.
+          type: [object, "null"]
+          required: [domains]
+          properties: { domains: { type: array, items: { type: string } } }
+    SignUp:
+      type: object
+      required: [open, domains, approval]
+      properties:
+        open: { type: boolean, description: Whether people can create an account themselves. }
+        domains: { type: array, maxItems: 50, items: { type: string }, description: The email domains that they can use. Empty means any. }
+        approval: { type: boolean, description: Whether an administrator has to approve them. }
     Reminders:
       type: object
       required: [days, overdue_every, from_hour, time_zone]
@@ -348,7 +360,22 @@ paths:
               required: [token, password]
               properties: { token: { type: string }, password: { type: string, minLength: 10 } }
       responses:
-        "204": { description: Saved. Every session of the user has ended. }
+        "200": { description: "Saved, and every session of the user has ended. When `waiting` is true, an administrator has to approve the account before the password works.", content: { application/json: { schema: { type: object, required: [waiting], properties: { waiting: { type: boolean } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/sign-up:
+    post:
+      summary: Ask for an account, if the settings allow it
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, locale]
+              properties: { name: { type: string }, email: { type: string }, locale: { $ref: "#/components/schemas/Locale" } }
+      responses:
+        "204": { description: "Accepted. An email with a link for choosing a password is on its way. The answer is the same for addresses that have an account already." }
         default: { $ref: "#/components/responses/Error" }
   /api/me:
     get:
@@ -432,6 +459,39 @@ paths:
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
         "200": { description: The link. It works once., content: { application/json: { schema: { type: object, required: [link, expires_at], properties: { link: { type: string }, expires_at: { type: string, format: date-time } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/signups:
+    get:
+      summary: List the people who wait for approval, the first 100
+      responses:
+        "200":
+          description: The people.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signups]
+                properties:
+                  signups:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, email, confirmed_at]
+                      properties: { id: { type: integer }, name: { type: string }, email: { type: string }, confirmed_at: { type: string, format: date-time } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/signups/{id}/approve:
+    post:
+      summary: Give someone an account and email them
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/signups/{id}:
+    delete:
+      summary: Refuse someone an account
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { $ref: "#/components/responses/Saved" }
         default: { $ref: "#/components/responses/Error" }
   /api/groups:
     get:
@@ -1166,6 +1226,18 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [days, overdue_every], properties: { days: { type: array, maxItems: 10, items: { type: integer, minimum: 0, maximum: 90 } }, overdue_every: { type: integer, minimum: 0, maximum: 365 } } } } } }
       responses:
         "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/Reminders" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/sign-up:
+    get:
+      summary: Who can create an account
+      responses:
+        "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/SignUp" } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Change who can create an account
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SignUp" } } } }
+      responses:
+        "200": { description: The settings., content: { application/json: { schema: { $ref: "#/components/schemas/SignUp" } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/rules:
     get:

@@ -5,6 +5,7 @@
   import SearchBox from '#lib/SearchBox.svelte';
   import ImportForm from './ImportForm.svelte';
   import UserForm from './UserForm.svelte';
+  import Waiting from './Waiting.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -64,6 +65,7 @@
   {/key}
 {/if}
 
+<Waiting signups={data.signups} onapproved={async () => void (list = await load(query))} />
 <SearchBox bind:query search={load} onresult={(page) => (list = page)} />
 
 <!-- Rows become cards on narrow screens, so that nothing needs sideways scrolling. -->

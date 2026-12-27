@@ -42,3 +42,4 @@
   <button class="button w-full" disabled={busy}>{t(busy ? 'signing_in' : 'sign_in')}</button>
 </form>
 <p class="mt-4"><a class="link" href="/forgot-password">{t('forgot_password')}</a></p>
+{#if brand.signup}<p class="mt-3">{t('no_account')} <a class="link" href="/sign-up">{t('sign_up')}</a></p>{/if}

@@ -11,7 +11,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 - Rules that assign courses, learning paths and groups on their own, for example when someone joins a group
 - Reminders before and after the due date, and an overview for managers of their team
 - Certificates with a QR code to check them, which can expire and are then renewed by taking the course again
-- Import and export of users with Excel and CSV
+- Import and export of users with Excel and CSV, and optional sign-up with approval and allowed email domains
 - Progress by course, learning path, person and group, with Excel export, and a log of who did what
 - Your own name, color, logo and domain, in English and Vietnamese
 

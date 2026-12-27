@@ -9,6 +9,7 @@
   let tabs = $derived(
     [
       { href: '/settings', label: t('general') },
+      { href: '/settings/sign-up', label: t('sign_up_tab') },
       { href: '/settings/reminders', label: t('reminders') },
       { href: '/settings/automation', label: t('automation') },
       { href: '/settings/certificates', label: t('certificates') },

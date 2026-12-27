@@ -12,16 +12,19 @@ import (
 )
 
 type Branch struct {
-	ID           int64
-	Slug         string
-	Name         string
-	CreatedAt    time.Time
-	DisplayName  string
-	Color        string
-	LogoID       *uuid.UUID
-	Domain       string
-	ReminderDays []int32
-	OverdueEvery int32
+	ID             int64
+	Slug           string
+	Name           string
+	CreatedAt      time.Time
+	DisplayName    string
+	Color          string
+	LogoID         *uuid.UUID
+	Domain         string
+	ReminderDays   []int32
+	OverdueEvery   int32
+	SignupOpen     bool
+	SignupDomains  []string
+	SignupApproval bool
 }
 
 type Category struct {
@@ -252,6 +255,18 @@ type Session struct {
 	UserID    int64
 	CreatedAt time.Time
 	ExpiresAt time.Time
+}
+
+type Signup struct {
+	ID           int64
+	BranchID     int64
+	Email        string
+	Name         string
+	Locale       string
+	TokenHash    []byte
+	ExpiresAt    time.Time
+	PasswordHash *string
+	ConfirmedAt  *time.Time
 }
 
 type User struct {

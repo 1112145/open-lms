@@ -13,21 +13,21 @@ import (
 	"github.com/1112145/open-lms/internal/db/store"
 )
 
-// The logo's address contains its file id, so browsers fetch a new logo right away.
-func brandingView(name, color, domain string, logo *uuid.UUID) map[string]any {
-	v := map[string]any{"name": name, "color": color, "domain": domain, "logo": nil}
-	if logo != nil {
-		v["logo"] = "/api/branding/logo?v=" + logo.String()
-	}
-	return v
-}
-
+// getBranding also tells the sign-in page whether people can create an account.
 func (s *server) getBranding(w http.ResponseWriter, r *http.Request, _ store.User) error {
 	b, err := s.q.MainBranding(r.Context())
 	if err != nil {
 		return err
 	}
-	return reply(w, http.StatusOK, brandingView(b.DisplayName, b.Color, b.Domain, b.LogoID))
+	v := map[string]any{"name": b.DisplayName, "color": b.Color, "domain": b.Domain, "logo": nil, "signup": nil}
+	if b.LogoID != nil {
+		// The address contains the file id, so browsers fetch a new logo right away.
+		v["logo"] = "/api/branding/logo?v=" + b.LogoID.String()
+	}
+	if b.SignupOpen {
+		v["signup"] = map[string]any{"domains": b.SignupDomains}
+	}
+	return reply(w, http.StatusOK, v)
 }
 
 // getLogo is public, because the sign-in page shows it.
@@ -120,7 +120,7 @@ func (s *server) setBranding(w http.ResponseWriter, r *http.Request, u store.Use
 	if err != nil {
 		return err
 	}
-	return reply(w, http.StatusOK, brandingView(name, color, domain, logo))
+	return s.getBranding(w, r, u)
 }
 
 // brandingChanges lists the new values of what changed.

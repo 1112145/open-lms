@@ -84,7 +84,7 @@ SELECT domain FROM branches WHERE id = @id;
 
 -- name: MainBranding :one
 -- The sign-in page has no user yet, so it shows the main branch.
-SELECT b.display_name, b.color, b.domain, f.id AS logo_id FROM branches b
+SELECT b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
 LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.slug = 'main';
 
 -- name: SetBranding :exec
