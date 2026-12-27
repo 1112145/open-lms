@@ -37,8 +37,11 @@ type manager struct {
 	Name string `json:"name"`
 }
 
+// invited says whether someone has never been able to sign in.
+func invited(u store.User) bool { return u.PasswordHash == nil && u.SsoSubject == nil }
+
 func toUser(u store.User, managerName string) user {
-	out := user{u.ID, u.Email, u.Name, u.Role, u.DisabledAt != nil, u.PasswordHash == nil, u.CreatedAt, nil}
+	out := user{u.ID, u.Email, u.Name, u.Role, u.DisabledAt != nil, invited(u), u.CreatedAt, nil}
 	if u.ManagerID != nil {
 		out.Manager = &manager{*u.ManagerID, managerName}
 	}
@@ -167,7 +170,7 @@ func (s *server) createPasswordLink(w http.ResponseWriter, r *http.Request, acto
 			return errInvalid
 		}
 		life := jobs.ResetLinkLife
-		if u.PasswordHash == nil {
+		if invited(u) {
 			life = jobs.InviteLinkLife
 		}
 		if out.Link, out.ExpiresAt, err = jobs.PasswordLink(r.Context(), q, s.cfg, u, life); err != nil {

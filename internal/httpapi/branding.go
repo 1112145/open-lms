@@ -13,13 +13,18 @@ import (
 	"github.com/1112145/open-lms/internal/db/store"
 )
 
-// getBranding also tells the sign-in page whether people can create an account.
+// getBranding also tells the sign-in page how people can sign in and create an account.
 func (s *server) getBranding(w http.ResponseWriter, r *http.Request, _ store.User) error {
 	b, err := s.q.MainBranding(r.Context())
 	if err != nil {
 		return err
 	}
 	v := map[string]any{"name": b.DisplayName, "color": b.Color, "domain": b.Domain, "logo": nil, "signup": nil}
+	providers := []string{}
+	for _, p := range s.sso {
+		providers = append(providers, p.ID)
+	}
+	v["sso"] = providers
 	if b.LogoID != nil {
 		// The address contains the file id, so browsers fetch a new logo right away.
 		v["logo"] = "/api/branding/logo?v=" + b.LogoID.String()

@@ -4,6 +4,7 @@
   import { ApiError, api, errorText } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import Providers from '../Providers.svelte';
 
   let password = $state('');
   let error = $state('');
@@ -35,6 +36,7 @@
 {#if waiting}
   <p class="mt-4" role="status">{t('sign_up_waiting')}</p>
 {:else}
+  <Providers />
   <form class="mt-6 space-y-4" onsubmit={submit}>
     <div>
       <label class="block">{t('password')}

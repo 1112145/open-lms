@@ -1,13 +1,16 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { api, errorText } from '#lib/api.ts';
+  import { ApiError, api, errorText } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import Providers from '../Providers.svelte';
 
   let email = $state('');
   let password = $state('');
-  let error = $state('');
+  // Signing in at Google or Microsoft ends here if it did not work.
+  const problem = page.url.searchParams.get('error');
+  let error = $state(problem ? errorText(new ApiError(403, problem)) : '');
   let busy = $state(false);
 
   async function submit(event: SubmitEvent) {
@@ -31,6 +34,7 @@
 {#if page.url.searchParams.has('saved')}
   <p class="mt-4 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">{t('password_saved')}</p>
 {/if}
+<Providers />
 <form class="mt-6 space-y-4" onsubmit={submit}>
   <label class="block">{t('email')}
     <input class="field" type="email" autocomplete="username" required bind:value={email} />

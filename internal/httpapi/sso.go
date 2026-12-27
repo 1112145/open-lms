@@ -1,0 +1,179 @@
+package httpapi
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/1112145/open-lms/internal/db/store"
+	"github.com/1112145/open-lms/internal/enroll"
+	"github.com/1112145/open-lms/internal/sso"
+)
+
+func (s *server) ssoProvider(r *http.Request) (*sso.Provider, error) {
+	for _, p := range s.sso {
+		if p.ID == r.PathValue("provider") {
+			return p, nil
+		}
+	}
+	return nil, errNotFound
+}
+
+// ssoReturnURL is where the provider sends people back to. When the browser is on the domain
+// from the settings it has to come back there, because only that address has the cookie.
+func (s *server) ssoReturnURL(r *http.Request, p *sso.Provider) (string, error) {
+	b, err := s.q.MainBranding(r.Context())
+	if err != nil {
+		return "", err
+	}
+	domain := b.Domain
+	if r.Host != domain {
+		domain = ""
+	}
+	return s.cfg.SiteURL(domain) + "/api/auth/sso/" + p.ID + "/callback", nil
+}
+
+func (s *server) ssoCookie(value string, maxAge int) *http.Cookie {
+	c := s.cookie(value, maxAge)
+	c.Name = strings.Replace(c.Name, "session", "sso", 1)
+	return c
+}
+
+// startSSO sends the browser to the provider.
+func (s *server) startSSO(w http.ResponseWriter, r *http.Request, _ store.User) error {
+	p, err := s.ssoProvider(r)
+	if err != nil {
+		return err
+	}
+	locale := r.FormValue("locale")
+	if !validLocale(locale) {
+		locale = "en"
+	}
+	back, err := s.ssoReturnURL(r, p)
+	if err != nil {
+		return ssoFailed(w, r, err)
+	}
+	address, secret, err := p.Start(r.Context(), back)
+	if err != nil {
+		return ssoFailed(w, r, err)
+	}
+	http.SetCookie(w, s.ssoCookie(p.ID+"."+locale+"."+secret, 600))
+	http.Redirect(w, r, address, http.StatusSeeOther)
+	return nil
+}
+
+// finishSSO signs in someone who comes back from the provider.
+func (s *server) finishSSO(w http.ResponseWriter, r *http.Request, _ store.User) error {
+	p, err := s.ssoProvider(r)
+	if err != nil {
+		return err
+	}
+	c, err := r.Cookie(s.ssoCookie("", 0).Name)
+	if err != nil {
+		return ssoFailed(w, r, err)
+	}
+	http.SetCookie(w, s.ssoCookie("", -1))
+	ip := s.clientIP(r)
+	if !s.loginByIP.Allow(ip) {
+		return ssoFailed(w, r, errRateLimited)
+	}
+	back, err := s.ssoReturnURL(r, p)
+	if err != nil {
+		return ssoFailed(w, r, err)
+	}
+	provider, rest, _ := strings.Cut(c.Value, ".")
+	locale, secret, _ := strings.Cut(rest, ".")
+	if provider != p.ID {
+		secret = ""
+	}
+	person, err := p.Finish(r.Context(), back, secret, r.URL.Query())
+	if err != nil {
+		s.loginByIP.Add(ip)
+		return ssoFailed(w, r, err)
+	}
+	u, err := s.ssoUser(r, person, locale)
+	if err == nil {
+		err = s.startSession(w, r, u)
+	}
+	if err != nil {
+		return ssoFailed(w, r, err)
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return nil
+}
+
+// ssoFailed explains the problem on the sign-in page.
+func ssoFailed(w http.ResponseWriter, r *http.Request, err error) error {
+	address := "/login"
+	var known apiError
+	if errors.As(err, &known) {
+		address += "?error=" + known.code
+	} else if !errors.Is(err, sso.ErrCancelled) {
+		slog.WarnContext(r.Context(), "signing in with a provider failed", "error", err)
+		address += "?error=sso_failed"
+	}
+	http.Redirect(w, r, address, http.StatusSeeOther)
+	return nil
+}
+
+// ssoUser finds the account of someone who has signed in at a provider. Those without one can
+// get it in the same way as with the sign-up form, but do not have to confirm their address.
+func (s *server) ssoUser(r *http.Request, p sso.Person, locale string) (store.User, error) {
+	ctx := r.Context()
+	var u store.User
+	var waiting bool
+	err := s.change(r, func(q *store.Queries, c *enroll.Changes) (err error) {
+		u, err = q.UserBySSO(ctx, store.UserBySSOParams{Issuer: &p.Issuer, Subject: &p.Subject})
+		if errors.Is(err, pgx.ErrNoRows) && p.Email != "" {
+			u, err = q.LinkSSO(ctx, store.LinkSSOParams{Issuer: &p.Issuer, Subject: &p.Subject, Email: p.Email})
+		}
+		if err == nil && u.DisabledAt != nil {
+			return errAccountDisabled
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if p.Email == "" {
+			return errSSOUnverified
+		}
+		signup := store.Signup{Email: p.Email, Locale: locale}
+		if signup.BranchID, err = q.MainBranchID(ctx); err != nil {
+			return err
+		}
+		settings, err := q.SignupSettings(ctx, signup.BranchID)
+		if err != nil {
+			return err
+		}
+		if !settings.SignupOpen {
+			return errSSOUnknown
+		}
+		if err := maySignUp(settings, p.Email); err != nil {
+			return err
+		}
+		var named bool
+		if signup.Name, named = cleanName(p.Name); !named {
+			signup.Name, _, _ = strings.Cut(p.Email, "@")
+		}
+		if waiting = settings.SignupApproval; waiting {
+			added, err := q.AddConfirmedSignup(ctx, store.AddConfirmedSignupParams{BranchID: signup.BranchID, Email: signup.Email, Name: signup.Name, Locale: locale})
+			if err != nil || added == 0 {
+				return err
+			}
+			return askForApproval(ctx, q, c, signup.BranchID)
+		}
+		if _, err = addSignup(ctx, q, c, signup); err != nil {
+			return err
+		}
+		if u, err = q.LinkSSO(ctx, store.LinkSSOParams{Issuer: &p.Issuer, Subject: &p.Subject, Email: p.Email}); err != nil {
+			return err
+		}
+		return logEvent(ctx, q, u, "user.signed_up", u.Name, nil)
+	})
+	if err == nil && waiting {
+		err = errSignupWaiting
+	}
+	return u, err
+}

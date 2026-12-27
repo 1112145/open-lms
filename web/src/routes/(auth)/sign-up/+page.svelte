@@ -2,6 +2,7 @@
   import { api, errorText } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
   import { i18n, t } from '#lib/i18n.svelte.ts';
+  import Providers from '../Providers.svelte';
 
   let name = $state('');
   let email = $state('');
@@ -33,6 +34,7 @@
   <p class="mt-4">{t('error_signup_closed')}</p>
 {:else}
   {const domains = $derived(brand.signup.domains.map((domain) => `@${domain}`).join(', '))}
+  <Providers />
   <form class="mt-6 space-y-4" onsubmit={submit}>
     <label class="block">{t('full_name')}
       <input class="field" autocomplete="name" maxlength="200" required bind:value={name} />

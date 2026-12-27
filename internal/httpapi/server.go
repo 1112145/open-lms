@@ -21,6 +21,7 @@ import (
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/jobs"
+	"github.com/1112145/open-lms/internal/sso"
 )
 
 //go:embed openapi.yaml
@@ -32,6 +33,7 @@ type server struct {
 	q       *store.Queries
 	jobs    *jobs.Client
 	storage files.Storage
+	sso     []*sso.Provider
 
 	loginByAccount, loginByIP, resetByIP, signupByIP, verifyByIP *auth.Limiter
 }
@@ -66,6 +68,8 @@ func (s *server) routes() []route {
 		{"POST", "/api/auth/forgot-password", public, s.forgotPassword},
 		{"POST", "/api/auth/set-password", public, s.setPassword},
 		{"POST", "/api/auth/sign-up", public, s.signUp},
+		{"GET", "/api/auth/sso/{provider}", public, s.startSSO},
+		{"GET", "/api/auth/sso/{provider}/callback", public, s.finishSSO},
 		{"GET", "/api/me", signedIn, s.me},
 		{"PUT", "/api/me/locale", signedIn, s.setLocale},
 		{"GET", "/api/users", needs(auth.ManageUsers), s.listUsers},
@@ -171,7 +175,7 @@ func (s *server) routes() []route {
 }
 
 func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage files.Storage) *server {
-	return &server{
+	s := &server{
 		cfg: cfg, pool: pool, q: store.New(pool), jobs: client, storage: storage,
 		loginByAccount: auth.NewLimiter(10, 15*time.Minute),
 		loginByIP:      auth.NewLimiter(100, 15*time.Minute),
@@ -179,6 +183,10 @@ func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, stora
 		signupByIP:     auth.NewLimiter(20, time.Hour),
 		verifyByIP:     auth.NewLimiter(50, time.Hour),
 	}
+	for _, p := range cfg.SSO {
+		s.sso = append(s.sso, &sso.Provider{SSO: p})
+	}
+	return s
 }
 
 // New returns the complete handler. The frontend may be nil.
@@ -295,6 +303,9 @@ var (
 	errSignupClosed     = apiError{http.StatusForbidden, "signup_closed"}
 	errSignupDomain     = apiError{http.StatusForbidden, "signup_domain"}
 	errSignupWaiting    = apiError{http.StatusForbidden, "signup_waiting"}
+	errSSOUnknown       = apiError{http.StatusForbidden, "sso_unknown"}
+	errSSOUnverified    = apiError{http.StatusForbidden, "sso_unverified"}
+	errAccountDisabled  = apiError{http.StatusForbidden, "account_disabled"}
 )
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

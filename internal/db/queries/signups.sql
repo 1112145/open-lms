@@ -21,6 +21,12 @@ WHERE s.token_hash = @token_hash AND s.expires_at > now() FOR UPDATE OF s;
 -- name: ConfirmSignup :exec
 UPDATE signups SET password_hash = @password_hash, confirmed_at = coalesce(confirmed_at, now()), token_hash = NULL WHERE id = @id;
 
+-- name: AddConfirmedSignup :execrows
+-- For someone whose address has been checked elsewhere. Changes nothing if they wait already.
+INSERT INTO signups (branch_id, email, name, locale, confirmed_at) VALUES (@branch_id, @email, @name, @locale, now())
+ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale, confirmed_at = now(), token_hash = NULL
+WHERE signups.confirmed_at IS NULL;
+
 -- name: WaitingPassword :one
 SELECT password_hash FROM signups WHERE email = @email AND confirmed_at IS NOT NULL;
 

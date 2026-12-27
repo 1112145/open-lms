@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata" // The container image has no time zone files.
+
+	"github.com/google/uuid"
 )
 
 type Config struct {
@@ -28,6 +30,19 @@ type Config struct {
 	StorageDir     string
 	S3             S3
 	MaxUploadBytes int64
+	// SSO has the services with which people can sign in.
+	SSO []SSO
+}
+
+const (
+	Google    = "google"
+	Microsoft = "microsoft"
+)
+
+type SSO struct {
+	// ID is Google or Microsoft.
+	ID                             string
+	Issuer, ClientID, ClientSecret string
 }
 
 type S3 struct {
@@ -91,6 +106,19 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("MAX_UPLOAD_MB must be between 1 and 5120"))
 	} else {
 		c.MaxUploadBytes = mb << 20
+	}
+	if id, secret := getenv("GOOGLE_CLIENT_ID"), getenv("GOOGLE_CLIENT_SECRET"); id != "" && secret != "" {
+		c.SSO = append(c.SSO, SSO{Google, "https://accounts.google.com", id, secret})
+	} else if id+secret != "" {
+		errs = append(errs, errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required together"))
+	}
+	if tenant, id, secret := getenv("MICROSOFT_TENANT_ID"), getenv("MICROSOFT_CLIENT_ID"), getenv("MICROSOFT_CLIENT_SECRET"); tenant+id+secret != "" {
+		// Accounts of other organizations are not accepted, because those can have any address.
+		if t, err := uuid.Parse(tenant); err != nil || id == "" || secret == "" {
+			errs = append(errs, errors.New("MICROSOFT_TENANT_ID (such as 00000000-0000-0000-0000-000000000000), MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET are required together"))
+		} else {
+			c.SSO = append(c.SSO, SSO{Microsoft, "https://login.microsoftonline.com/" + t.String() + "/v2.0", id, secret})
+		}
 	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))

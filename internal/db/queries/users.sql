@@ -32,6 +32,12 @@ SELECT id FROM users
 WHERE branch_id = @branch_id AND role = 'admin' AND disabled_at IS NULL
 ORDER BY id FOR UPDATE;
 
+-- name: UserBySSO :one
+SELECT * FROM users WHERE sso_issuer = @issuer AND sso_subject = @subject;
+
+-- name: LinkSSO :one
+UPDATE users SET sso_issuer = @issuer, sso_subject = @subject WHERE email = @email RETURNING *;
+
 -- name: MainBranchID :one
 SELECT id FROM branches WHERE slug = 'main';
 

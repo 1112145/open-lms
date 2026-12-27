@@ -6,9 +6,10 @@ export type Brand = {
   domain: string;
   logo: string | null;
   signup: { domains: string[] } | null;
+  sso: ('google' | 'microsoft')[];
 };
 
-let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', domain: '', logo: null, signup: null });
+let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', domain: '', logo: null, signup: null, sso: [] });
 
 /** The name, color, domain and logo chosen in the settings. */
 export const brand = {
@@ -28,6 +29,10 @@ export const brand = {
   /** The email domains that people can sign up with, or null when only administrators add users. */
   get signup() {
     return current.signup;
+  },
+  /** Where people can sign in as well. */
+  get sso() {
+    return current.sso;
   },
   set(value: Brand) {
     current = value;

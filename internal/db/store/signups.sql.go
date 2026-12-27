@@ -34,6 +34,33 @@ func (q *Queries) ActiveAdmins(ctx context.Context, branchID int64) ([]int64, er
 	return items, nil
 }
 
+const addConfirmedSignup = `-- name: AddConfirmedSignup :execrows
+INSERT INTO signups (branch_id, email, name, locale, confirmed_at) VALUES ($1, $2, $3, $4, now())
+ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale, confirmed_at = now(), token_hash = NULL
+WHERE signups.confirmed_at IS NULL
+`
+
+type AddConfirmedSignupParams struct {
+	BranchID int64
+	Email    string
+	Name     string
+	Locale   string
+}
+
+// For someone whose address has been checked elsewhere. Changes nothing if they wait already.
+func (q *Queries) AddConfirmedSignup(ctx context.Context, arg AddConfirmedSignupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addConfirmedSignup,
+		arg.BranchID,
+		arg.Email,
+		arg.Name,
+		arg.Locale,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const confirmSignup = `-- name: ConfirmSignup :exec
 UPDATE signups SET password_hash = $1, confirmed_at = coalesce(confirmed_at, now()), token_hash = NULL WHERE id = $2
 `

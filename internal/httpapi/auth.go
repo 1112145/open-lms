@@ -72,8 +72,15 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ store.User) err
 		s.loginByIP.Add(ip)
 		return errBadLogin
 	}
+	if err := s.startSession(w, r, u); err != nil {
+		return err
+	}
+	return s.me(w, r, u)
+}
+
+func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.User) error {
 	token, hash := auth.NewToken()
-	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+	err := s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
 		if err := q.CreateSession(r.Context(), store.CreateSessionParams{
 			TokenHash: hash, UserID: u.ID, ExpiresAt: time.Now().Add(sessionLife),
 		}); err != nil {
@@ -85,7 +92,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ store.User) err
 		return err
 	}
 	http.SetCookie(w, s.cookie(token, int(sessionLife.Seconds())))
-	return s.me(w, r, u)
+	return nil
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request, _ store.User) error {

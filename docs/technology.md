@@ -75,6 +75,7 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Changes to a learning path also reach the people who have not completed it. They get the new courses and lose those that they have not started.
 - Automation rules run in the same transaction as the change that they react to, and only for the people for whom something really changed. Rules that lead to each other therefore always come to an end.
 - Sign-up is closed until an administrator opens it. The form gives the same answer for every address, so it does not reveal who has an account, and an account exists only once the link in the email has been opened.
+- With Google and Microsoft, an account is found by email address only on the first visit. After that the ID counts that the provider never changes. Google also has accounts with addresses that it does not manage, and Microsoft has organizations that can enter any address, so neither of those is accepted.
 - An administrator can create the link that lets someone choose a password, because email does not always arrive. The log shows who created a link and for whom.
 
 ## Build pipeline

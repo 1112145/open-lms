@@ -281,4 +281,6 @@ type User struct {
 	CreatedAt    time.Time
 	Search       string
 	ManagerID    *int64
+	SsoIssuer    *string
+	SsoSubject   *string
 }

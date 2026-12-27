@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,29 @@ func TestLoad(t *testing.T) {
 		if got := c.SiteURL(domain); got != want {
 			t.Errorf("domain %q: got %s", domain, got)
 		}
+	}
+}
+
+func TestSSO(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "postgres://x", "GOOGLE_CLIENT_ID": "g", "GOOGLE_CLIENT_SECRET": "gs",
+		"MICROSOFT_TENANT_ID": "9188040D-6C67-4C5B-B112-36A304B66DAD", "MICROSOFT_CLIENT_ID": "m", "MICROSOFT_CLIENT_SECRET": "ms"}
+	getenv := func(k string) string { return env[k] }
+	c, err := load(getenv)
+	want := []SSO{{Google, "https://accounts.google.com", "g", "gs"},
+		{Microsoft, "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0", "m", "ms"}}
+	if err != nil || !slices.Equal(c.SSO, want) {
+		t.Errorf("got %+v, %v", c.SSO, err)
+	}
+	// Any organization could make up an address, so only one of them is accepted.
+	for _, tenant := range []string{"", "common", "organizations", "example.com"} {
+		env["MICROSOFT_TENANT_ID"] = tenant
+		if _, err := load(getenv); err == nil || !strings.Contains(err.Error(), "MICROSOFT_TENANT_ID") {
+			t.Errorf("tenant %q: %v", tenant, err)
+		}
+	}
+	delete(env, "GOOGLE_CLIENT_SECRET")
+	if _, err := load(getenv); err == nil || !strings.Contains(err.Error(), "GOOGLE_CLIENT_SECRET") {
+		t.Errorf("half of the settings: %v", err)
 	}
 }
 

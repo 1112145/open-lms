@@ -108,7 +108,7 @@ components:
             review: { type: [array, "null"], items: { type: object, required: [points, solution], properties: { points: { type: integer }, solution: { type: array, items: { type: string } } } } }
     Branding:
       type: object
-      required: [name, color, domain, logo, signup]
+      required: [name, color, domain, logo, signup, sso]
       properties:
         name: { type: string }
         color: { type: string }
@@ -119,6 +119,7 @@ components:
           type: [object, "null"]
           required: [domains]
           properties: { domains: { type: array, items: { type: string } } }
+        sso: { type: array, items: { type: string, enum: [google, microsoft] }, description: Where people can sign in as well. }
     SignUp:
       type: object
       required: [open, domains, approval]
@@ -283,6 +284,7 @@ components:
     user: { name: user, in: path, required: true, schema: { type: integer } }
     course: { name: course, in: path, required: true, schema: { type: integer } }
     path: { name: path, in: path, required: true, schema: { type: integer } }
+    provider: { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
     q: { name: q, in: query, schema: { type: string }, description: Search text. Case and diacritics do not matter. }
     after: { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
   responses:
@@ -376,6 +378,24 @@ paths:
               properties: { name: { type: string }, email: { type: string }, locale: { $ref: "#/components/schemas/Locale" } }
       responses:
         "204": { description: "Accepted. An email with a link for choosing a password is on its way. The answer is the same for addresses that have an account already." }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/sso/{provider}:
+    get:
+      summary: Sign in with Google or Microsoft. For browsers, which are sent on to the provider
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/provider" }
+        - { name: locale, in: query, schema: { $ref: "#/components/schemas/Locale" }, description: The language for a new account. }
+      responses:
+        "303": { description: "To the provider, or to /login with an `error` when it cannot be reached." }
+        default: { $ref: "#/components/responses/Error" }
+  /api/auth/sso/{provider}/callback:
+    get:
+      summary: Where the provider sends browsers back to
+      security: []
+      parameters: [{ $ref: "#/components/parameters/provider" }]
+      responses:
+        "303": { description: "To the first page with a session cookie, or to /login with an `error`." }
         default: { $ref: "#/components/responses/Error" }
   /api/me:
     get:
