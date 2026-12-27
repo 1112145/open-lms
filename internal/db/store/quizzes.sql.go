@@ -114,13 +114,13 @@ func (q *Queries) DeleteQuestion(ctx context.Context, arg DeleteQuestionParams) 
 }
 
 const draftQuizzes = `-- name: DraftQuizzes :many
-SELECT id, title, quiz FROM lessons WHERE course_id = $1 AND kind = 'quiz'
+SELECT id, title, settings FROM lessons WHERE course_id = $1 AND kind = 'quiz'
 `
 
 type DraftQuizzesRow struct {
-	ID    int64
-	Title string
-	Quiz  []byte
+	ID       int64
+	Title    string
+	Settings []byte
 }
 
 func (q *Queries) DraftQuizzes(ctx context.Context, courseID int64) ([]DraftQuizzesRow, error) {
@@ -132,7 +132,7 @@ func (q *Queries) DraftQuizzes(ctx context.Context, courseID int64) ([]DraftQuiz
 	var items []DraftQuizzesRow
 	for rows.Next() {
 		var i DraftQuizzesRow
-		if err := rows.Scan(&i.ID, &i.Title, &i.Quiz); err != nil {
+		if err := rows.Scan(&i.ID, &i.Title, &i.Settings); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -362,17 +362,17 @@ func (q *Queries) MyAttempts(ctx context.Context, arg MyAttemptsParams) ([]MyAtt
 }
 
 const publishQuiz = `-- name: PublishQuiz :exec
-UPDATE published_lessons SET quiz = $1 WHERE course_id = $2 AND lesson_id = $3
+UPDATE published_lessons SET settings = $1 WHERE course_id = $2 AND lesson_id = $3
 `
 
 type PublishQuizParams struct {
-	Quiz     []byte
+	Settings []byte
 	CourseID int64
 	LessonID int64
 }
 
 func (q *Queries) PublishQuiz(ctx context.Context, arg PublishQuizParams) error {
-	_, err := q.db.Exec(ctx, publishQuiz, arg.Quiz, arg.CourseID, arg.LessonID)
+	_, err := q.db.Exec(ctx, publishQuiz, arg.Settings, arg.CourseID, arg.LessonID)
 	return err
 }
 
@@ -393,21 +393,6 @@ func (q *Queries) SaveAnswers(ctx context.Context, arg SaveAnswersParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const setQuiz = `-- name: SetQuiz :exec
-UPDATE lessons SET quiz = $1 WHERE id = $2 AND course_id = $3
-`
-
-type SetQuizParams struct {
-	Quiz     []byte
-	ID       int64
-	CourseID int64
-}
-
-func (q *Queries) SetQuiz(ctx context.Context, arg SetQuizParams) error {
-	_, err := q.db.Exec(ctx, setQuiz, arg.Quiz, arg.ID, arg.CourseID)
-	return err
 }
 
 const updateQuestion = `-- name: UpdateQuestion :execrows

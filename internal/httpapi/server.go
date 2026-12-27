@@ -140,6 +140,10 @@ func (s *server) routes() []route {
 		{"PUT", "/api/my/attempts/{id}", signedIn, s.saveAttempt},
 		{"POST", "/api/my/attempts/{id}/submit", signedIn, s.submitAttempt},
 
+		{"POST", "/api/my/courses/{id}/lessons/{lesson}/survey", signedIn, s.answerSurvey},
+		{"GET", "/api/courses/{id}/surveys", needs(auth.EditCourses), s.surveyResults},
+		{"GET", "/api/courses/{id}/surveys/{lesson}/export", needs(auth.EditCourses), s.exportSurvey},
+
 		{"GET", "/api/reports/courses", needs(auth.EditCourses), s.courseReport},
 		{"GET", "/api/reports/paths", needs(auth.EditCourses), s.pathReport},
 		{"GET", "/api/reports/people", needs(auth.ViewReports), s.peopleReport},
@@ -298,6 +302,7 @@ var (
 	errQuizNotPassed    = apiError{http.StatusConflict, "quiz_not_passed"}
 	errNoAttemptsLeft   = apiError{http.StatusConflict, "no_attempts_left"}
 	errAttemptOver      = apiError{http.StatusConflict, "attempt_over"}
+	errSurveyChanged    = apiError{http.StatusConflict, "survey_changed"}
 	errBadFile          = apiError{http.StatusBadRequest, "bad_file"}
 	errBadColor         = apiError{http.StatusBadRequest, "bad_color"}
 	errBadDomain        = apiError{http.StatusBadRequest, "bad_domain"}

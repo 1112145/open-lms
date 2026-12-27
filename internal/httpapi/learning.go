@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/enroll"
+	"github.com/1112145/open-lms/internal/survey"
 )
 
 func (s *server) myCourses(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -154,17 +156,23 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		return err
 	}
 	out := struct {
-		ID       int64     `json:"id"`
-		Title    string    `json:"title"`
-		Kind     string    `json:"kind"`
-		Body     string    `json:"body"`
-		URL      string    `json:"url"`
-		File     *fileInfo `json:"file"`
-		MustPlay bool      `json:"must_play"`
-		Quiz     *myQuiz   `json:"quiz"`
-	}{l.LessonID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil}
-	if l.Kind == "quiz" {
+		ID       int64            `json:"id"`
+		Title    string           `json:"title"`
+		Kind     string           `json:"kind"`
+		Body     string           `json:"body"`
+		URL      string           `json:"url"`
+		File     *fileInfo        `json:"file"`
+		MustPlay bool             `json:"must_play"`
+		Quiz     *myQuiz          `json:"quiz"`
+		Survey   *survey.Settings `json:"survey"`
+	}{l.LessonID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil, nil}
+	switch l.Kind {
+	case "quiz":
 		if out.Quiz, err = s.quizState(r.Context(), u.ID, course, l); err != nil {
+			return err
+		}
+	case "survey":
+		if err := json.Unmarshal(l.Settings, &out.Survey); err != nil {
 			return err
 		}
 	}
@@ -187,9 +195,13 @@ func (s *server) completeLesson(w http.ResponseWriter, r *http.Request, u store.
 		if err != nil {
 			return err
 		}
-		if lesson.Kind == "quiz" {
+		switch lesson.Kind {
+		case "quiz":
 			// Only passing the quiz completes it.
 			return errQuizNotPassed
+		case "survey":
+			// Only answering it completes it.
+			return errInvalid
 		}
 		return c.CompleteLesson(r.Context(), u.ID, course, lesson.ID)
 	})

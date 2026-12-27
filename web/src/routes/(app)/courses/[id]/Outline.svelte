@@ -19,6 +19,7 @@
     ['file', 'kind_file'],
     ['embed', 'kind_embed'],
     ['quiz', 'kind_quiz'],
+    ['survey', 'kind_survey'],
   ];
 
   const save = (chapters: Draft[]) =>

@@ -162,8 +162,8 @@ func draftQuizzes(ctx context.Context, q *store.Queries, course int64) (map[int6
 	out := map[int64]quiz.Settings{}
 	for _, row := range rows {
 		var settings quiz.Settings
-		if row.Quiz != nil {
-			if err := json.Unmarshal(row.Quiz, &settings); err != nil {
+		if row.Settings != nil {
+			if err := json.Unmarshal(row.Settings, &settings); err != nil {
 				return nil, err
 			}
 		}
@@ -190,7 +190,7 @@ func saveQuiz(ctx context.Context, q *store.Queries, course, lesson int64, setti
 	if err != nil {
 		return err
 	}
-	return q.SetQuiz(ctx, store.SetQuizParams{ID: lesson, CourseID: course, Quiz: b})
+	return q.SetLessonSettings(ctx, store.SetLessonSettingsParams{ID: lesson, CourseID: course, Settings: b})
 }
 
 // publishQuizzes copies the questions into the published lessons.
@@ -216,7 +216,7 @@ func publishQuizzes(ctx context.Context, q *store.Queries, course int64) error {
 		if err != nil {
 			return err
 		}
-		if err := q.PublishQuiz(ctx, store.PublishQuizParams{CourseID: course, LessonID: lesson, Quiz: b}); err != nil {
+		if err := q.PublishQuiz(ctx, store.PublishQuizParams{CourseID: course, LessonID: lesson, Settings: b}); err != nil {
 			return err
 		}
 	}
@@ -248,7 +248,7 @@ func expired(deadline *time.Time, grace time.Duration) bool {
 
 func (s *server) quizState(ctx context.Context, user, course int64, l store.PublishedLessonRow) (*myQuiz, error) {
 	var p quiz.Published
-	if err := json.Unmarshal(l.Quiz, &p); err != nil {
+	if err := json.Unmarshal(l.Settings, &p); err != nil {
 		return nil, err
 	}
 	params := store.MyAttemptsParams{UserID: user, CourseID: course, LessonID: l.LessonID}
@@ -339,7 +339,7 @@ func (s *server) startAttempt(w http.ResponseWriter, r *http.Request, u store.Us
 			return err
 		}
 		var p quiz.Published
-		if err := json.Unmarshal(l.Quiz, &p); err != nil {
+		if err := json.Unmarshal(l.Settings, &p); err != nil {
 			return err
 		}
 		rows, err := q.MyAttempts(r.Context(), store.MyAttemptsParams{UserID: u.ID, CourseID: course, LessonID: lesson.ID})

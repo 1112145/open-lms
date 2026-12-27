@@ -71,7 +71,7 @@ export type GroupDetail = {
   paths: { id: number; name: string; due_at: string | null }[];
 };
 
-export type LessonKind = 'page' | 'file' | 'embed' | 'quiz';
+export type LessonKind = 'page' | 'file' | 'embed' | 'quiz' | 'survey';
 export type FileInfo = { id: string; name: string; content_type: string };
 type LessonBase = {
   id: number;
@@ -81,6 +81,7 @@ type LessonBase = {
   url: string;
   file: FileInfo | null;
   must_play: boolean;
+  survey: Survey | null;
 };
 /** A lesson as its author sees it. */
 export type Lesson = LessonBase & { quiz: QuizSettings | null };
@@ -129,6 +130,27 @@ export type Attempt = AttemptItem & {
   questions: { type: QuestionType; prompt: string; options: string[]; matches: string[] }[];
   answers: Answer[];
   review: { points: number; solution: string[] }[] | null;
+};
+
+export type SurveyType = 'rating' | 'single' | 'multiple' | 'text';
+/** The id is 0 until a new question has been saved. */
+export type SurveyQuestion = { id: number; type: SurveyType; prompt: string; options: string[]; required: boolean };
+export type Survey = { anonymous: boolean; questions: SurveyQuestion[] };
+export type SurveyResult = {
+  lesson_id: number;
+  title: string;
+  anonymous: boolean;
+  responses: number;
+  questions: {
+    id: number;
+    type: SurveyType;
+    prompt: string;
+    answered: number;
+    average: number | null;
+    counts: { value: string; count: number }[];
+    /** Not all of them when there are many. */
+    texts: { text: string; name: string; submitted_at: string | null }[];
+  }[];
 };
 
 export type CourseItem = {

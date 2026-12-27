@@ -49,7 +49,7 @@ components:
       properties: { id: { type: integer }, name: { type: string }, members: { type: integer } }
     Next: { type: [integer, "null"], description: Send this back to get the next page. Null on the last page. }
     Time: { type: [string, "null"], format: date-time }
-    Kind: { type: string, enum: [page, file, embed, quiz] }
+    Kind: { type: string, enum: [page, file, embed, quiz, survey] }
     Question:
       type: object
       required: [type, prompt]
@@ -272,6 +272,49 @@ components:
         url: { type: string, description: The embedded page. }
         file: { oneOf: [{ $ref: "#/components/schemas/File" }, { type: "null" }] }
         must_play: { type: boolean, description: The recording must be played before the lesson can be completed. }
+        quiz:
+          description: Only for quizzes. Authors get the settings, and learners what they need to know before they start.
+          oneOf: [{ $ref: "#/components/schemas/QuizSettings" }, { $ref: "#/components/schemas/MyQuiz" }, { type: "null" }]
+        survey: { oneOf: [{ $ref: "#/components/schemas/Survey" }, { type: "null" }], description: Only for surveys. }
+    Survey:
+      type: object
+      required: [anonymous, questions]
+      properties:
+        anonymous: { type: boolean, description: Answers are stored without the name and the time. }
+        questions:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [id, type, prompt, options, required]
+            properties:
+              id: { type: integer, description: Stays when a question is changed. 0 for a new one. }
+              type: { $ref: "#/components/schemas/SurveyType" }
+              prompt: { type: string }
+              options: { type: array, items: { type: string }, description: For single and multiple. }
+              required: { type: boolean }
+    SurveyType: { type: string, enum: [rating, single, multiple, text], description: A rating is from 1 to 5. }
+    SurveyResult:
+      type: object
+      required: [lesson_id, title, anonymous, responses, questions]
+      properties:
+        lesson_id: { type: integer }
+        title: { type: string }
+        anonymous: { type: boolean }
+        responses: { type: integer, description: How many people have answered. }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [id, type, prompt, answered, average, counts, texts]
+            properties:
+              id: { type: integer }
+              type: { $ref: "#/components/schemas/SurveyType" }
+              prompt: { type: string }
+              answered: { type: integer }
+              average: { type: [number, "null"], description: The average rating. }
+              counts: { type: array, items: { type: object, required: [value, count], properties: { value: { type: string }, count: { type: integer } } }, description: How often each rating or option was chosen. }
+              texts: { type: array, maxItems: 50, items: { type: object, required: [text, name, submitted_at], properties: { text: { type: string }, name: { type: string }, submitted_at: { $ref: "#/components/schemas/Time" } } }, description: Written answers. The export has all of them. }
     MyCourse:
       type: object
       required: [id, title, description, last_lesson_id, due_at, completed_at, certificate, renew_before, waits_for, lessons]
@@ -803,6 +846,7 @@ paths:
                 file_id: { type: [string, "null"], format: uuid }
                 must_play: { type: boolean }
                 quiz: { $ref: "#/components/schemas/QuizSettings" }
+                survey: { $ref: "#/components/schemas/Survey" }
       responses:
         "200": { $ref: "#/components/responses/Lesson" }
         default: { $ref: "#/components/responses/Error" }
@@ -1270,6 +1314,37 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [answers], properties: { answers: { type: array, items: { $ref: "#/components/schemas/Answer" } } } } } } }
       responses:
         "200": { description: The result., content: { application/json: { schema: { $ref: "#/components/schemas/Attempt" } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/survey:
+    post:
+      summary: Answer a survey, which completes the lesson
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [anonymous, answers]
+              properties:
+                anonymous: { type: boolean, description: What the survey said when it was opened. The answers are refused when that has changed. }
+                answers: { type: object, additionalProperties: { type: array, items: { type: string } }, description: "By the id of the question: the text, the chosen options, or the rating as a number." }
+      responses:
+        "200": { $ref: "#/components/responses/MyCourse" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/surveys:
+    get:
+      summary: The results of every survey in the published course
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: In the order of the lessons., content: { application/json: { schema: { type: object, required: [surveys], properties: { surveys: { type: array, items: { $ref: "#/components/schemas/SurveyResult" } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/surveys/{lesson}/export:
+    get:
+      summary: Download what each person answered
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }, { name: format, in: query, required: true, schema: { type: string, enum: [csv, xlsx] } }]
+      responses:
+        "200": { description: The file. }
         default: { $ref: "#/components/responses/Error" }
   /api/reports/courses:
     get:

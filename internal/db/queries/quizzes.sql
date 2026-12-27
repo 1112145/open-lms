@@ -11,13 +11,10 @@ UPDATE questions SET content = @content WHERE id = @id AND course_id = @course_i
 DELETE FROM questions WHERE id = @id AND course_id = @course_id;
 
 -- name: DraftQuizzes :many
-SELECT id, title, quiz FROM lessons WHERE course_id = @course_id AND kind = 'quiz';
-
--- name: SetQuiz :exec
-UPDATE lessons SET quiz = @quiz WHERE id = @id AND course_id = @course_id;
+SELECT id, title, settings FROM lessons WHERE course_id = @course_id AND kind = 'quiz';
 
 -- name: PublishQuiz :exec
-UPDATE published_lessons SET quiz = @quiz WHERE course_id = @course_id AND lesson_id = @lesson_id;
+UPDATE published_lessons SET settings = @settings WHERE course_id = @course_id AND lesson_id = @lesson_id;
 
 -- name: MyAttempts :many
 SELECT id, started_at, deadline, submitted_at, score, passed, forgiven FROM quiz_attempts

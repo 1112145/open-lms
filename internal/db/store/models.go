@@ -177,7 +177,7 @@ type Lesson struct {
 	FileID    *uuid.UUID
 	Url       string
 	MustPlay  bool
-	Quiz      []byte
+	Settings  []byte
 }
 
 type LessonProgress struct {
@@ -229,7 +229,7 @@ type PublishedLesson struct {
 	FileID       *uuid.UUID
 	Url          string
 	MustPlay     bool
-	Quiz         []byte
+	Settings     []byte
 }
 
 type Question struct {
@@ -282,6 +282,15 @@ type Signup struct {
 	ExpiresAt    time.Time
 	PasswordHash *string
 	ConfirmedAt  *time.Time
+}
+
+type SurveyResponse struct {
+	ID          uuid.UUID
+	CourseID    int64
+	LessonID    int64
+	UserID      *int64
+	SubmittedAt *time.Time
+	Answers     []byte
 }
 
 type User struct {

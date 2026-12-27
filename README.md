@@ -6,6 +6,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 
 - Courses with text, images, video, audio, PDF, embedded pages and quizzes
 - Six types of questions, a question bank for each course, random questions, time limits and attempt limits
+- Surveys, anonymous if you like, with results on the course page and in Excel
 - Assignment to people and groups, with due dates and email
 - Learning paths, courses that open only after others are completed, and time limits
 - Rules that assign courses, learning paths and groups on their own, for example when someone joins a group

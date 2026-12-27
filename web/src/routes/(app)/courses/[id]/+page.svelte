@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { Action } from '#lib/action.svelte.ts';
-  import { api, type Course } from '#lib/api.ts';
+  import { api, type Course, type LessonKind } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import Tabs from '#lib/Tabs.svelte';
@@ -9,11 +9,13 @@
   import Details from './Details.svelte';
   import Learners from './Learners.svelte';
   import Outline from './Outline.svelte';
+  import Surveys from './Surveys.svelte';
 
   let { data }: PageProps = $props();
 
   let course = $derived(data.course);
-  const tabs = ['content', 'details', 'learners'] as const;
+  const has = (kind: LessonKind) => course.chapters.some((c) => c.lessons.some((l) => l.kind === kind));
+  let tabs = $derived(['content', 'details', 'learners', ...(has('survey') ? (['survey_results'] as const) : [])] as const);
   let tab = $derived(tabs.find((name) => name === page.url.searchParams.get('tab')) ?? 'content');
   const action = new Action();
 
@@ -44,6 +46,8 @@
 <div class="mt-6">
   {#if tab === 'learners'}
     <Learners {course} />
+  {:else if tab === 'survey_results'}
+    <Surveys courseId={course.id} />
   {:else if tab === 'details'}
     <Details {course} onchange={(c) => (course = c)} />
   {:else}

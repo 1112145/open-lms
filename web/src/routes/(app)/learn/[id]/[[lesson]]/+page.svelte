@@ -9,6 +9,7 @@
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
   import Quiz from './Quiz.svelte';
+  import Survey from './Survey.svelte';
 
   let { data }: PageProps = $props();
 
@@ -24,14 +25,15 @@
   let blocked = $derived(lesson.must_play && !done && played !== lesson.id);
   const action = new Action();
 
-  function complete() {
+  let path = $derived(`/api/my/courses/${course.id}/lessons/${lesson.id}`);
+
+  /** Goes on after the lesson has been completed. */
+  const proceed = () => (next ? goto(`/learn/${course.id}/${next.id}`, { invalidateAll: true }) : invalidateAll());
+  const complete = () =>
     action.run(async () => {
-      const after = next;
-      await api('POST', `/api/my/courses/${course.id}/lessons/${lesson.id}/complete`);
-      if (after) await goto(`/learn/${course.id}/${after.id}`, { invalidateAll: true });
-      else await invalidateAll();
+      await api('POST', `${path}/complete`);
+      await proceed();
     });
-  }
 </script>
 
 <svelte:head><title>{lesson.title} · {course.title}</title></svelte:head>
@@ -100,10 +102,12 @@
       <div class="mt-5">
         {#if lesson.file}<LessonFile file={lesson.file} onended={() => (played = lesson.id)} />{/if}
         {#if lesson.url}<LessonEmbed url={lesson.url} title={lesson.title} />{/if}
-        {#if lesson.quiz}<Quiz path="/api/my/courses/{course.id}/lessons/{lesson.id}" quiz={lesson.quiz} />{/if}
+        {#if lesson.quiz}<Quiz {path} quiz={lesson.quiz} />{/if}
+        {#if lesson.survey}<Survey {path} survey={lesson.survey} {done} onsent={proceed} />{/if}
       </div>
     {/key}
-    <div class="mt-8 border-t border-stone-300 pt-5">
+    <!-- A survey has its own button until it has been answered. -->
+    <div class="mt-8 border-t border-stone-300 pt-5" hidden={!!lesson.survey && !done}>
       {#if blocked}<p id="blocked" class="mb-3 text-stone-700">{t('play_first')}</p>{/if}
       {#if action.error}<p class="mb-3 text-red-700" role="alert">{action.error}</p>{/if}
       {#if !done && lesson.quiz}

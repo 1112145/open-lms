@@ -80,6 +80,9 @@ SELECT * FROM lessons WHERE id = @id AND course_id = @course_id;
 UPDATE lessons SET title = @title, body = @body, file_id = sqlc.narg('file_id'), url = @url, must_play = @must_play
 WHERE id = @id AND course_id = @course_id;
 
+-- name: SetLessonSettings :exec
+UPDATE lessons SET settings = @settings WHERE id = @id AND course_id = @course_id;
+
 -- name: DeleteLesson :execrows
 DELETE FROM lessons WHERE id = @id AND course_id = @course_id;
 
@@ -87,15 +90,16 @@ DELETE FROM lessons WHERE id = @id AND course_id = @course_id;
 -- Lessons that learners could not open, because the file or address is missing.
 SELECT title FROM lessons
 WHERE course_id = @course_id AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = '')
-  OR (kind = 'quiz' AND coalesce(jsonb_array_length(quiz -> 'question_ids'), 0) = 0))
+  OR (kind = 'quiz' AND coalesce(jsonb_array_length(settings -> 'question_ids'), 0) = 0)
+  OR (kind = 'survey' AND coalesce(jsonb_array_length(settings -> 'questions'), 0) = 0))
 ORDER BY position;
 
 -- name: ClearPublishedLessons :exec
 DELETE FROM published_lessons WHERE course_id = @course_id;
 
 -- name: CopyDraftLessons :execrows
-INSERT INTO published_lessons (course_id, lesson_id, position, chapter_title, title, kind, body, file_id, url, must_play)
-SELECT l.course_id, l.id, row_number() OVER (ORDER BY c.position, l.position), c.title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play
+INSERT INTO published_lessons (course_id, lesson_id, position, chapter_title, title, kind, body, file_id, url, must_play, settings)
+SELECT l.course_id, l.id, row_number() OVER (ORDER BY c.position, l.position), c.title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play, l.settings
 FROM lessons l JOIN chapters c ON c.id = l.chapter_id WHERE l.course_id = @course_id;
 
 -- name: MarkPublished :exec

@@ -33,8 +33,8 @@ func (q *Queries) ClearPublishedLessons(ctx context.Context, courseID int64) err
 }
 
 const copyDraftLessons = `-- name: CopyDraftLessons :execrows
-INSERT INTO published_lessons (course_id, lesson_id, position, chapter_title, title, kind, body, file_id, url, must_play)
-SELECT l.course_id, l.id, row_number() OVER (ORDER BY c.position, l.position), c.title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play
+INSERT INTO published_lessons (course_id, lesson_id, position, chapter_title, title, kind, body, file_id, url, must_play, settings)
+SELECT l.course_id, l.id, row_number() OVER (ORDER BY c.position, l.position), c.title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play, l.settings
 FROM lessons l JOIN chapters c ON c.id = l.chapter_id WHERE l.course_id = $1
 `
 
@@ -222,7 +222,8 @@ func (q *Queries) EnsureCategory(ctx context.Context, arg EnsureCategoryParams) 
 const incompleteLessons = `-- name: IncompleteLessons :many
 SELECT title FROM lessons
 WHERE course_id = $1 AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = '')
-  OR (kind = 'quiz' AND coalesce(jsonb_array_length(quiz -> 'question_ids'), 0) = 0))
+  OR (kind = 'quiz' AND coalesce(jsonb_array_length(settings -> 'question_ids'), 0) = 0)
+  OR (kind = 'survey' AND coalesce(jsonb_array_length(settings -> 'questions'), 0) = 0))
 ORDER BY position
 `
 
@@ -248,7 +249,7 @@ func (q *Queries) IncompleteLessons(ctx context.Context, courseID int64) ([]stri
 }
 
 const lesson = `-- name: Lesson :one
-SELECT id, course_id, chapter_id, position, title, kind, body, file_id, url, must_play, quiz FROM lessons WHERE id = $1 AND course_id = $2
+SELECT id, course_id, chapter_id, position, title, kind, body, file_id, url, must_play, settings FROM lessons WHERE id = $1 AND course_id = $2
 `
 
 type LessonParams struct {
@@ -270,7 +271,7 @@ func (q *Queries) Lesson(ctx context.Context, arg LessonParams) (Lesson, error) 
 		&i.FileID,
 		&i.Url,
 		&i.MustPlay,
-		&i.Quiz,
+		&i.Settings,
 	)
 	return i, err
 }
@@ -614,6 +615,21 @@ func (q *Queries) SearchCourses(ctx context.Context, arg SearchCoursesParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const setLessonSettings = `-- name: SetLessonSettings :exec
+UPDATE lessons SET settings = $1 WHERE id = $2 AND course_id = $3
+`
+
+type SetLessonSettingsParams struct {
+	Settings []byte
+	ID       int64
+	CourseID int64
+}
+
+func (q *Queries) SetLessonSettings(ctx context.Context, arg SetLessonSettingsParams) error {
+	_, err := q.db.Exec(ctx, setLessonSettings, arg.Settings, arg.ID, arg.CourseID)
+	return err
 }
 
 const touchCourse = `-- name: TouchCourse :exec

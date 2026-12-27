@@ -21,6 +21,7 @@ import (
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/enroll"
 	"github.com/1112145/open-lms/internal/quiz"
+	"github.com/1112145/open-lms/internal/survey"
 )
 
 const (
@@ -537,7 +538,7 @@ func (s *server) createLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	title, ok := cleanName(in.Title)
-	if !ok || !slices.Contains([]string{"page", "file", "embed", "quiz"}, in.Kind) {
+	if !ok || !slices.Contains([]string{"page", "file", "embed", "quiz", "survey"}, in.Kind) {
 		return errInvalid
 	}
 	var id int64
@@ -583,21 +584,28 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		return err
 	}
 	out := struct {
-		ID       int64          `json:"id"`
-		Title    string         `json:"title"`
-		Kind     string         `json:"kind"`
-		Body     string         `json:"body"`
-		URL      string         `json:"url"`
-		File     *fileInfo      `json:"file"`
-		MustPlay bool           `json:"must_play"`
-		Quiz     *quiz.Settings `json:"quiz"`
-	}{l.ID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil}
-	if l.Kind == "quiz" {
+		ID       int64            `json:"id"`
+		Title    string           `json:"title"`
+		Kind     string           `json:"kind"`
+		Body     string           `json:"body"`
+		URL      string           `json:"url"`
+		File     *fileInfo        `json:"file"`
+		MustPlay bool             `json:"must_play"`
+		Quiz     *quiz.Settings   `json:"quiz"`
+		Survey   *survey.Settings `json:"survey"`
+	}{l.ID, l.Title, l.Kind, l.Body, l.Url, nil, l.MustPlay, nil, nil}
+	var settings any
+	switch l.Kind {
+	case "quiz":
 		out.Quiz = &quiz.Settings{QuestionIDs: []int64{}, PassScore: 80, Shuffle: true}
-		if l.Quiz != nil {
-			if err := json.Unmarshal(l.Quiz, out.Quiz); err != nil {
-				return err
-			}
+		settings = out.Quiz
+	case "survey":
+		out.Survey = &survey.Settings{Anonymous: true, Questions: []survey.Question{}}
+		settings = out.Survey
+	}
+	if l.Settings != nil {
+		if err := json.Unmarshal(l.Settings, settings); err != nil {
+			return err
 		}
 	}
 	if l.FileID != nil {
@@ -626,6 +634,7 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		FileID   *uuid.UUID `json:"file_id"`
 		MustPlay bool       `json:"must_play"`
 		Quiz     *quiz.Settings
+		Survey   *survey.Settings
 	}](r)
 	if err != nil {
 		return err
@@ -639,6 +648,7 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	update := store.UpdateLessonParams{ID: l.ID, CourseID: c.ID, Title: title, Body: content.CleanHTML(in.Body)}
+	var settings []byte
 	switch {
 	case l.Kind == "embed" && in.URL != "":
 		domain, err := s.q.Domain(r.Context(), u.BranchID)
@@ -652,6 +662,14 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 	case l.Kind == "quiz" && in.Quiz != nil:
 		if !in.Quiz.Valid() {
 			return errInvalid
+		}
+	case l.Kind == "survey" && in.Survey != nil:
+		clean, err := in.Survey.Clean()
+		if err != nil {
+			return errInvalid
+		}
+		if settings, err = json.Marshal(clean); err != nil {
+			return err
 		}
 	case l.Kind == "file" && in.FileID != nil:
 		f, err := s.q.FileInBranch(r.Context(), store.FileInBranchParams{ID: *in.FileID, BranchID: u.BranchID})
@@ -672,10 +690,13 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		if n == 0 {
 			return errNotFound
 		}
-		if l.Kind != "quiz" || in.Quiz == nil {
-			return nil
+		switch {
+		case l.Kind == "quiz" && in.Quiz != nil:
+			return saveQuiz(r.Context(), q, c.ID, l.ID, *in.Quiz)
+		case settings != nil:
+			return q.SetLessonSettings(r.Context(), store.SetLessonSettingsParams{ID: l.ID, CourseID: c.ID, Settings: settings})
 		}
-		return saveQuiz(r.Context(), q, c.ID, l.ID, *in.Quiz)
+		return nil
 	})
 	if err != nil {
 		return err

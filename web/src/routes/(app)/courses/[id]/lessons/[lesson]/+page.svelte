@@ -10,6 +10,7 @@
   import LessonFile from '#lib/LessonFile.svelte';
   import type { PageProps } from './$types';
   import QuizEditor from './QuizEditor.svelte';
+  import SurveyEditor from './SurveyEditor.svelte';
 
   let { data }: PageProps = $props();
 
@@ -30,7 +31,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     saved = await action.run(async () => {
-      const { title, body, url, file, must_play, quiz } = form;
+      const { title, body, url, file, must_play, quiz, survey } = form;
       const lesson = await api<Lesson>('PUT', `/api/courses/${data.courseId}/lessons/${form.id}`, {
         title,
         body,
@@ -38,6 +39,7 @@
         file_id: file?.id ?? null,
         must_play,
         ...(quiz && { quiz }),
+        ...(survey && { survey }),
       });
       // The server may have cleaned the text or changed the address. The editor keeps its own
       // copy, so only what has been saved is remembered for it.
@@ -96,6 +98,7 @@
   {/if}
 
   {#if form.quiz}<QuizEditor courseId={data.courseId} bind:quiz={form.quiz} />{/if}
+  {#if form.survey}<SurveyEditor bind:survey={form.survey} />{/if}
 
   <div>
     <p>{t(form.kind === 'page' ? 'lesson_text' : 'lesson_intro')}</p>
