@@ -14,3 +14,9 @@ services:
   mail:
     image: axllent/mailpit
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+  # Not started by `make dev-services`, because the image has more than 1 GB.
+  office:
+    image: gotenberg/gotenberg:9-libreoffice
+    profiles: [office]
+    environment: { API_TIMEOUT: 5m }
+    ports: ["127.0.0.1:3000:3000"]

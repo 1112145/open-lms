@@ -30,6 +30,8 @@ type Config struct {
 	StorageDir     string
 	S3             S3
 	MaxUploadBytes int64
+	// OfficeURL is the address of the converter for Word and PowerPoint files, or empty.
+	OfficeURL string
 	// SSO has the services with which people can sign in.
 	SSO []SSO
 }
@@ -106,6 +108,10 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("MAX_UPLOAD_MB must be between 1 and 5120"))
 	} else {
 		c.MaxUploadBytes = mb << 20
+	}
+	c.OfficeURL = strings.TrimRight(getenv("OFFICE_URL"), "/")
+	if u, err := url.Parse(c.OfficeURL); c.OfficeURL != "" && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
+		errs = append(errs, errors.New("OFFICE_URL must be an http or https address"))
 	}
 	if id, secret := getenv("GOOGLE_CLIENT_ID"), getenv("GOOGLE_CLIENT_SECRET"); id != "" && secret != "" {
 		c.SSO = append(c.SSO, SSO{Google, "https://accounts.google.com", id, secret})

@@ -112,7 +112,7 @@ func TestAssignment(t *testing.T) {
 
 	f.an.want(400, "invalid_input", "POST", f.my+"/complete", "")
 	f.handIn(400, "invalid_input", f.an, "  ")
-	photo := f.an.uploadTo(f.my+"/files", "image/png", []byte("photo"))
+	photo := f.an.uploadTo(f.my+"/files", "file", "image/png", []byte("photo")).ID.String()
 	f.handIn(409, "upload_failed", f.binh, "", photo) // Someone else's file.
 	f.handIn(204, "", f.an, "First try", photo)
 	w := f.work(f.an)
@@ -133,7 +133,7 @@ func TestAssignment(t *testing.T) {
 	other.want(404, "not_found", "GET", f.queue+"/"+str(w[0].ID), "")
 
 	// Replacing it before it is graded keeps its place in the list.
-	video := f.an.uploadTo(f.my+"/files", "video/mp4", []byte("video"))
+	video := f.an.uploadTo(f.my+"/files", "file", "video/mp4", []byte("video")).ID.String()
 	f.handIn(204, "", f.an, "Second try", video)
 	old := w[0]
 	if w = f.work(f.an); len(w) != 1 || w[0].ID != old.ID || w[0].Text != "Second try" || len(w[0].Files) != 1 || w[0].Files[0].ContentType != "video/mp4" {
@@ -232,7 +232,7 @@ func TestAssignmentSettings(t *testing.T) {
 	f.teacher.want(200, "", "POST", f.path+"/publish", "")
 	f.handIn(409, "work_changed", f.an, "Text")
 	f.an.want(403, "forbidden", "POST", "/api/files", `{"name":"a","content_type":"image/png","size":1}`)
-	photo := f.an.uploadTo(f.my+"/files", "image/png", []byte("photo"))
+	photo := f.an.uploadTo(f.my+"/files", "file", "image/png", []byte("photo")).ID.String()
 	f.handIn(409, "upload_failed", f.an, "", photo, "00000000-0000-0000-0000-000000000000")
 	f.handIn(204, "", f.an, "", photo)
 

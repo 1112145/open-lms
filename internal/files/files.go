@@ -36,6 +36,8 @@ type Storage interface {
 	Serve(w http.ResponseWriter, r *http.Request, f store.File) error
 	// Open reads a file on the server.
 	Open(ctx context.Context, id uuid.UUID) (io.ReadSeekCloser, error)
+	// Put stores a file that the server has made. If reading it fails, nothing is stored.
+	Put(ctx context.Context, id uuid.UUID, r io.Reader) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	// Origin is the other site that browsers talk to, or empty.
 	Origin() string
@@ -134,6 +136,25 @@ func (d *Disk) Open(_ context.Context, id uuid.UUID) (io.ReadSeekCloser, error) 
 	return os.Open(d.path(id))
 }
 
+func (d *Disk) Put(_ context.Context, id uuid.UUID, r io.Reader) error {
+	path := d.path(id)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), id.String()+"-*")
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(file, r)
+	if err = errors.Join(err, file.Close()); err == nil {
+		err = os.Rename(file.Name(), path)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(file.Name()))
+	}
+	return nil
+}
+
 func (d *Disk) Delete(_ context.Context, id uuid.UUID) error {
 	if err := os.Remove(d.path(id)); !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -194,6 +215,24 @@ func (s *s3) Serve(w http.ResponseWriter, r *http.Request, f store.File) error {
 
 func (s *s3) Open(ctx context.Context, id uuid.UUID) (io.ReadSeekCloser, error) {
 	return s.client.GetObject(ctx, s.bucket, id.String(), minio.GetObjectOptions{})
+}
+
+func (s *s3) Put(ctx context.Context, id uuid.UUID, r io.Reader) error {
+	// The size is not known, and without a size for the parts the client would keep 500 MB in memory.
+	_, err := s.client.PutObject(ctx, s.bucket, id.String(), strict{r}, -1, minio.PutObjectOptions{PartSize: 16 << 20})
+	return err
+}
+
+// strict reports input that was cut off in a way that the client notices. It takes the usual
+// error, io.ErrUnexpectedEOF, for the end of the file.
+type strict struct{ io.Reader }
+
+func (s strict) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	if err == io.ErrUnexpectedEOF {
+		err = fmt.Errorf("cut off: %w", err)
+	}
+	return n, err
 }
 
 func (s *s3) Delete(ctx context.Context, id uuid.UUID) error {

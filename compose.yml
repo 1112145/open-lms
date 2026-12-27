@@ -18,6 +18,7 @@ x-app: &app
     MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
     TIME_ZONE: ${TIME_ZONE:-UTC}
     MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-2048}
+    OFFICE_URL: ${OFFICE_URL:-}
     S3_ENDPOINT: ${S3_ENDPOINT:-}
     S3_REGION: ${S3_REGION:-}
     S3_BUCKET: ${S3_BUCKET:-}
@@ -41,6 +42,11 @@ services:
   worker:
     <<: *app
     command: worker
+    networks: [default, office]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      # Only there with COMPOSE_PROFILES=office.
+      office: { condition: service_started, required: false }
 
   migrate:
     <<: *app
@@ -48,6 +54,20 @@ services:
     restart: "no"
     depends_on:
       db: { condition: service_healthy }
+
+  # Makes PDFs of Word and PowerPoint files. Those come from many people, so the program that opens
+  # them can reach neither the internet nor the database.
+  office:
+    image: gotenberg/gotenberg:9-libreoffice
+    profiles: [office]
+    environment:
+      API_TIMEOUT: 5m
+      LIBREOFFICE_IDLE_SHUTDOWN_TIMEOUT: 10m
+    networks: [office]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    restart: unless-stopped
 
   db:
     image: postgres:18
@@ -59,6 +79,10 @@ services:
       test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
       interval: 2s
       retries: 30
+
+networks:
+  office:
+    internal: true
 
 volumes:
   db:

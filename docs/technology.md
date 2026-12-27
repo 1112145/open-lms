@@ -66,6 +66,8 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Any signed-in user of a branch can open an uploaded file if they have its address. The addresses are random and cannot be guessed, but someone who has had access to a file can pass the address on to a colleague. Only files that learners hand in are different: they open for the learner and for the people who can edit the course.
 - Playing a recording to the end is checked in the browser only. A determined learner can get around it.
 - With local storage, large files arrive in parts, because proxies often limit the size and duration of a request. Cloudflare, for example, accepts at most 100 MB. A part that fails is sent again.
+- Word and PowerPoint files become PDFs in a container of their own, because LibreOffice is large and has to open files from many people. It can reach neither the internet nor the database. While it is missing or busy, people download the file, and the PDF is made later.
+- Photos in these PDFs have at most 2,000 pixels per side. A presentation with 24 photos (108 MB) then takes 330 MB of memory and becomes a PDF of 22 MB. In full size it took more than 1 GB and became 110 MB.
 - Each quiz attempt stores its own questions in the order that the learner saw. Grading stays correct when the quiz is changed later, and correct answers leave the server only after submission, if the instructor allows it.
 - The server decides when the time of a quiz is up. It allows 10 extra seconds for a slow connection. Later than that, only the answers saved in time count.
 - Every administrator change is logged in the same transaction as the change, so neither can exist without the other.
@@ -92,8 +94,9 @@ In place since phase 0:
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
-5. Browser tests cover users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses, quizzes, surveys and assignments, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
-6. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
-7. Pushing a version tag publishes the image for amd64 and arm64.
+5. The converter for documents is tested only after a change to that part, because its image is large.
+6. Browser tests cover users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses, quizzes, surveys and assignments, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
+7. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
+8. Pushing a version tag publishes the image for amd64 and arm64.
 
 Planned: a larger set of browser tests that runs every night, once there are more pages to cover.

@@ -1,11 +1,8 @@
 package httpapi
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
@@ -14,11 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/1112145/open-lms/internal/auth"
-	"github.com/1112145/open-lms/internal/config"
-	"github.com/1112145/open-lms/internal/files"
 )
 
 func parse[T any](t testing.TB, w *httptest.ResponseRecorder) T {
@@ -275,161 +268,6 @@ func TestGroups(t *testing.T) {
 	if b := learners(); !strings.Contains(b, "binh@") {
 		t.Error("leaving a group should not remove courses")
 	}
-}
-
-func TestFiles(t *testing.T) {
-	a := newApp(t, nil)
-	testFiles(t, a, func(u files.Upload, body string) int {
-		r := httptest.NewRequest("PUT", "https://lms.example.com"+u.URL, strings.NewReader(body))
-		r.AddCookie(a.signIn("teacher@example.com").cookie)
-		w := httptest.NewRecorder()
-		a.handler.ServeHTTP(w, r)
-		return w.Code
-	})
-	left, err := os.ReadDir(a.cfg.StorageDir)
-	if err != nil || len(left) == 0 {
-		t.Error("nothing was stored", err)
-	}
-}
-
-func TestFileInParts(t *testing.T) {
-	a := newApp(t, nil)
-	a.addUser("teacher@example.com", auth.Instructor)
-	c := a.signIn("teacher@example.com")
-	f := parse[struct {
-		ID     string
-		Upload files.Upload
-	}](t, c.want(201, "", "POST", "/api/files", `{"name":"a.pdf","content_type":"application/pdf","size":10}`))
-	if !f.Upload.Parts {
-		t.Fatal("the browser is not told that it may send parts")
-	}
-	send := func(status int, code string, offset int, part string) {
-		t.Helper()
-		c.want(status, code, "PUT", fmt.Sprintf("%s?offset=%d", f.Upload.URL, offset), part)
-	}
-	send(409, "upload_failed", 4, "4567") // The start is missing.
-	send(204, "", 0, "0123")
-	send(204, "", 4, "45xx") // Cut off by the network, so it is sent again.
-	send(204, "", 4, "4567")
-	c.want(409, "upload_failed", "POST", "/api/files/"+f.ID+"/finish", "")
-	send(409, "upload_failed", 8, "89 and more")
-	send(204, "", 8, "89")
-	send(400, "invalid_input", 10, "x")
-	send(400, "invalid_input", -1, "x")
-	c.want(200, "", "POST", "/api/files/"+f.ID+"/finish", "")
-	if got := c.want(200, "", "GET", "/api/files/"+f.ID, "").Body.String(); got != "0123456789" {
-		t.Errorf("got %q", got)
-	}
-	send(404, "not_found", 0, "0123456789") // A finished file cannot be replaced.
-}
-
-// Runs the same checks against a real S3-compatible service.
-func TestFilesS3(t *testing.T) {
-	endpoint := os.Getenv("TEST_S3_ENDPOINT")
-	if endpoint == "" {
-		t.Skip("TEST_S3_ENDPOINT is not set")
-	}
-	a := newApp(t, nil)
-	a.cfg.S3 = config.S3{Endpoint: endpoint, Region: "us-east-1", Bucket: "test", AccessKey: "test", SecretKey: "testtest"}
-	storage, err := files.New(a.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.handler, err = New(a.cfg, a.pool, nil, storage, nil); err != nil {
-		t.Fatal(err)
-	}
-	testFiles(t, a, func(u files.Upload, body string) int {
-		r, _ := http.NewRequest("PUT", u.URL, strings.NewReader(body))
-		res, err := http.DefaultClient.Do(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
-		return res.StatusCode
-	})
-}
-
-func testFiles(t *testing.T, a *app, send func(files.Upload, string) int) {
-	a.addUser("teacher@example.com", auth.Instructor)
-	a.addUser("an@example.com", auth.Learner)
-	teacher, learner := a.signIn("teacher@example.com"), a.signIn("an@example.com")
-	type announced struct {
-		ID     string
-		Upload files.Upload
-	}
-	announce := func(name, kind string, size int) announced {
-		t.Helper()
-		return parse[announced](t, teacher.want(201, "", "POST", "/api/files", fmt.Sprintf(`{"name":%q,"content_type":%q,"size":%d}`, name, kind, size)))
-	}
-	// get follows the redirect to the storage service, if there is one.
-	get := func(id, ranges string) *http.Response {
-		t.Helper()
-		r := httptest.NewRequest("GET", "https://lms.example.com/api/files/"+id, nil)
-		r.AddCookie(learner.cookie)
-		if ranges != "" {
-			r.Header.Set("Range", ranges)
-		}
-		w := httptest.NewRecorder()
-		a.handler.ServeHTTP(w, r)
-		if w.Code != 302 {
-			return w.Result()
-		}
-		out, _ := http.NewRequest("GET", w.Header().Get("Location"), nil)
-		out.Header = r.Header.Clone()
-		out.Header.Del("Cookie")
-		res, err := http.DefaultClient.Do(out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res
-	}
-	read := func(res *http.Response) string {
-		var b bytes.Buffer
-		_, _ = b.ReadFrom(res.Body)
-		res.Body.Close()
-		return b.String()
-	}
-
-	teacher.want(413, "file_too_large", "POST", "/api/files", `{"name":"a","content_type":"video/mp4","size":2000000}`)
-	f := announce("Nội quy.pdf", "application/pdf", 10)
-	teacher.want(409, "upload_failed", "POST", "/api/files/"+f.ID+"/finish", "")
-	if got := get(f.ID, "").StatusCode; got != 404 {
-		t.Errorf("an unfinished file: got %d", got)
-	}
-	if code := send(f.Upload, "0123456789"); code >= 300 {
-		t.Fatalf("upload: got %d", code)
-	}
-	teacher.want(200, "", "POST", "/api/files/"+f.ID+"/finish", "")
-	res := get(f.ID, "")
-	if body := read(res); body != "0123456789" || res.Header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "inline") {
-		t.Errorf("got %q %v", body, res.Header)
-	}
-	if res = get(f.ID, "bytes=2-4"); res.StatusCode != 206 || read(res) != "234" {
-		t.Errorf("partial request: got %d", res.StatusCode)
-	}
-	storage, err := files.New(a.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, err := storage.Open(t.Context(), uuid.MustParse(f.ID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	if got, err := io.ReadAll(file); err != nil || string(got) != "0123456789" {
-		t.Errorf("the server read %q, %v", got, err)
-	}
-
-	page := announce("x.html", "text/html", 9)
-	send(page.Upload, "<script/>")
-	teacher.want(200, "", "POST", "/api/files/"+page.ID+"/finish", "")
-	if res = get(page.ID, ""); res.Header.Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment") {
-		t.Errorf("a web page must only be downloadable: %v", res.Header)
-	}
-
-	short := announce("short.pdf", "application/pdf", 10)
-	send(short.Upload, "012")
-	teacher.want(409, "upload_failed", "POST", "/api/files/"+short.ID+"/finish", "")
 }
 
 func TestLearningSpeed(t *testing.T) {

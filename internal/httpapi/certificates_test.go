@@ -13,26 +13,8 @@ import (
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/certificate"
 	"github.com/1112145/open-lms/internal/enroll"
-	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/jobs"
 )
-
-// upload stores a file and returns its id.
-func (c *client) upload(kind string, data []byte) string {
-	c.a.t.Helper()
-	return c.uploadTo("/api/files", kind, data)
-}
-
-func (c *client) uploadTo(path, kind string, data []byte) string {
-	c.a.t.Helper()
-	f := parse[struct {
-		ID     string
-		Upload files.Upload
-	}](c.a.t, c.want(201, "", "POST", path, fmt.Sprintf(`{"name":"file","content_type":%q,"size":%d}`, kind, len(data))))
-	c.want(204, "", "PUT", f.Upload.URL, string(data))
-	c.want(200, "", "POST", "/api/files/"+f.ID+"/finish", "")
-	return f.ID
-}
 
 // certificateOf returns the code of the learner's certificate for the only course.
 func (c *client) certificateOf() string {

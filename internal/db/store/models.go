@@ -143,6 +143,7 @@ type File struct {
 	CreatedAt    time.Time
 	CourseID     *int64
 	SubmissionID *int64
+	View         *string
 }
 
 type Group struct {

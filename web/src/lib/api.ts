@@ -72,7 +72,9 @@ export type GroupDetail = {
 };
 
 export type LessonKind = 'page' | 'file' | 'embed' | 'quiz' | 'survey' | 'assignment';
-export type FileInfo = { id: string; name: string; content_type: string };
+/** What pages show instead of the file itself. While the server makes it, this is "waiting". */
+export type FileView = '' | 'waiting' | 'failed' | 'pdf';
+export type FileInfo = { id: string; name: string; content_type: string; view: FileView };
 type LessonBase = {
   id: number;
   title: string;

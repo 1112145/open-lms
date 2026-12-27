@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math"
 	"net/http"
 	"net/url"
@@ -589,12 +588,6 @@ func (s *server) lessonParams(r *http.Request, c store.Course) (store.LessonPara
 	return store.LessonParams{ID: id, CourseID: c.ID}, err
 }
 
-type fileInfo struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	ContentType string    `json:"content_type"`
-}
-
 func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User) error {
 	c, err := s.editable(r, u)
 	if err != nil {
@@ -645,7 +638,8 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		if err != nil {
 			return err
 		}
-		out.File = &fileInfo{f.ID, f.Name, f.ContentType}
+		info := s.fileInfo(f)
+		out.File = &info
 	}
 	return reply(w, http.StatusOK, out)
 }
@@ -764,100 +758,4 @@ func (s *server) deleteLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	return noContent(w)
-}
-
-// createFile announces an upload. The browser then sends the file to the returned address and
-// calls finishFile.
-func (s *server) createFile(w http.ResponseWriter, r *http.Request, u store.User) error {
-	return s.announceFile(w, r, u, nil)
-}
-
-// announceFile creates a file. If it is for the work of a learner, it belongs to a course.
-func (s *server) announceFile(w http.ResponseWriter, r *http.Request, u store.User, course *int64) error {
-	in, err := decode[struct {
-		Name        string
-		ContentType string `json:"content_type"`
-		Size        int64
-	}](r)
-	if err != nil {
-		return err
-	}
-	name, ok := cleanName(in.Name)
-	if !ok || in.Size < 1 || len(in.ContentType) > 200 || strings.Contains(in.ContentType, "\x00") {
-		return errInvalid
-	}
-	if in.Size > s.cfg.MaxUploadBytes {
-		return errTooLarge
-	}
-	f, err := s.q.CreateFile(r.Context(), store.CreateFileParams{BranchID: u.BranchID, UploadedBy: u.ID,
-		Name: name, ContentType: strings.ToLower(in.ContentType), Size: in.Size, CourseID: course})
-	if err != nil {
-		return err
-	}
-	target, err := s.storage.UploadTarget(r.Context(), f)
-	if err != nil {
-		return err
-	}
-	return reply(w, http.StatusCreated, map[string]any{"id": f.ID, "upload": target})
-}
-
-func (s *server) file(r *http.Request, u store.User) (store.File, error) {
-	id, err := uuid.Parse(r.PathValue("id"))
-	if err != nil {
-		return store.File{}, errNotFound
-	}
-	return s.q.AnyFileInBranch(r.Context(), store.AnyFileInBranchParams{ID: id, BranchID: u.BranchID})
-}
-
-// ownUpload returns a file that this user is still uploading.
-func (s *server) ownUpload(r *http.Request, u store.User) (store.File, error) {
-	f, err := s.file(r, u)
-	if err == nil && (f.Ready || f.UploadedBy != u.ID) {
-		err = errNotFound
-	}
-	return f, err
-}
-
-func (s *server) finishFile(w http.ResponseWriter, r *http.Request, u store.User) error {
-	f, err := s.ownUpload(r, u)
-	if err != nil {
-		return err
-	}
-	size, err := s.storage.Size(r.Context(), f.ID)
-	if err != nil || size != f.Size {
-		return errors.Join(errUploadFailed, err)
-	}
-	if err := s.q.SetFileReady(r.Context(), f.ID); err != nil {
-		return err
-	}
-	return reply(w, http.StatusOK, fileInfo{f.ID, f.Name, f.ContentType})
-}
-
-// getFile is open to everyone signed in to the branch. Ids are random, so people can only
-// open files that a lesson has shown them. What a learner hands in is only for that learner and
-// the people who can edit the course.
-func (s *server) getFile(w http.ResponseWriter, r *http.Request, u store.User) error {
-	f, err := s.file(r, u)
-	if err != nil {
-		return err
-	}
-	if !f.Ready {
-		return errNotFound
-	}
-	if f.CourseID != nil && f.UploadedBy != u.ID {
-		c, err := s.q.CourseInBranch(r.Context(), store.CourseInBranchParams{ID: *f.CourseID, BranchID: u.BranchID})
-		if err != nil {
-			return err
-		}
-		if !mayEdit(u, c) {
-			return errNotFound
-		}
-	}
-	h := w.Header()
-	h.Set("Cache-Control", "private, max-age=86400")
-	// Lets our own pages show PDF files, and stops a file from running anything.
-	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; object-src 'self'")
-	// Large files may take longer than ordinary answers.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Hour))
-	return s.storage.Serve(w, r, f)
 }

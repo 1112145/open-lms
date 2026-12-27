@@ -600,7 +600,7 @@ func (q *Queries) MainBranding(ctx context.Context) (MainBrandingRow, error) {
 }
 
 const mainLogo = `-- name: MainLogo :one
-SELECT f.id, f.branch_id, f.uploaded_by, f.name, f.content_type, f.size, f.ready, f.created_at, f.course_id, f.submission_id FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.slug = 'main' AND f.ready
+SELECT f.id, f.branch_id, f.uploaded_by, f.name, f.content_type, f.size, f.ready, f.created_at, f.course_id, f.submission_id, f.view FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.slug = 'main' AND f.ready
 `
 
 func (q *Queries) MainLogo(ctx context.Context) (File, error) {
@@ -617,6 +617,7 @@ func (q *Queries) MainLogo(ctx context.Context) (File, error) {
 		&i.CreatedAt,
 		&i.CourseID,
 		&i.SubmissionID,
+		&i.View,
 	)
 	return i, err
 }

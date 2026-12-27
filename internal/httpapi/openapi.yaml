@@ -286,8 +286,15 @@ components:
                   properties: { id: { type: integer }, title: { type: string }, kind: { $ref: "#/components/schemas/Kind" } }
     File:
       type: object
-      required: [id, name, content_type]
-      properties: { id: { type: string, format: uuid }, name: { type: string }, content_type: { type: string } }
+      required: [id, name, content_type, view]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        content_type: { type: string }
+        view:
+          type: string
+          enum: ["", waiting, failed, pdf]
+          description: What to show instead of the file itself, or empty. For Word and PowerPoint files this is a PDF, which is first "waiting" while it is made, and "failed" if that is not possible.
     Lesson:
       type: object
       required: [id, title, kind, body, url, file, must_play]
@@ -1129,6 +1136,23 @@ paths:
       responses:
         "200": { description: The file. }
         "302": { description: The file is on the storage service. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/files/{id}/info:
+    get:
+      summary: Find out whether there is something to show of a file yet
+      parameters: [{ $ref: "#/components/parameters/file" }]
+      responses:
+        "200":
+          description: The file.
+          content: { application/json: { schema: { $ref: "#/components/schemas/File" } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/files/{id}/pdf:
+    get:
+      summary: Open the PDF of a Word or PowerPoint file. The same people can open it as the file
+      parameters: [{ $ref: "#/components/parameters/file" }]
+      responses:
+        "200": { description: The PDF. }
+        "302": { description: The PDF is on the storage service. }
         default: { $ref: "#/components/responses/Error" }
   /api/certificate-templates:
     get:

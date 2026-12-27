@@ -12,10 +12,10 @@ DO UPDATE SET submitted_at = excluded.submitted_at, body = excluded.body RETURNI
 -- Files that are no longer part of the work. The worker deletes them later.
 UPDATE files SET submission_id = NULL WHERE submission_id = @submission_id::bigint AND NOT (id = ANY(@keep::uuid[]));
 
--- name: HandInFiles :execrows
+-- name: HandInFiles :many
 UPDATE files SET submission_id = @submission_id::bigint
 WHERE id = ANY(@ids::uuid[]) AND uploaded_by = @user_id AND course_id = @course_id::bigint AND ready
-  AND (submission_id IS NULL OR submission_id = @submission_id::bigint);
+  AND (submission_id IS NULL OR submission_id = @submission_id::bigint) RETURNING *;
 
 -- name: LearnerSubmissions :many
 -- Everything that a learner has handed in for a lesson, newest first.
@@ -24,8 +24,7 @@ FROM submissions s LEFT JOIN users g ON g.id = s.graded_by
 WHERE s.user_id = @user_id AND s.course_id = @course_id AND s.lesson_id = @lesson_id ORDER BY s.id DESC;
 
 -- name: SubmissionFiles :many
-SELECT submission_id::bigint AS submission_id, id, name, content_type, size FROM files
-WHERE submission_id = ANY(@ids::bigint[]) ORDER BY created_at, id;
+SELECT * FROM files WHERE submission_id = ANY(@ids::bigint[]) ORDER BY created_at, id;
 
 -- name: WaitingSubmissions :many
 -- Work to grade, oldest first. People who no longer have the course or cannot sign in are left out.

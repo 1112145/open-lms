@@ -46,12 +46,12 @@ func TestSSO(t *testing.T) {
 }
 
 func TestLoadReportsEveryProblem(t *testing.T) {
-	env := map[string]string{"BASE_URL": "lms.example.com", "TRUST_PROXY": "maybe", "TIME_ZONE": "Mars", "MAX_UPLOAD_MB": "0", "S3_ENDPOINT": "s3"}
+	env := map[string]string{"BASE_URL": "lms.example.com", "TRUST_PROXY": "maybe", "TIME_ZONE": "Mars", "MAX_UPLOAD_MB": "0", "S3_ENDPOINT": "s3", "OFFICE_URL": "office:3000"}
 	_, err := load(func(k string) string { return env[k] })
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	for _, want := range []string{"DATABASE_URL", "BASE_URL", "TRUST_PROXY", "TIME_ZONE", "MAX_UPLOAD_MB", "S3_ENDPOINT", "S3_BUCKET"} {
+	for _, want := range []string{"DATABASE_URL", "BASE_URL", "TRUST_PROXY", "TIME_ZONE", "MAX_UPLOAD_MB", "S3_ENDPOINT", "S3_BUCKET", "OFFICE_URL"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s: %v", want, err)
 		}

@@ -44,6 +44,7 @@ type app struct {
 	q       *store.Queries
 	branch  int64
 	cfg     config.Config
+	storage files.Storage
 	handler http.Handler
 	queries queryCounter
 }
@@ -56,22 +57,28 @@ func newApp(t testing.TB, frontend fs.FS) *app {
 	a := &app{t: t}
 	a.pool = testdb.New(t, &a.queries)
 	a.q = store.New(a.pool)
-	client, err := jobs.NewClient(a.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
 	a.cfg = config.Config{BaseURL: "https://lms.example.com", StorageDir: t.TempDir(), MaxUploadBytes: 1 << 20, Location: time.UTC}
-	storage, err := files.New(a.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.handler, err = New(a.cfg, a.pool, client, storage, frontend); err != nil {
-		t.Fatal(err)
-	}
+	a.start(frontend)
+	var err error
 	if a.branch, err = a.q.MainBranchID(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	return a
+}
+
+// start creates the server. Tests call it again after they have changed the settings.
+func (a *app) start(frontend fs.FS) {
+	a.t.Helper()
+	client, err := jobs.NewClient(a.pool)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	if a.storage, err = files.New(a.cfg); err != nil {
+		a.t.Fatal(err)
+	}
+	if a.handler, err = New(a.cfg, a.pool, client, a.storage, frontend); err != nil {
+		a.t.Fatal(err)
+	}
 }
 
 func (a *app) addUser(email string, role auth.Role) store.User {

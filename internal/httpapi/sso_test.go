@@ -18,8 +18,6 @@ import (
 
 	"github.com/1112145/open-lms/internal/auth"
 	"github.com/1112145/open-lms/internal/config"
-	"github.com/1112145/open-lms/internal/files"
-	"github.com/1112145/open-lms/internal/jobs"
 )
 
 // fakeProvider stands in for Google and Microsoft.
@@ -99,20 +97,10 @@ func (p *fakeProvider) sign(claims map[string]any) string {
 
 func newSSOApp(t *testing.T) (*app, *fakeProvider) {
 	a, p := newApp(t, nil), newFakeProvider(t)
-	client, err := jobs.NewClient(a.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	storage, err := files.New(a.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, id := range []string{config.Google, config.Microsoft} {
 		a.cfg.SSO = append(a.cfg.SSO, config.SSO{ID: id, Issuer: p.URL + "/" + id, ClientID: "the-client", ClientSecret: "the-secret"})
 	}
-	if a.handler, err = New(a.cfg, a.pool, client, storage, nil); err != nil {
-		t.Fatal(err)
-	}
+	a.start(nil)
 	return a, p
 }
 

@@ -185,7 +185,8 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		}
 	}
 	if l.FileID != nil {
-		out.File = &fileInfo{*l.FileID, l.FileName, l.ContentType}
+		info := s.fileInfo(store.File{ID: *l.FileID, Name: l.FileName, ContentType: l.ContentType, View: l.View})
+		out.File = &info
 	}
 	return reply(w, http.StatusOK, out)
 }

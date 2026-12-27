@@ -131,6 +131,8 @@ func (s *server) routes() []route {
 		{"PUT", "/api/files/{id}/content", signedIn, s.saveFile},
 		{"POST", "/api/files/{id}/finish", signedIn, s.finishFile},
 		{"GET", "/api/files/{id}", signedIn, s.getFile},
+		{"GET", "/api/files/{id}/info", signedIn, s.getFileInfo},
+		{"GET", "/api/files/{id}/pdf", signedIn, s.getFilePDF},
 
 		{"GET", "/api/courses/{id}/questions", needs(auth.EditCourses), s.listQuestions},
 		{"POST", "/api/courses/{id}/questions", needs(auth.EditCourses), s.createQuestion},

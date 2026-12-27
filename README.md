@@ -4,7 +4,7 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 
 **Status:** phase 1 is complete, which is enough to run real courses. Phase 2, compliance and automation, is in progress. What works now:
 
-- Courses with text, images, video, audio, PDF, embedded pages and quizzes
+- Courses with text, images, video, audio, PDF, Word, PowerPoint, embedded pages and quizzes
 - Six types of questions, a question bank for each course, random questions, time limits and attempt limits
 - Question import from Excel, CSV, GIFT and Aiken files, with a look at the questions and the mistakes before anything is saved
 - Assignments that learners hand in as text or files, graded with a score and feedback
@@ -40,6 +40,8 @@ docker compose run --rm web create-admin -email you@example.com -name "Your Name
 The last command prints a link for choosing your password. The web server listens on `127.0.0.1:8080`, so put a reverse proxy with HTTPS, such as Caddy or nginx, in front of it.
 
 Back up the `db` and `files` volumes. Uploaded files are in `files` unless you configure S3 in `.env`.
+
+Word and PowerPoint files are shown on the page if you turn on the converter for them in `.env`. It is [Gotenberg](https://gotenberg.dev) with LibreOffice and runs in a container of its own. Without it, people download these files.
 
 The name, color, logo and domain are under Settings. To use another domain, first point it at the server and add it to the reverse proxy. Once it is saved in the settings, the links in emails use it. The address in `BASE_URL` keeps working.
 
@@ -97,6 +99,7 @@ Pushing a tag such as `v0.1.0` publishes the image. Tag only commits that passed
 | `internal/db` | Migrations and SQL queries. `store/` is generated |
 | `internal/content` | Checks on lesson text and embedded pages |
 | `internal/files` | Uploaded files, on local disk or S3 |
+| `internal/office` | Makes PDFs of Word and PowerPoint files |
 | `internal/quiz` | Checks, mixes and grades questions |
 | `internal/quizfile` | Reads questions from Excel, CSV, GIFT and Aiken files |
 | `internal/sheet` | Reads and writes CSV and Excel files |

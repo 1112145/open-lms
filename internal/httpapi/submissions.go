@@ -93,8 +93,8 @@ func (s *server) learnerWork(ctx context.Context, p store.LearnerSubmissionsPara
 		return nil, err
 	}
 	for _, f := range files {
-		w := &out[index[f.SubmissionID]]
-		w.Files = append(w.Files, workFile{fileInfo{f.ID, f.Name, f.ContentType}, f.Size})
+		w := &out[index[*f.SubmissionID]]
+		w.Files = append(w.Files, workFile{s.fileInfo(f), f.Size})
 	}
 	return out, nil
 }
@@ -181,7 +181,7 @@ func (s *server) handIn(w http.ResponseWriter, r *http.Request, u store.User) er
 		return errInvalid
 	}
 	ctx := r.Context()
-	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+	err = s.tx(r, func(q *store.Queries, tx pgx.Tx) error {
 		// Grading takes the same lock.
 		if _, err := q.LockEnrollment(ctx, store.LockEnrollmentParams{UserID: u.ID, CourseID: id}); err != nil {
 			return err
@@ -200,15 +200,15 @@ func (s *server) handIn(w http.ResponseWriter, r *http.Request, u store.User) er
 		if err := q.RemoveFiles(ctx, store.RemoveFilesParams{SubmissionID: work, Keep: files}); err != nil {
 			return err
 		}
-		n, err := q.HandInFiles(ctx, store.HandInFilesParams{SubmissionID: work, Ids: files, UserID: u.ID, CourseID: course})
+		handedIn, err := q.HandInFiles(ctx, store.HandInFilesParams{SubmissionID: work, Ids: files, UserID: u.ID, CourseID: course})
 		if err != nil {
 			return err
 		}
-		if n != int64(len(files)) {
+		if len(handedIn) != len(files) {
 			// For example because it was uploaded days ago.
 			return errUploadFailed
 		}
-		return nil
+		return jobs.AddViews(ctx, tx, s.jobs, s.cfg, handedIn...)
 	})
 	if err != nil {
 		return err

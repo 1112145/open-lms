@@ -12,7 +12,7 @@ import (
 )
 
 const anyFileInBranch = `-- name: AnyFileInBranch :one
-SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id FROM files WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view FROM files WHERE id = $1 AND branch_id = $2
 `
 
 type AnyFileInBranchParams struct {
@@ -35,6 +35,7 @@ func (q *Queries) AnyFileInBranch(ctx context.Context, arg AnyFileInBranchParams
 		&i.CreatedAt,
 		&i.CourseID,
 		&i.SubmissionID,
+		&i.View,
 	)
 	return i, err
 }
@@ -53,7 +54,7 @@ func (q *Queries) CountUnusedFiles(ctx context.Context, userID int64) (int64, er
 
 const createFile = `-- name: CreateFile :one
 INSERT INTO files (branch_id, uploaded_by, name, content_type, size, course_id)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view
 `
 
 type CreateFileParams struct {
@@ -86,6 +87,7 @@ func (q *Queries) CreateFile(ctx context.Context, arg CreateFileParams) (File, e
 		&i.CreatedAt,
 		&i.CourseID,
 		&i.SubmissionID,
+		&i.View,
 	)
 	return i, err
 }
@@ -100,7 +102,7 @@ func (q *Queries) DeleteUnfinishedFile(ctx context.Context, id uuid.UUID) error 
 }
 
 const fileInBranch = `-- name: FileInBranch :one
-SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id FROM files WHERE id = $1 AND branch_id = $2 AND course_id IS NULL
+SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view FROM files WHERE id = $1 AND branch_id = $2 AND course_id IS NULL
 `
 
 type FileInBranchParams struct {
@@ -123,16 +125,50 @@ func (q *Queries) FileInBranch(ctx context.Context, arg FileInBranchParams) (Fil
 		&i.CreatedAt,
 		&i.CourseID,
 		&i.SubmissionID,
+		&i.View,
 	)
 	return i, err
 }
 
-const setFileReady = `-- name: SetFileReady :exec
-UPDATE files SET ready = true WHERE id = $1
+const setFileReady = `-- name: SetFileReady :one
+UPDATE files SET ready = true, view = $1 WHERE id = $2 RETURNING id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view
 `
 
-func (q *Queries) SetFileReady(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, setFileReady, id)
+type SetFileReadyParams struct {
+	View *string
+	ID   uuid.UUID
+}
+
+func (q *Queries) SetFileReady(ctx context.Context, arg SetFileReadyParams) (File, error) {
+	row := q.db.QueryRow(ctx, setFileReady, arg.View, arg.ID)
+	var i File
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.UploadedBy,
+		&i.Name,
+		&i.ContentType,
+		&i.Size,
+		&i.Ready,
+		&i.CreatedAt,
+		&i.CourseID,
+		&i.SubmissionID,
+		&i.View,
+	)
+	return i, err
+}
+
+const setFileView = `-- name: SetFileView :exec
+UPDATE files SET view = $1::text WHERE id = $2
+`
+
+type SetFileViewParams struct {
+	View string
+	ID   uuid.UUID
+}
+
+func (q *Queries) SetFileView(ctx context.Context, arg SetFileViewParams) error {
+	_, err := q.db.Exec(ctx, setFileView, arg.View, arg.ID)
 	return err
 }
 
@@ -159,6 +195,67 @@ func (q *Queries) TakeUnusedFiles(ctx context.Context) ([]uuid.UUID, error) {
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const waitingFile = `-- name: WaitingFile :one
+SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view FROM files WHERE id = $1 AND view = 'waiting' AND ready
+`
+
+func (q *Queries) WaitingFile(ctx context.Context, id uuid.UUID) (File, error) {
+	row := q.db.QueryRow(ctx, waitingFile, id)
+	var i File
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.UploadedBy,
+		&i.Name,
+		&i.ContentType,
+		&i.Size,
+		&i.Ready,
+		&i.CreatedAt,
+		&i.CourseID,
+		&i.SubmissionID,
+		&i.View,
+	)
+	return i, err
+}
+
+const waitingFiles = `-- name: WaitingFiles :many
+SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view FROM files WHERE view = 'waiting' AND ready AND (course_id IS NULL OR submission_id IS NOT NULL)
+ORDER BY created_at LIMIT 1000
+`
+
+// Files that pages cannot show yet. What learners upload counts once it has been handed in.
+func (q *Queries) WaitingFiles(ctx context.Context) ([]File, error) {
+	rows, err := q.db.Query(ctx, waitingFiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []File
+	for rows.Next() {
+		var i File
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.UploadedBy,
+			&i.Name,
+			&i.ContentType,
+			&i.Size,
+			&i.Ready,
+			&i.CreatedAt,
+			&i.CourseID,
+			&i.SubmissionID,
+			&i.View,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

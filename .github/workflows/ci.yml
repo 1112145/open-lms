@@ -23,6 +23,7 @@ jobs:
     outputs:
       backend: ${{ steps.diff.outputs.backend }}
       frontend: ${{ steps.diff.outputs.frontend }}
+      converters: ${{ steps.diff.outputs.converters }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -36,6 +37,7 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           echo "backend=$(has '^(cmd/|internal/|web/.*\.go$|go\.|sqlc|Dockerfile|deploy/|compose|Makefile|\.dockerignore|\.github/)')" >> "$GITHUB_OUTPUT"
           echo "frontend=$(has '^(web/|Makefile|\.github/)')" >> "$GITHUB_OUTPUT"
+          echo "converters=$(has '^(internal/office/|\.github/)')" >> "$GITHUB_OUTPUT"
 
   backend:
     needs: changes
@@ -110,10 +112,27 @@ jobs:
         if: failure()
         with: { name: browser-test, path: web/test-results }
 
+  # Tests with the real converter for documents. Its image is large, so this runs only when needed.
+  converters:
+    needs: changes
+    if: needs.changes.outputs.converters == 'true'
+    runs-on: ubuntu-latest
+    services:
+      office:
+        image: gotenberg/gotenberg:9-libreoffice
+        ports: ["3000:3000"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        # The other jobs compile much more, and share one cache.
+        with: { go-version-file: go.mod, cache: false }
+      - run: go test -count=1 -v ./internal/office
+        env: { TEST_OFFICE_URL: "http://localhost:3000" }
+
   # One stable result to require before merging, whichever jobs were skipped.
   ci:
     if: always() && needs.changes.result != 'skipped'
-    needs: [changes, backend, frontend, app]
+    needs: [changes, backend, frontend, app, converters]
     runs-on: ubuntu-latest
     steps:
       - run: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

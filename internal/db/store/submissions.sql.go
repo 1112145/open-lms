@@ -235,10 +235,10 @@ func (q *Queries) HandIn(ctx context.Context, arg HandInParams) (int64, error) {
 	return id, err
 }
 
-const handInFiles = `-- name: HandInFiles :execrows
+const handInFiles = `-- name: HandInFiles :many
 UPDATE files SET submission_id = $1::bigint
 WHERE id = ANY($2::uuid[]) AND uploaded_by = $3 AND course_id = $4::bigint AND ready
-  AND (submission_id IS NULL OR submission_id = $1::bigint)
+  AND (submission_id IS NULL OR submission_id = $1::bigint) RETURNING id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view
 `
 
 type HandInFilesParams struct {
@@ -248,17 +248,41 @@ type HandInFilesParams struct {
 	CourseID     int64
 }
 
-func (q *Queries) HandInFiles(ctx context.Context, arg HandInFilesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, handInFiles,
+func (q *Queries) HandInFiles(ctx context.Context, arg HandInFilesParams) ([]File, error) {
+	rows, err := q.db.Query(ctx, handInFiles,
 		arg.SubmissionID,
 		arg.Ids,
 		arg.UserID,
 		arg.CourseID,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []File
+	for rows.Next() {
+		var i File
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.UploadedBy,
+			&i.Name,
+			&i.ContentType,
+			&i.Size,
+			&i.Ready,
+			&i.CreatedAt,
+			&i.CourseID,
+			&i.SubmissionID,
+			&i.View,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const learnerSubmissions = `-- name: LearnerSubmissions :many
@@ -369,33 +393,30 @@ func (q *Queries) Submission(ctx context.Context, arg SubmissionParams) (Submiss
 }
 
 const submissionFiles = `-- name: SubmissionFiles :many
-SELECT submission_id::bigint AS submission_id, id, name, content_type, size FROM files
-WHERE submission_id = ANY($1::bigint[]) ORDER BY created_at, id
+SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view FROM files WHERE submission_id = ANY($1::bigint[]) ORDER BY created_at, id
 `
 
-type SubmissionFilesRow struct {
-	SubmissionID int64
-	ID           uuid.UUID
-	Name         string
-	ContentType  string
-	Size         int64
-}
-
-func (q *Queries) SubmissionFiles(ctx context.Context, ids []int64) ([]SubmissionFilesRow, error) {
+func (q *Queries) SubmissionFiles(ctx context.Context, ids []int64) ([]File, error) {
 	rows, err := q.db.Query(ctx, submissionFiles, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []SubmissionFilesRow
+	var items []File
 	for rows.Next() {
-		var i SubmissionFilesRow
+		var i File
 		if err := rows.Scan(
-			&i.SubmissionID,
 			&i.ID,
+			&i.BranchID,
+			&i.UploadedBy,
 			&i.Name,
 			&i.ContentType,
 			&i.Size,
+			&i.Ready,
+			&i.CreatedAt,
+			&i.CourseID,
+			&i.SubmissionID,
+			&i.View,
 		); err != nil {
 			return nil, err
 		}

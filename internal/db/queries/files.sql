@@ -10,8 +10,19 @@ SELECT * FROM files WHERE id = @id AND branch_id = @branch_id AND course_id IS N
 -- Also finds what learners hand in, which only some people may open.
 SELECT * FROM files WHERE id = @id AND branch_id = @branch_id;
 
--- name: SetFileReady :exec
-UPDATE files SET ready = true WHERE id = @id;
+-- name: SetFileReady :one
+UPDATE files SET ready = true, view = sqlc.narg('view') WHERE id = @id RETURNING *;
+
+-- name: SetFileView :exec
+UPDATE files SET view = @view::text WHERE id = @id;
+
+-- name: WaitingFile :one
+SELECT * FROM files WHERE id = @id AND view = 'waiting' AND ready;
+
+-- name: WaitingFiles :many
+-- Files that pages cannot show yet. What learners upload counts once it has been handed in.
+SELECT * FROM files WHERE view = 'waiting' AND ready AND (course_id IS NULL OR submission_id IS NOT NULL)
+ORDER BY created_at LIMIT 1000;
 
 -- name: CountUnusedFiles :one
 -- What someone has uploaded for an assignment and not handed in.
