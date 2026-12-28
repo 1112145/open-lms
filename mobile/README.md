@@ -16,3 +16,11 @@ Use a recent Node.js 22 or 24 installation. From this directory run `npm ci`, `n
 ## Device acceptance check
 
 Pair, download, turn on airplane mode, finish a page and restart the app. Reconnect and verify the course on the web. Repeat after account disablement and after reassignment. Verify that the new enrollment gets no credit. Test erasure and pairing on both platforms before releasing signed builds.
+
+### Automated simulator check
+
+Run **Reader device checks** from GitHub Actions on a trusted branch. The two jobs build the checked-out source for the iOS simulator and the Android emulator, start a local Open LMS with disposable PostgreSQL, then run the same three Maestro flows. No signing identity, external account or production LMS is used.
+
+The test pairs the app and downloads two pages. A loopback proxy disconnects the app from Open LMS while the learner marks the pages read and restarts. The web API must still show both pages as incomplete. The test then reassigns the second course and restores the connection. On reopening, the first course must be complete and the second must request another download. The proxy counts one acceptance and one rejection, including after a manual sync. This simulates loss of the LMS connection. Airplane mode and distribution builds still need hardware testing.
+
+For local runs use a disposable simulator, checkout and database. The download flow clears the app's data. Follow the [workflow](../.github/workflows/reader.yml) to generate local TLS files and build and install the app. Run `python3 mobile/e2e/run.py` from the root with `READER_TLS` pointing to those files, `DATABASE_URL` set, Maestro on PATH and the Go binary in `bin/open-lms`. The Android test project trusts a temporary CA for localhost only. Discard that generated project after the run.

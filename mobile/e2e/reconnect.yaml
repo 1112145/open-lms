@@ -1,0 +1,10 @@
+appId: org.openlms.reader
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Page A · Đã hoàn thành"
+    timeout: 30000
+- assertVisible: "Page B · Cần tải lại"
+- tapOn: "Đồng bộ tiến độ"
+- assertVisible: "Page A · Đã hoàn thành"

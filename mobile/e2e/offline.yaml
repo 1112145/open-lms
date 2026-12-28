@@ -1,0 +1,17 @@
+appId: org.openlms.reader
+---
+- tapOn: "Page A · Đã tải"
+- assertVisible: "Reading A"
+- tapOn: "Đánh dấu đã đọc"
+- assertVisible: "Đợi đồng bộ"
+- tapOn: "‹ Bài đã tải"
+- tapOn: "Page B · Đã tải"
+- assertVisible: "Reading B"
+- tapOn: "Đánh dấu đã đọc"
+- assertVisible: "Đợi đồng bộ"
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Page A · Đợi đồng bộ"
+    timeout: 30000
+- assertVisible: "Page B · Đợi đồng bộ"

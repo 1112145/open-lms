@@ -1,0 +1,21 @@
+appId: org.openlms.reader
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: origin
+- inputText: "https://localhost:10443"
+- tapOn:
+    id: code
+- inputText: ${MAESTRO_PAIR_CODE}
+- hideKeyboard
+- tapOn: "Kết nối"
+- extendedWaitUntil:
+    visible: ".*Course A"
+    timeout: 30000
+- tapOn: ".*Course A"
+- assertVisible: "Page A · Đã tải"
+- scrollUntilVisible:
+    element: ".*Course B"
+- tapOn: ".*Course B"
+- assertVisible: "Page B · Đã tải"
