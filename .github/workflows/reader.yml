@@ -43,6 +43,7 @@ jobs:
           go build -o bin/open-lms ./cmd/open-lms
           npm ci --prefix mobile
       - name: Install Maestro
+        if: matrix.platform == 'android'
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
@@ -77,6 +78,9 @@ jobs:
         if: matrix.platform == 'ios'
         working-directory: mobile
         run: |
+          # Only this disposable simulator build uses the test entry point.
+          sed -i '' "s|from './App'|from './e2e/simulator'|" index.ts
+          grep -q 'e2e/simulator' index.ts
           npx expo prebuild --platform ios --no-install
           (cd ios && pod install)
       - name: Build iOS reader
@@ -85,16 +89,11 @@ jobs:
         run: |
           # Keep the simulator shut down while CocoaPods and Xcode run.
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(max((d for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")), key=lambda d: (d["name"].endswith("e"), "Pro" not in d["name"], d["name"]))["udid"])')
-          echo "IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
+          echo "READER_IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
+          echo "READER_IOS_APP=$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/OpenLMSReader.app" >> "$GITHUB_ENV"
           xcodebuild -quiet -workspace ios/OpenLMSReader.xcworkspace -scheme OpenLMSReader \
             -configuration Release -destination "platform=iOS Simulator,id=$id" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
-      - name: Boot iOS simulator and install reader
-        if: matrix.platform == 'ios'
-        run: |
-          xcrun simctl bootstatus "$IOS_SIMULATOR" -b
-          xcrun simctl keychain "$IOS_SIMULATOR" add-root-cert "$READER_TLS/ca.crt"
-          xcrun simctl install "$IOS_SIMULATOR" "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/OpenLMSReader.app"
       - name: Start Android emulator
         if: matrix.platform == 'android'
         working-directory: mobile

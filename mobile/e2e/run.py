@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from queue import Queue
 import secrets
 import ssl
 import subprocess
@@ -21,19 +22,42 @@ BACKEND = ("127.0.0.1", 8095)
 TLS = Path(os.environ["READER_TLS"])
 offline = threading.Event()
 attempts = Counter()
+ios = os.getenv("READER_IOS_SIMULATOR")
+events = Queue()
+blocked = threading.Event()
+fixture = {}
 
 
 class Proxy(BaseHTTPRequestHandler):
     """Drop mobile requests during the outage while leaving the web API reachable."""
     def forward(self):
+        if ios and self.path == "/fixture" and self.command == "GET":
+            data = json.dumps(fixture).encode()
+            self.send_response_only(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if ios and self.path.startswith("/fixture/") and self.command == "POST":
+            event = self.path.split("/")[-1]
+            if event == "disconnect":
+                offline.set()
+            self.send_response_only(204)
+            self.end_headers()
+            events.put(event)
+            return
         if not self.path.startswith("/api/"):
             self.send_error(404)
             return
         mobile = self.path.startswith("/api/mobile/")
         if mobile and offline.is_set():
+            if self.path.endswith("/complete"):
+                blocked.set()
             self.close_connection = True
             return
-        upstream = HTTPConnection(*BACKEND, timeout=20)
+        upstream = HTTPConnection(*BACKEND, timeout=120)
         try:
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             upstream.request(self.command, self.path, body, dict(self.headers))
@@ -61,7 +85,7 @@ client = net.build_opener(net.HTTPCookieProcessor(CookieJar()), net.HTTPSHandler
 def api(method, path, data=None):
     body = json.dumps(data).encode() if data is not None else None
     req = net.Request(ORIGIN + "/api" + path, body, {"Content-Type": "application/json"}, method=method)
-    with client.open(req, timeout=20) as response:
+    with client.open(req, timeout=150) as response:
         raw = response.read()
         return json.loads(raw) if raw else None
 
@@ -92,7 +116,27 @@ def course(name, user):
     return path
 
 
+def simctl(action, *args):
+    subprocess.run(["xcrun", "simctl", action, ios, *args], check=True, timeout=900)
+
+
+def simulator_flow(name, code):
+    app = "org.openlms.reader"
+    expected = {"download": ["disconnect", "queued"], "offline": ["restored"], "reconnect": ["synchronized"]}
+    fixture.update(phase=name, token=code)
+    simctl("launch", app)
+    for event in expected[name]:
+        result = events.get(timeout=360)
+        print(f"Simulator reported {result} during {name}", flush=True)
+        assert result == event, (result, event)
+    if name == "download":
+        assert blocked.is_set(), "No offline submission attempted"
+    simctl("terminate", app)
+
+
 def flow(name, code=None):
+    if ios:
+        return simulator_flow(name, code)
     env = os.environ.copy()
     if code:
         env["MAESTRO_PAIR_CODE"] = code
@@ -107,6 +151,12 @@ def check():
     if os.getenv("GITHUB_ACTIONS") == "true":
         print("::add-mask::" + code, flush=True)
     try:
+        if ios:
+            # Seed the database before the simulator consumes the runner's memory.
+            print("Courses ready. Booting iOS simulator.", flush=True)
+            simctl("bootstatus", "-b")
+            simctl("keychain", "add-root-cert", TLS / "ca.crt")
+            simctl("install", os.environ["READER_IOS_APP"])
         flow("download", code)
         offline.set()
         flow("offline")
@@ -149,7 +199,7 @@ def main():
             check()
     finally:
         server.terminate()
-        server.wait(timeout=20)
+        server.wait(timeout=90)
 
 
 if __name__ == "__main__":
