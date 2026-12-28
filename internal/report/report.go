@@ -145,7 +145,7 @@ func Certificates(ctx context.Context, q *store.Queries, to Reader, p store.Expo
 
 // OnlyOwn limits instructors to their own courses.
 func OnlyOwn(u store.User) *int64 {
-	if auth.Role(u.Role).Can(auth.ViewReports) {
+	if auth.Can(u, auth.ViewReports) {
 		return nil
 	}
 	return &u.ID
@@ -153,7 +153,7 @@ func OnlyOwn(u store.User) *int64 {
 
 // Allowed reports whether someone may still have reports.
 func Allowed(owner store.User) bool {
-	return owner.DisabledAt == nil && auth.Role(owner.Role).Can(auth.EditCourses)
+	return owner.DisabledAt == nil && auth.Can(owner, auth.EditCourses)
 }
 
 // Saved is a report that someone put together. It shows what this person, the owner, may see.

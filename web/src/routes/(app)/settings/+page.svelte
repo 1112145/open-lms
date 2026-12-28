@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Rankings from './Rankings.svelte';
   import { untrack } from 'svelte';
   import { Action } from '#lib/action.svelte.ts';
   import { api, upload } from '#lib/api.ts';
@@ -68,9 +69,9 @@
   </div>
   <div>
     <label class="block">{t('domain')}
-      <input class="field" placeholder={location.host} spellcheck="false" autocapitalize="off" aria-describedby="domain-hint" bind:value={form.domain} />
+      <input class="field" readonly={!brand.main} placeholder={location.host} spellcheck="false" autocapitalize="off" aria-describedby="domain-hint" bind:value={form.domain} />
     </label>
-    <p id="domain-hint" class="mt-1 text-sm text-stone-600">{t('domain_hint')}</p>
+    <p id="domain-hint" class="mt-1 text-sm text-stone-600">{t(brand.main ? 'domain_hint' : 'branch_domain')}</p>
   </div>
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   <div class="flex items-center gap-4">
@@ -78,3 +79,4 @@
     {#if saved}<span class="text-brand-dark" role="status">{t('saved')}</span>{/if}
   </div>
 </form>
+<Rankings />

@@ -17,6 +17,7 @@ export type Me = {
 };
 
 export type User = {
+  custom_role_id: number | null;
   id: number;
   email: string;
   name: string;
@@ -71,10 +72,12 @@ export type GroupDetail = {
   paths: { id: number; name: string; due_at: string | null }[];
 };
 
-export type LessonKind = 'page' | 'file' | 'embed' | 'quiz' | 'survey' | 'assignment';
+export type LessonKind = 'page' | 'file' | 'embed' | 'quiz' | 'survey' | 'assignment' | 'scorm' | 'lti' | 'cmi5';
 /** What pages show instead of the file itself. While the server makes it, this is "waiting". */
-export type FileView = '' | 'waiting' | 'failed' | 'pdf';
+export type FileView = '' | 'waiting' | 'failed' | 'pdf' | 'hls';
 export type FileInfo = { id: string; name: string; content_type: string; view: FileView };
+/** The texts of a video in one language. */
+export type Subtitles = { language: string; file_id: string; name: string };
 type LessonBase = {
   id: number;
   title: string;
@@ -84,6 +87,7 @@ type LessonBase = {
   file: FileInfo | null;
   must_play: boolean;
   survey: Survey | null;
+  subtitles: Subtitles[] | null;
 };
 /** A lesson as its author sees it. */
 export type Lesson = LessonBase & { quiz: QuizSettings | null; assignment: Assignment | null };
@@ -194,6 +198,8 @@ export type CourseRef = { id: number; title: string };
 export type CoursePage = { courses: CourseItem[]; next: number | null };
 export type Chapter = { id: number; title: string; lessons: { id: number; title: string; kind: LessonKind }[] };
 export type Course = {
+  needs_review: boolean;
+  translations: CourseRef[];
   id: number;
   title: string;
   description: string;
@@ -395,3 +401,8 @@ async function sendParts(target: UploadTarget, file: File, onprogress: (bytes: n
     size = Math.round(Math.min(Math.max(size * Math.min(10 / seconds, 4), 64 * KB), largest));
   }
 }
+
+export type Meeting = {
+  id: number; course_id: number; title: string; starts_at: string; minutes: number;
+  provider: 'link' | 'zoom' | 'teams'; join_url: string; attended: boolean;
+};

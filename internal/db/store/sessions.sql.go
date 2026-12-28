@@ -87,28 +87,41 @@ func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
 
 const usePasswordToken = `-- name: UsePasswordToken :one
 DELETE FROM password_tokens t USING users u
-WHERE t.token_hash = $1 AND t.expires_at > now() AND u.id = t.user_id AND u.disabled_at IS NULL
+WHERE t.token_hash = $1 AND t.expires_at > now() AND u.id = t.user_id AND u.disabled_at IS NULL AND u.branch_id = $2
 RETURNING t.user_id
 `
 
-func (q *Queries) UsePasswordToken(ctx context.Context, tokenHash []byte) (int64, error) {
-	row := q.db.QueryRow(ctx, usePasswordToken, tokenHash)
+type UsePasswordTokenParams struct {
+	TokenHash []byte
+	BranchID  int64
+}
+
+func (q *Queries) UsePasswordToken(ctx context.Context, arg UsePasswordTokenParams) (int64, error) {
+	row := q.db.QueryRow(ctx, usePasswordToken, arg.TokenHash, arg.BranchID)
 	var user_id int64
 	err := row.Scan(&user_id)
 	return user_id, err
 }
 
 const userBySession = `-- name: UserBySession :one
-SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject, u.told_to_grade_on FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject, u.told_to_grade_on, u.external_id, u.custom_role_id, u.grants FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL
+  AND u.branch_id = coalesce(
+    (SELECT id FROM branches WHERE domain <> '' AND domain = $2::text),
+    (SELECT id FROM branches WHERE slug = 'main'))
 `
+
+type UserBySessionParams struct {
+	TokenHash []byte
+	Host      string
+}
 
 type UserBySessionRow struct {
 	User User
 }
 
-func (q *Queries) UserBySession(ctx context.Context, tokenHash []byte) (UserBySessionRow, error) {
-	row := q.db.QueryRow(ctx, userBySession, tokenHash)
+func (q *Queries) UserBySession(ctx context.Context, arg UserBySessionParams) (UserBySessionRow, error) {
+	row := q.db.QueryRow(ctx, userBySession, arg.TokenHash, arg.Host)
 	var i UserBySessionRow
 	err := row.Scan(
 		&i.User.ID,
@@ -125,6 +138,9 @@ func (q *Queries) UserBySession(ctx context.Context, tokenHash []byte) (UserBySe
 		&i.User.SsoIssuer,
 		&i.User.SsoSubject,
 		&i.User.ToldToGradeOn,
+		&i.User.ExternalID,
+		&i.User.CustomRoleID,
+		&i.User.Grants,
 	)
 	return i, err
 }

@@ -1,0 +1,29 @@
+{
+  "realm": "training-test",
+  "enabled": true,
+  "registrationAllowed": false,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "training",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "only-for-the-loopback-test",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:8090/api/auth/sso/enterprise/callback"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    }
+  ],
+  "users": [
+    {
+      "username": "training-user",
+      "email": "enterprise@example.org",
+      "emailVerified": true,
+      "firstName": "An",
+      "lastName": "Nguyen",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "test-identity-login", "temporary": false }]
+    }
+  ]
+}

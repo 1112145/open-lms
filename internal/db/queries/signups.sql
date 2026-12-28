@@ -8,7 +8,7 @@ UPDATE branches SET signup_open = @signup_open, signup_domains = @signup_domains
 -- Anybody can send this for any address, so it changes nothing about someone who has confirmed
 -- theirs.
 INSERT INTO signups (branch_id, email, name, locale) VALUES (@branch_id, @email, @name, @locale)
-ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale WHERE signups.confirmed_at IS NULL;
+ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale WHERE signups.confirmed_at IS NULL AND signups.branch_id = excluded.branch_id;
 
 -- name: SetSignupToken :one
 UPDATE signups s SET token_hash = @token_hash, expires_at = @expires_at FROM branches b
@@ -25,10 +25,10 @@ UPDATE signups SET password_hash = @password_hash, confirmed_at = coalesce(confi
 -- For someone whose address has been checked elsewhere. Changes nothing if they wait already.
 INSERT INTO signups (branch_id, email, name, locale, confirmed_at) VALUES (@branch_id, @email, @name, @locale, now())
 ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale, confirmed_at = now(), token_hash = NULL
-WHERE signups.confirmed_at IS NULL;
+WHERE signups.confirmed_at IS NULL AND signups.branch_id = excluded.branch_id;
 
 -- name: WaitingPassword :one
-SELECT password_hash FROM signups WHERE email = @email AND confirmed_at IS NOT NULL;
+SELECT password_hash FROM signups WHERE email = @email AND branch_id = @branch_id AND confirmed_at IS NOT NULL;
 
 -- name: WaitingSignups :many
 -- Someone may have been given an account in the meantime.

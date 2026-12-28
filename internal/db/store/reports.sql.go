@@ -12,6 +12,66 @@ import (
 	"github.com/google/uuid"
 )
 
+const analyticsDays = `-- name: AnalyticsDays :many
+SELECT to_char(created_at AT TIME ZONE $1::text, 'YYYY-MM-DD')::text AS day,
+       count(*) FILTER (WHERE action = 'user.signed_in')::int AS logins,
+       count(*) FILTER (WHERE action = 'course.completed')::int AS completions
+FROM events WHERE branch_id = $2 AND created_at >= $3::timestamptz
+GROUP BY 1 ORDER BY 1
+`
+
+type AnalyticsDaysParams struct {
+	Zone     string
+	BranchID int64
+	Since    time.Time
+}
+
+type AnalyticsDaysRow struct {
+	Day         string
+	Logins      int32
+	Completions int32
+}
+
+func (q *Queries) AnalyticsDays(ctx context.Context, arg AnalyticsDaysParams) ([]AnalyticsDaysRow, error) {
+	rows, err := q.db.Query(ctx, analyticsDays, arg.Zone, arg.BranchID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnalyticsDaysRow
+	for rows.Next() {
+		var i AnalyticsDaysRow
+		if err := rows.Scan(&i.Day, &i.Logins, &i.Completions); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const analyticsTotals = `-- name: AnalyticsTotals :one
+SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
+       count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in)::int AS overdue
+FROM courses c JOIN enrollments e ON e.course_id = c.id
+WHERE c.branch_id = $1 AND c.published_at IS NOT NULL
+`
+
+type AnalyticsTotalsRow struct {
+	Assigned  int32
+	Completed int32
+	Overdue   int32
+}
+
+func (q *Queries) AnalyticsTotals(ctx context.Context, branchID int64) (AnalyticsTotalsRow, error) {
+	row := q.db.QueryRow(ctx, analyticsTotals, branchID)
+	var i AnalyticsTotalsRow
+	err := row.Scan(&i.Assigned, &i.Completed, &i.Overdue)
+	return i, err
+}
+
 const branding = `-- name: Branding :one
 SELECT display_name, color, logo_id, domain FROM branches WHERE id = $1
 `
@@ -570,58 +630,6 @@ func (q *Queries) LogEvent(ctx context.Context, arg LogEventParams) error {
 	return err
 }
 
-const mainBranding = `-- name: MainBranding :one
-SELECT b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
-LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.slug = 'main'
-`
-
-type MainBrandingRow struct {
-	DisplayName   string
-	Color         string
-	Domain        string
-	LogoID        *uuid.UUID
-	SignupOpen    bool
-	SignupDomains []string
-}
-
-// The sign-in page has no user yet, so it shows the main branch.
-func (q *Queries) MainBranding(ctx context.Context) (MainBrandingRow, error) {
-	row := q.db.QueryRow(ctx, mainBranding)
-	var i MainBrandingRow
-	err := row.Scan(
-		&i.DisplayName,
-		&i.Color,
-		&i.Domain,
-		&i.LogoID,
-		&i.SignupOpen,
-		&i.SignupDomains,
-	)
-	return i, err
-}
-
-const mainLogo = `-- name: MainLogo :one
-SELECT f.id, f.branch_id, f.uploaded_by, f.name, f.content_type, f.size, f.ready, f.created_at, f.course_id, f.submission_id, f.view FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.slug = 'main' AND f.ready
-`
-
-func (q *Queries) MainLogo(ctx context.Context) (File, error) {
-	row := q.db.QueryRow(ctx, mainLogo)
-	var i File
-	err := row.Scan(
-		&i.ID,
-		&i.BranchID,
-		&i.UploadedBy,
-		&i.Name,
-		&i.ContentType,
-		&i.Size,
-		&i.Ready,
-		&i.CreatedAt,
-		&i.CourseID,
-		&i.SubmissionID,
-		&i.View,
-	)
-	return i, err
-}
-
 const peopleReport = `-- name: PeopleReport :many
 SELECT u.id, u.name, u.email, r.assigned, r.completed, r.overdue
 FROM users u CROSS JOIN LATERAL (
@@ -695,4 +703,57 @@ func (q *Queries) SetBranding(ctx context.Context, arg SetBrandingParams) error 
 		arg.ID,
 	)
 	return err
+}
+
+const siteBranding = `-- name: SiteBranding :one
+SELECT b.slug, b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
+LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.id = $1
+`
+
+type SiteBrandingRow struct {
+	Slug          string
+	DisplayName   string
+	Color         string
+	Domain        string
+	LogoID        *uuid.UUID
+	SignupOpen    bool
+	SignupDomains []string
+}
+
+func (q *Queries) SiteBranding(ctx context.Context, id int64) (SiteBrandingRow, error) {
+	row := q.db.QueryRow(ctx, siteBranding, id)
+	var i SiteBrandingRow
+	err := row.Scan(
+		&i.Slug,
+		&i.DisplayName,
+		&i.Color,
+		&i.Domain,
+		&i.LogoID,
+		&i.SignupOpen,
+		&i.SignupDomains,
+	)
+	return i, err
+}
+
+const siteLogo = `-- name: SiteLogo :one
+SELECT f.id, f.branch_id, f.uploaded_by, f.name, f.content_type, f.size, f.ready, f.created_at, f.course_id, f.submission_id, f.view FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.id = $1 AND f.ready
+`
+
+func (q *Queries) SiteLogo(ctx context.Context, id int64) (File, error) {
+	row := q.db.QueryRow(ctx, siteLogo, id)
+	var i File
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.UploadedBy,
+		&i.Name,
+		&i.ContentType,
+		&i.Size,
+		&i.Ready,
+		&i.CreatedAt,
+		&i.CourseID,
+		&i.SubmissionID,
+		&i.View,
+	)
+	return i, err
 }

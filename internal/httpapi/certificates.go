@@ -307,7 +307,7 @@ func (s *server) certificatePDF(w http.ResponseWriter, r *http.Request, u store.
 	case c.UserID == u.ID:
 	case row.BranchID != u.BranchID:
 		return errNotFound
-	case auth.Role(u.Role).Can(auth.EditAnyCourses), auth.Role(u.Role).Can(auth.EditCourses) && row.OwnerID == u.ID:
+	case auth.Can(u, auth.EditAnyCourses), auth.Can(u, auth.EditCourses) && row.OwnerID == u.ID:
 	default:
 		if err := s.inTeam(r, u, c.UserID); err != nil {
 			return err

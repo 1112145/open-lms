@@ -1,0 +1,22 @@
+# Disposable local integration fixture. Do not expose it to other machines.
+services:
+  lms-check-ldap:
+    image: osixia/openldap:1.5.0
+    environment:
+      LDAP_DOMAIN: example.org
+      LDAP_ADMIN_PASSWORD: test-directory
+      LDAP_TLS: "false"
+    healthcheck:
+      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://localhost", "-b", "dc=example,dc=org", "-s", "base"]
+      interval: 3s
+      retries: 40
+  broker:
+    image: quay.io/keycloak/keycloak:26.8
+    command: ["start-dev", "--import-realm", "--hostname=http://127.0.0.1:58082"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: local-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: local-only-dev
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx600m"
+    ports: ["127.0.0.1:58082:8080"]
+    volumes:
+      - ./test-realm.json:/opt/keycloak/data/import/training-test.json:ro

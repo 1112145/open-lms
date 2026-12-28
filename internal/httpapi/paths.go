@@ -18,7 +18,7 @@ const maxPathCourses = 100
 
 func (s *server) listPaths(w http.ResponseWriter, r *http.Request, u store.User) error {
 	var owner *int64
-	if !auth.Role(u.Role).Can(auth.EditAnyCourses) {
+	if !auth.Can(u, auth.EditAnyCourses) {
 		owner = &u.ID
 	}
 	rows, err := s.q.ListPaths(r.Context(), store.ListPathsParams{BranchID: u.BranchID, OwnerID: owner})
@@ -69,7 +69,7 @@ func (s *server) path(r *http.Request, u store.User) (store.Path, error) {
 		return store.Path{}, err
 	}
 	p, err := s.q.PathInBranch(r.Context(), store.PathInBranchParams{ID: id, BranchID: u.BranchID})
-	if err == nil && p.OwnerID != u.ID && !auth.Role(u.Role).Can(auth.EditAnyCourses) {
+	if err == nil && p.OwnerID != u.ID && !auth.Can(u, auth.EditAnyCourses) {
 		return store.Path{}, errNotFound
 	}
 	return p, err

@@ -34,6 +34,7 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 		return nil, err
 	}
 	workers := river.NewWorkers()
+	river.AddWorker(workers, &statementWorker{pool: pool, cfg: cfg})
 	river.AddWorker(workers, &passwordEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &signupEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &approvalEmailWorker{pool: pool, cfg: cfg, send: send})
@@ -50,16 +51,18 @@ func NewWorker(pool *pgxpool.Pool, cfg config.Config, storage files.Storage, sen
 	river.AddWorker(workers, &reportsWorker{pool: pool, cfg: cfg, jobs: client})
 	river.AddWorker(workers, &reportEmailWorker{pool: pool, cfg: cfg, send: send})
 	river.AddWorker(workers, &viewsWorker{pool: pool, cfg: cfg, jobs: client})
-	river.AddWorker(workers, &documentWorker{pool: pool, cfg: cfg, storage: storage})
+	river.AddWorker(workers, &viewWorker{pool: pool, cfg: cfg, storage: storage})
 	river.AddWorker(workers, &cleanupWorker{pool: pool, cfg: cfg, jobs: client, storage: storage})
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger:  slog.Default(),
 		Workers: workers,
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault: {MaxWorkers: 10}, reportQueue: {MaxWorkers: 2},
-			// The converter works on one document at a time.
-			documentQueue: {MaxWorkers: 1},
+			// The converters work on one file at a time.
+			documentQueue: {MaxWorkers: 1}, videoQueue: {MaxWorkers: 1},
 		},
+		// Videos take hours. One that is interrupted when the program stops begins again later.
+		SoftStopTimeout: 15 * time.Second,
 		PeriodicJobs: []*river.PeriodicJob{
 			hourly(CleanupArgs{}), hourly(RemindArgs{}), hourly(RenewArgs{}), hourly(ReportsArgs{}), hourly(ViewsArgs{}),
 		},
@@ -198,6 +201,7 @@ func (w *cleanupWorker) expiredAttempts(ctx context.Context, q *store.Queries) e
 	}
 	for _, a := range attempts {
 		err := enroll.Run(ctx, w.pool, w.jobs, w.cfg.Location, func(c *enroll.Changes) error {
+			c.TrackCompletions = w.cfg.XAPIURL != ""
 			return c.FinishQuiz(ctx, store.QuizAttempt{ID: a.ID, UserID: a.UserID, CourseID: a.CourseID}, nil)
 		})
 		if err != nil {

@@ -227,12 +227,18 @@ func (q *Queries) WaitingFile(ctx context.Context, id uuid.UUID) (File, error) {
 
 const waitingFiles = `-- name: WaitingFiles :many
 SELECT id, branch_id, uploaded_by, name, content_type, size, ready, created_at, course_id, submission_id, view FROM files WHERE view = 'waiting' AND ready AND (course_id IS NULL OR submission_id IS NOT NULL)
+  AND CASE WHEN content_type LIKE 'video/%' THEN $1::boolean ELSE $2::boolean END
 ORDER BY created_at LIMIT 1000
 `
 
+type WaitingFilesParams struct {
+	Videos    bool
+	Documents bool
+}
+
 // Files that pages cannot show yet. What learners upload counts once it has been handed in.
-func (q *Queries) WaitingFiles(ctx context.Context) ([]File, error) {
-	rows, err := q.db.Query(ctx, waitingFiles)
+func (q *Queries) WaitingFiles(ctx context.Context, arg WaitingFilesParams) ([]File, error) {
+	rows, err := q.db.Query(ctx, waitingFiles, arg.Videos, arg.Documents)
 	if err != nil {
 		return nil, err
 	}

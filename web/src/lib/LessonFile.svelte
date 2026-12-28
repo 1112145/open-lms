@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { api, type FileInfo } from './api.ts';
+  import { api, type FileInfo, type Subtitles } from './api.ts';
   import { t } from './i18n.svelte.ts';
+  import LessonVideo from './LessonVideo.svelte';
 
-  let { file, onended }: { file: FileInfo; onended?: () => void } = $props();
+  let { file, subtitles = [], onended }: { file: FileInfo; subtitles?: Subtitles[]; onended?: () => void } = $props();
   let src = $derived(`/api/files/${file.id}`);
   let view = $derived(file.view);
+  let isVideo = $derived(file.content_type.startsWith('video/'));
   let pdf = $derived(view === 'pdf' ? `${src}/pdf` : file.content_type === 'application/pdf' ? src : '');
 
   // Word and PowerPoint files can be read here as soon as the server has made a PDF of them.
   $effect(() => {
-    if (view !== 'waiting') return;
+    if (view !== 'waiting' || isVideo) return;
     const timer = setInterval(async () => {
       view = (await api<FileInfo>('GET', `${src}/info`).catch(() => file)).view;
     }, 2000);
@@ -19,9 +21,8 @@
 
 {#snippet original()}<a class="link wrap-anywhere" href={src} target="_blank">{t('download')}: {file.name}</a>{/snippet}
 
-{#if file.content_type.startsWith('video/')}
-  <!-- svelte-ignore a11y_media_has_caption (subtitles are planned for phase 2) -->
-  <video class="max-h-[70dvh] w-full rounded-md bg-black" controls playsinline preload="metadata" {src} {onended}></video>
+{#if isVideo}
+  <LessonVideo {file} {subtitles} {onended} />
 {:else if file.content_type.startsWith('audio/')}
   <audio class="w-full" controls preload="metadata" {src} {onended}></audio>
 {:else if file.content_type.startsWith('image/') && file.content_type !== 'image/svg+xml'}

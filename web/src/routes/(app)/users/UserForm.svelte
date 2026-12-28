@@ -25,6 +25,8 @@
   let copied = $state(false);
   let linkField = $state<HTMLInputElement>();
   const action = new Action();
+  let custom_role_id = $state(untrack(() => user?.custom_role_id ?? null));
+  const custom = api<{ roles: { id: number; name: string }[] }>('GET', '/api/settings/roles');
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -33,8 +35,8 @@
     void action.run(async () =>
       onsaved(
         user
-          ? await api<User>('PUT', `/api/users/${user.id}`, { name, role, disabled: !enabled, manager_id })
-          : await api<User>('POST', '/api/users', { email, name, role, locale, manager_id }),
+          ? await api<User>('PUT', `/api/users/${user.id}`, { name, role, disabled: !enabled, manager_id, custom_role_id })
+          : await api<User>('POST', '/api/users', { email, name, role, locale, manager_id, custom_role_id }),
       ),
     );
   }
@@ -68,6 +70,16 @@
         {#each roles as role (role)}<option value={role}>{t(role)}</option>{/each}
       </select>
     </label>
+    {#await custom then result}
+      {#if result.roles.length}
+        <label class="block">{t('custom_role')}
+          <select class="field" bind:value={custom_role_id}>
+            <option value={null}>—</option>
+            {#each result.roles as option (option.id)}<option value={option.id}>{option.name}</option>{/each}
+          </select>
+        </label>
+      {/if}
+    {:catch}<p role="alert" class="text-red-700">{t('error_server_error')}</p>{/await}
     <Picker label={t('manager')} hint={t('assign_hint')} find={findPeople} limit={1} bind:chosen={form.manager} />
     {#if user}
       <label class="flex items-center gap-2">

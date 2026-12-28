@@ -169,8 +169,15 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		Quiz       *myQuiz          `json:"quiz"`
 		Survey     *survey.Settings `json:"survey"`
 		Assignment *myTask          `json:"assignment"`
+		recording
 	}{ID: l.LessonID, Title: l.Title, Kind: l.Kind, Body: l.Body, URL: l.Url, MustPlay: l.MustPlay}
 	switch l.Kind {
+	case "file":
+		if l.Settings != nil {
+			if err := json.Unmarshal(l.Settings, &out.recording); err != nil {
+				return err
+			}
+		}
 	case "quiz":
 		if out.Quiz, err = s.quizState(r.Context(), u.ID, course, l); err != nil {
 			return err
@@ -208,7 +215,7 @@ func (s *server) completeLesson(w http.ResponseWriter, r *http.Request, u store.
 		case "quiz":
 			// Only passing the quiz completes it.
 			return errQuizNotPassed
-		case "survey", "assignment":
+		case "survey", "assignment", "scorm", "cmi5":
 			// Only answering or passing it completes it.
 			return errInvalid
 		}

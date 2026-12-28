@@ -36,7 +36,7 @@ type groupRef struct {
 
 // toAnnouncements returns what the user may see of them.
 func toAnnouncements(ctx context.Context, q *store.Queries, u store.User, rows ...store.Announcement) ([]announcement, error) {
-	manage := auth.Role(u.Role).Can(auth.ManageAnnouncements)
+	manage := auth.Can(u, auth.ManageAnnouncements)
 	var ids []int64
 	for _, a := range rows {
 		ids = append(ids, a.GroupIds...)
@@ -99,7 +99,7 @@ func (s *server) listAnnouncements(w http.ResponseWriter, r *http.Request, u sto
 	}
 	const perPage = 20
 	p := store.ListAnnouncementsParams{BranchID: u.BranchID, BeforeID: before, MaxRows: perPage + 1}
-	if !auth.Role(u.Role).Can(auth.ManageAnnouncements) {
+	if !auth.Can(u, auth.ManageAnnouncements) {
 		p.UserID = &u.ID
 	}
 	rows, err := s.q.ListAnnouncements(r.Context(), p)

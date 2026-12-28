@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/check-size.js",
+    "build": "vite build && node scripts/check-size.js && node scripts/copy-player.js",
     "check": "svelte-kit sync && svelte-check --fail-on-warnings",
     "e2e": "playwright test"
   },
@@ -20,6 +20,8 @@
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
     "@types/node": "^22.20.8",
+    "@videojs/spf": "^10.10.0",
+    "scorm-again": "^3.9.4",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "tailwindcss": "^4.3.5",

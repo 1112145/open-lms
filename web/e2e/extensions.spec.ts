@@ -1,0 +1,52 @@
+import { randomUUID } from 'node:crypto';
+import { expect, expectToFit, newAdminApi, newCourse, test } from './helpers.ts';
+
+test('manage a custom role and revoke an integration key', async ({ page }) => {
+  await newAdminApi(page.request);
+  page.on('dialog', dialog => void dialog.accept());
+  const name = 'Team ' + randomUUID();
+  await page.goto('/settings/roles');
+  await page.getByLabel('Name', {exact:true}).fill(name);
+  await page.getByLabel('Manage groups').check();
+  await page.getByRole('button', {name:'Create',exact:true}).click();
+  const role = page.getByRole('heading',{name});
+  await expect(role).toBeVisible();
+  await role.locator('../..').getByRole('button',{name:'Delete'}).click();
+  await expect(role).toHaveCount(0);
+  await page.goto('/settings/keys');
+  await page.getByLabel('Name',{exact:true}).fill(name);
+  await page.getByLabel('Read user profiles').check();
+  await page.getByRole('button',{name:'Create',exact:true}).click();
+  const key = page.locator('code');
+  await expect(key).toHaveText(/^[a-zA-Z0-9_-]{43}$/);
+  const headers = {Authorization: 'Bearer ' + await key.innerText()};
+  expect((await page.request.get('/api/v1/users',{headers})).status()).toBe(200);
+  await page.getByRole('listitem').filter({hasText:name}).getByRole('button',{name:'Revoke'}).click();
+  await expect(key).toHaveCount(0);
+  expect((await page.request.get('/api/v1/users',{headers})).status()).toBe(401);
+});
+
+test('course discussion and reader pairing on a small phone', async ({page}) => {
+  await page.setViewportSize({width:360,height:760});
+  const api = await newAdminApi(page.request);
+  const me = await api('GET','/me');
+  const {id,path} = await newCourse(api,'Field training');
+  await api('POST', path+'/learners',{user_ids:[me.id],group_ids:[]});
+  await page.goto('/learn/' + id);
+  await page.getByText('Discussion and ratings',{exact:true}).click();
+  await page.getByLabel('Message for everyone on this course').fill('Which building?');
+  await page.getByRole('button',{name:'Publish',exact:true}).click();
+  await expect(page.getByText('Which building?')).toBeVisible();
+  await expectToFit(page);
+  await page.getByRole('button',{name:/Account:/}).click();
+  await page.getByRole('link',{name:'Offline reader'}).click();
+  await page.getByRole('button',{name:'Create pairing code'}).click();
+  const code = page.getByLabel('Pairing code',{exact:true});
+  await expect(code).toHaveValue(/^[a-zA-Z0-9_-]{43}$/);
+  const headers = {Authorization:'Bearer '+await code.inputValue()};
+  expect((await page.request.get('/api/mobile/me',{headers})).status()).toBe(200);
+  await expectToFit(page);
+  await page.getByRole('button',{name:'Disconnect reader'}).click();
+  await expect(code).toHaveCount(0);
+  expect((await page.request.get('/api/mobile/me',{headers})).status()).toBe(401);
+});

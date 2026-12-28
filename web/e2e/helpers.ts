@@ -5,11 +5,11 @@ import { type APIRequestContext, type Page, test as base, expect } from '@playwr
 export { expect };
 export const password = 'correct horse battery';
 
-/** Fails a test when the page reports an error, except for the refusals that tests cause. */
+/** Fails a test when the page reports an error, except for the refusals that tests cause. The player reports them too. */
 export const test = base.extend({
   page: async ({ page }, use) => {
     const problems: string[] = [];
-    page.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && problems.push(m.text()));
+    page.on('console', (m) => m.type() === 'error' && !/status of 4\d\d|^\[spf\]/.test(m.text()) && problems.push(m.text()));
     page.on('pageerror', (e) => problems.push(e.message));
     await use(page);
     expect(problems).toEqual([]);

@@ -29,13 +29,14 @@ import (
 var openapi []byte
 
 type server struct {
-	cfg     config.Config
-	pool    *pgxpool.Pool
-	q       *store.Queries
-	reports *store.Queries // For queries with many optional filters.
-	jobs    *jobs.Client
-	storage files.Storage
-	sso     []*sso.Provider
+	aiRequests *auth.Limiter
+	cfg        config.Config
+	pool       *pgxpool.Pool
+	q          *store.Queries
+	reports    *store.Queries // For queries with many optional filters.
+	jobs       *jobs.Client
+	storage    files.Storage
+	sso        []*sso.Provider
 
 	loginByAccount, loginByIP, resetByIP, signupByIP, verifyByIP *auth.Limiter
 }
@@ -65,6 +66,51 @@ type route struct {
 
 func (s *server) routes() []route {
 	return []route{
+		{"POST", "/api/my/courses/{id}/lessons/{lesson}/cmi5", signedIn, s.cmiUnit},
+		{"GET", "/api/my/courses/{id}/lessons/{lesson}/cmi5", signedIn, s.cmiUnit},
+		{"GET", "/api/my/courses/{id}/lessons/{lesson}/lti", signedIn, s.launchLTI},
+		{"GET", "/api/lti/authorize", signedIn, s.authorizeTool},
+		{"GET", "/api/lti/jwks", public, s.toolKeys},
+		{"GET", "/api/mobile/me", public, s.mobileUser(s.me)},
+		{"POST", "/api/mobile/courses/{id}/lessons/{lesson}/complete", public, s.mobileUser(s.syncPage)},
+		{"GET", "/api/mobile/courses/{id}/lessons/{lesson}", public, s.mobileUser(s.downloadPage)},
+		{"GET", "/api/mobile/courses/{id}", public, s.mobileUser(s.myCourse)},
+		{"GET", "/api/mobile/courses", public, s.mobileUser(s.myCourses)},
+		{"DELETE", "/api/my/device", signedIn, s.device},
+		{"POST", "/api/my/device", signedIn, s.device},
+		{"DELETE", "/api/settings/roles/{id}", needs(auth.ManageSettings), s.customRoles},
+		{"POST", "/api/settings/roles", needs(auth.ManageSettings), s.customRoles},
+		{"GET", "/api/settings/roles", needs(auth.ManageSettings), s.customRoles},
+		{"POST", "/api/my/courses/{id}/lessons/{lesson}/tutor", signedIn, s.tutor},
+		{"POST", "/api/courses/{id}/review", needs(auth.EditCourses), s.reviewCourse},
+		{"POST", "/api/courses/{id}/translate", needs(auth.EditCourses), s.translateCourse},
+		{"POST", "/api/courses/generate", needs(auth.EditCourses), s.generateCourse},
+		{"PUT", "/api/courses/{id}/meetings/{meeting}/attendance", needs(auth.EditCourses), s.attendance},
+		{"GET", "/api/courses/{id}/meetings/{meeting}/attendance", needs(auth.EditCourses), s.attendance},
+		{"DELETE", "/api/courses/{id}/meetings/{meeting}", needs(auth.EditCourses), s.meetings},
+		{"POST", "/api/courses/{id}/meetings", needs(auth.EditCourses), s.meetings},
+		{"GET", "/api/courses/{id}/meetings", needs(auth.EditCourses), s.meetings},
+		{"GET", "/api/my/meetings", signedIn, s.myMeetings},
+		{"DELETE", "/api/scim/v2/Users/{id}", public, s.bearer("directory.sync", s.directoryUser)},
+		{"PATCH", "/api/scim/v2/Users/{id}", public, s.bearer("directory.sync", s.directoryUser)},
+		{"PUT", "/api/scim/v2/Users/{id}", public, s.bearer("directory.sync", s.directoryUser)},
+		{"POST", "/api/scim/v2/Users", public, s.bearer("directory.sync", s.directoryUser)},
+		{"GET", "/api/scim/v2/Users/{id}", public, s.bearer("directory.sync", s.directoryUser)},
+		{"GET", "/api/scim/v2/Users", public, s.bearer("directory.sync", s.directoryUsers)},
+		{"GET", "/api/v1/progress", public, s.bearer("progress.read", s.courseReport)},
+		{"GET", "/api/v1/courses", public, s.bearer("courses.read", s.listCourses)},
+		{"GET", "/api/v1/users", public, s.bearer("users.read", s.listUsers)},
+		{"DELETE", "/api/settings/keys/{id}", needs(auth.ManageSettings), s.keys},
+		{"POST", "/api/settings/keys", needs(auth.ManageSettings), s.keys},
+		{"GET", "/api/settings/keys", needs(auth.ManageSettings), s.keys},
+		{"DELETE", "/api/courses/{id}/posts/{post}", signedIn, s.posts},
+		{"POST", "/api/courses/{id}/posts", signedIn, s.posts},
+		{"GET", "/api/courses/{id}/posts", signedIn, s.posts},
+		{"PUT", "/api/courses/{id}/skills", needs(auth.EditCourses), s.courseSkills},
+		{"GET", "/api/courses/{id}/skills", needs(auth.EditCourses), s.courseSkills},
+		{"PUT", "/api/settings/rankings", needs(auth.ManageSettings), s.setRankings},
+		{"GET", "/api/my/profile", signedIn, s.profile},
+		{"GET", "/api/reports/analytics", needs(auth.ViewReports), s.analytics},
 		{"POST", "/api/auth/login", public, s.login},
 		{"POST", "/api/auth/logout", public, s.logout},
 		{"POST", "/api/auth/forgot-password", public, s.forgotPassword},
@@ -133,6 +179,8 @@ func (s *server) routes() []route {
 		{"GET", "/api/files/{id}", signedIn, s.getFile},
 		{"GET", "/api/files/{id}/info", signedIn, s.getFileInfo},
 		{"GET", "/api/files/{id}/pdf", signedIn, s.getFilePDF},
+		{"GET", "/api/files/{id}/hls/{part}", signedIn, s.getFilePart},
+		{"GET", "/api/files/{id}/subtitles", signedIn, s.getSubtitles},
 
 		{"GET", "/api/courses/{id}/questions", needs(auth.EditCourses), s.listQuestions},
 		{"POST", "/api/courses/{id}/questions", needs(auth.EditCourses), s.createQuestion},
@@ -201,13 +249,15 @@ func (s *server) routes() []route {
 		{"GET", "/api/my/courses", signedIn, s.myCourses},
 		{"GET", "/api/my/courses/{id}", signedIn, s.myCourse},
 		{"GET", "/api/my/courses/{id}/lessons/{lesson}", signedIn, s.myLesson},
+		{"POST", "/api/my/courses/{id}/lessons/{lesson}/scorm", signedIn, s.launchSCORM},
 		{"POST", "/api/my/courses/{id}/lessons/{lesson}/complete", signedIn, s.completeLesson},
 	}
 }
 
 func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage files.Storage) *server {
 	s := &server{
-		cfg: cfg, pool: pool, q: store.New(pool), reports: store.New(db.FreshPlans{DBTX: pool}), jobs: client, storage: storage,
+		aiRequests: auth.NewLimiter(30, time.Hour),
+		cfg:        cfg, pool: pool, q: store.New(pool), reports: store.New(db.FreshPlans{DBTX: pool}), jobs: client, storage: storage,
 		loginByAccount: auth.NewLimiter(10, 15*time.Minute),
 		loginByIP:      auth.NewLimiter(100, 15*time.Minute),
 		resetByIP:      auth.NewLimiter(20, time.Hour),
@@ -246,7 +296,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage fil
 	// Lessons can embed any https page, and files may live on the storage service's own address.
 	origin := storage.Origin()
 	csp := "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'" +
-		"; img-src 'self' data: " + origin + "; media-src 'self' " + origin + "; connect-src 'self' " + origin + "; frame-src 'self' https: " + origin
+		"; img-src 'self' data: " + origin + "; media-src 'self' blob: " + origin + "; connect-src 'self' " + origin + "; frame-src 'self' https: " + origin + " " + cfg.SCORMURL
 	if frontend != nil {
 		site, scripts, err := newSite(frontend)
 		if err != nil {
@@ -255,7 +305,21 @@ func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage fil
 		mux.Handle("/", site)
 		csp += "; script-src 'self'" + scripts
 	}
-	return logRequests(secureHeaders(csp, s.cfg.SecureCookies(), http.NewCrossOriginProtection().Handler(mux))), nil
+
+	app := logRequests(secureHeaders(csp, s.cfg.SecureCookies(), http.NewCrossOriginProtection().Handler(mux)))
+	if cfg.SCORMURL == "" {
+		return app, nil
+	}
+	packages := s.scormSite(frontend)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if cfg.SCORMHost(r.Host) {
+			packages.ServeHTTP(w, r)
+			return
+		}
+		// Older SCORM packages use unload to submit their final bookmark.
+		w.Header().Set("Permissions-Policy", `unload=(self "`+cfg.SCORMURL+`")`)
+		app.ServeHTTP(w, r)
+	}), nil
 }
 
 func (s *server) wrap(rt route) http.Handler {
@@ -263,7 +327,7 @@ func (s *server) wrap(rt route) http.Handler {
 		switch rt.path {
 		case "/api/files/{id}/content":
 			// Limited to the announced size instead.
-		case "/api/users/import", "/api/courses/{id}/questions/import":
+		case "/api/courses/generate", "/api/users/import", "/api/courses/{id}/questions/import":
 			r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 		default:
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
@@ -276,7 +340,7 @@ func (s *server) wrap(rt route) http.Handler {
 				fail(w, r, err)
 				return
 			}
-			if p := rt.access.permission; p != "" && !auth.Role(u.Role).Can(p) {
+			if p := rt.access.permission; p != "" && !auth.Can(u, p) {
 				fail(w, r, errForbidden)
 				return
 			}
@@ -326,6 +390,7 @@ var (
 	errSurveyChanged    = apiError{http.StatusConflict, "survey_changed"}
 	errWorkChanged      = apiError{http.StatusConflict, "work_changed"}
 	errBadFile          = apiError{http.StatusBadRequest, "bad_file"}
+	errBadSubtitles     = apiError{http.StatusBadRequest, "bad_subtitles"}
 	errBadColor         = apiError{http.StatusBadRequest, "bad_color"}
 	errBadDomain        = apiError{http.StatusBadRequest, "bad_domain"}
 	errLocked           = apiError{http.StatusForbidden, "lesson_locked"}

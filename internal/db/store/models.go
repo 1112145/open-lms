@@ -21,6 +21,28 @@ type Announcement struct {
 	EndsAt    time.Time
 }
 
+type ApiKey struct {
+	ID        int64
+	OwnerID   int64
+	Name      string
+	TokenHash []byte
+	Scopes    []string
+	CreatedAt time.Time
+}
+
+type Attendance struct {
+	MeetingID int64
+	UserID    int64
+}
+
+type AuthoredCourse struct {
+	CourseID   int64
+	SourceID   *int64
+	Locale     string
+	ReviewedBy *int64
+	ReviewedAt *time.Time
+}
+
 type Branch struct {
 	ID             int64
 	Slug           string
@@ -35,6 +57,7 @@ type Branch struct {
 	SignupOpen     bool
 	SignupDomains  []string
 	SignupApproval bool
+	Leaderboard    bool
 }
 
 type Category struct {
@@ -106,6 +129,29 @@ type Course struct {
 	DueDays                *int32
 	PublishedRequires      []int64
 	PublishedDueDays       *int32
+}
+
+type CoursePost struct {
+	ID        int64
+	CourseID  int64
+	AuthorID  int64
+	LearnerID *int64
+	Body      string
+	Rating    int32
+	CreatedAt time.Time
+}
+
+type CourseSkill struct {
+	CourseID int64
+	Skill    string
+	Roles    []string
+}
+
+type CustomRole struct {
+	ID          int64
+	BranchID    int64
+	Name        string
+	Permissions []string
 }
 
 type Enrollment struct {
@@ -191,6 +237,24 @@ type LessonProgress struct {
 	CompletedAt time.Time
 }
 
+type LtiHint struct {
+	UserID    int64
+	CourseID  int64
+	LessonID  int64
+	Hint      []byte
+	ExpiresAt time.Time
+}
+
+type Meeting struct {
+	ID       int64
+	CourseID int64
+	Title    string
+	StartsAt time.Time
+	Minutes  int32
+	Provider string
+	JoinUrl  string
+}
+
 type PasswordToken struct {
 	TokenHash []byte
 	UserID    int64
@@ -258,6 +322,12 @@ type QuizAttempt struct {
 	Archived    bool
 }
 
+type Reader struct {
+	UserID      int64
+	SessionHash []byte
+	TokenHash   []byte
+}
+
 type Report struct {
 	ID           int64
 	BranchID     int64
@@ -286,6 +356,30 @@ type Rule struct {
 	CourseID   *int64
 	PathID     *int64
 	GroupID    *int64
+}
+
+type ScormAsset struct {
+	FileID   uuid.UUID
+	Path     string
+	ObjectID uuid.UUID
+}
+
+type ScormPackage struct {
+	FileID   uuid.UUID
+	Manifest []byte
+}
+
+type ScormRun struct {
+	UserID     int64
+	CourseID   int64
+	LessonID   int64
+	FileID     uuid.UUID
+	AssignedAt time.Time
+	Item       int32
+	Token      uuid.UUID
+	ExpiresAt  time.Time
+	State      []byte
+	Completed  bool
 }
 
 type Session struct {
@@ -347,4 +441,18 @@ type User struct {
 	SsoIssuer     *string
 	SsoSubject    *string
 	ToldToGradeOn pgtype.Date
+	ExternalID    *string
+	CustomRoleID  *int64
+	Grants        []string
+}
+
+type WebhookOutbox struct {
+	EventID     int64
+	BranchID    int64
+	Attempts    int32
+	AvailableAt time.Time
+}
+
+type WebhookTarget struct {
+	BranchID int64
 }

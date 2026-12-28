@@ -1,0 +1,12 @@
+dn: ou=staff,dc=example,dc=org
+objectClass: organizationalUnit
+ou: staff
+
+dn: uid=directory-user,ou=staff,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: directory-user
+cn: Lan Nguyen
+givenName: Lan
+sn: Nguyen
+mail: directory@example.org
+userPassword: test-identity-login

@@ -3,10 +3,12 @@ info:
   title: Open LMS API
   version: "0"
   description: >
-    Internal API used by the web frontend. It may change without notice until the public API
-    is released. Errors have the form {"error": "code"}.
+    Integration clients use scoped keys on /api/v1 and /api/scim/v2. Mobile reader tokens
+    only work on /api/mobile. Other routes support the web frontend and can change. Errors have the form {"error": "code"}.
 components:
   securitySchemes:
+    reader: { type: http, scheme: bearer }
+    integration: { type: http, scheme: bearer }
     session: { type: apiKey, in: cookie, name: session, description: Named __Host-session over HTTPS. }
   schemas:
     Role: { type: string, enum: [admin, instructor, learner] }
@@ -36,6 +38,7 @@ components:
         name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
         disabled: { type: boolean }
+        custom_role_id: { type: [integer, "null"] }
         invited: { type: boolean, description: True until the user chooses a password. }
         created_at: { type: string, format: date-time }
         manager: { type: [object, "null"], description: The person this user reports to., required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
@@ -49,7 +52,7 @@ components:
       properties: { id: { type: integer }, name: { type: string }, members: { type: integer } }
     Next: { type: [integer, "null"], description: Send this back to get the next page. Null on the last page. }
     Time: { type: [string, "null"], format: date-time }
-    Kind: { type: string, enum: [page, file, embed, quiz, survey, assignment] }
+    Kind: { type: string, enum: [page, file, embed, quiz, survey, assignment, scorm, lti, cmi5] }
     Question:
       type: object
       required: [type, prompt]
@@ -116,8 +119,10 @@ components:
             review: { type: [array, "null"], items: { type: object, required: [points, solution], properties: { points: { type: integer }, solution: { type: array, items: { type: string } } } } }
     Branding:
       type: object
-      required: [name, color, domain, logo, signup, sso]
+      required: [name, color, domain, logo, signup, sso, branch]
       properties:
+        ai: { type: boolean }
+        branch: { type: string }
         name: { type: string }
         color: { type: string }
         domain: { type: string, description: Links in emails point here. Empty when they use BASE_URL. }
@@ -127,7 +132,7 @@ components:
           type: [object, "null"]
           required: [domains]
           properties: { domains: { type: array, items: { type: string } } }
-        sso: { type: array, items: { type: string, enum: [google, microsoft] }, description: Where people can sign in as well. }
+        sso: { type: array, items: { type: string, enum: [google, microsoft, enterprise] }, description: Where people can sign in as well. }
     SignUp:
       type: object
       required: [open, domains, approval]
@@ -269,6 +274,8 @@ components:
         due_days: { type: [integer, "null"], description: How many days people have when the course is assigned without a due date. Null means no limit. }
         published_at: { $ref: "#/components/schemas/Time" }
         changed: { type: boolean, description: The draft has changes that learners do not see yet. }
+        needs_review: { type: boolean }
+        translations: { type: array, items: { type: object, properties: { id: { type: integer }, title: { type: string } } } }
         waiting: { $ref: "#/components/schemas/Waiting" }
         chapters:
           type: array
@@ -293,8 +300,8 @@ components:
         content_type: { type: string }
         view:
           type: string
-          enum: ["", waiting, failed, pdf]
-          description: What to show instead of the file itself, or empty. For Word and PowerPoint files this is a PDF, which is first "waiting" while it is made, and "failed" if that is not possible.
+          enum: ["", waiting, failed, pdf, hls]
+          description: What to show instead of the file itself, or empty. For Word and PowerPoint files this is a PDF, and for videos a stream in several qualities (hls). It is "waiting" while it is made, and "failed" if that is not possible.
     Lesson:
       type: object
       required: [id, title, kind, body, url, file, must_play]
@@ -313,6 +320,18 @@ components:
         assignment:
           description: Only for assignments. Learners also get what they have handed in.
           oneOf: [{ $ref: "#/components/schemas/Task" }, { $ref: "#/components/schemas/MyTask" }, { type: "null" }]
+        subtitles: { $ref: "#/components/schemas/Subtitles" }
+    Subtitles:
+      description: The texts of a video, with one file for every language.
+      type: [array, "null"]
+      maxItems: 20
+      items:
+        type: object
+        required: [language, file_id]
+        properties:
+          language: { type: string, description: "A short code, such as vi or en." }
+          file_id: { type: string, format: uuid, description: An uploaded file whose name ends in .srt or .vtt. }
+          name: { type: string, readOnly: true }
     Task:
       type: object
       required: [text, files, pass_score]
@@ -416,7 +435,7 @@ components:
     course: { name: course, in: path, required: true, schema: { type: integer } }
     path: { name: path, in: path, required: true, schema: { type: integer } }
     submission: { name: submission, in: path, required: true, schema: { type: integer } }
-    provider: { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }
+    provider: { name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft, enterprise] } }
     q: { name: q, in: query, schema: { type: string }, description: Search text. Case and diacritics do not matter. }
     before: { name: before, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
     after: { name: after, in: query, schema: { type: integer }, description: The "next" value of the previous page. }
@@ -489,6 +508,317 @@ components:
 security:
   - session: []
 paths:
+  /api/my/courses/{id}/lessons/{lesson}/cmi5:
+    post:
+      summary: Check the cmi5 registration for completion
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: Launch a cmi5 unit through CATAPULT
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      responses:
+        "303": { description: Launch redirect }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/lti:
+    get:
+      summary: Initiate login at the configured LTI tool
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      responses:
+        "303": { description: Launch redirect }
+        default: { $ref: "#/components/responses/Error" }
+  /api/lti/authorize:
+    get:
+      summary: Issue an LTI 1.3 resource link launch
+      responses:
+        "200": { description: Signed launch response, content: { text/html: { schema: { type: string } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/lti/jwks:
+    get:
+      summary: Read the public key used to sign launches
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/mobile/me:
+    get:
+      security: [{reader: []}]
+      summary: Read the account paired with this reader
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/mobile/courses/{id}/lessons/{lesson}/complete:
+    post:
+      security: [{reader: []}]
+      summary: Sync progress on an unchanged page
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [revision], properties: { revision: { type: string } } } } } }
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+  /api/mobile/courses/{id}/lessons/{lesson}:
+    get:
+      security: [{reader: []}]
+      summary: Download an open page as text
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/mobile/courses/{id}:
+    get:
+      security: [{reader: []}]
+      summary: Read course outline
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/mobile/courses:
+    get:
+      security: [{reader: []}]
+      summary: List assigned courses
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/device:
+    delete:
+      summary: Disconnect mobile reader
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Pair one mobile reader and invalidate any previous token
+      responses:
+        "201": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/roles/{id}:
+    delete:
+      summary: Revoke and delete a custom role
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/roles:
+    post:
+      summary: Create a named set of additional permissions
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, permissions: { type: array, items: { type: string } } } } } } }
+      responses:
+        "201": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: List custom roles in the branch
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/tutor:
+    post:
+      summary: Ask a question about the current published lesson
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question], properties: { question: { type: string } } } } } }
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/review:
+    post:
+      summary: Confirm instructor review of an AI draft
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/translate:
+    post:
+      summary: Create a linked translation draft in the requested locale
+      parameters: [{ in: query, name: locale, required: true, schema: { enum: [en, vi] } }, { in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "201": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/generate:
+    post:
+      summary: Create a review-only draft from a document in the requested locale
+      parameters: [{ in: query, name: locale, required: true, schema: { enum: [en, vi] } }]
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses:
+        "201": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/meetings/{meeting}/attendance:
+    put:
+      summary: Set attendance for one learner
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: meeting, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { id: { type: integer }, present: { type: boolean } } } } } }
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: Attendance roster for a live session
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: meeting, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/meetings/{meeting}:
+    delete:
+      summary: Remove the meeting from the course calendar
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: meeting, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/meetings:
+    post:
+      summary: Schedule a live session
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { title: { type: string }, provider: { enum: [link, zoom, teams] }, starts_at: { type: string, format: date-time }, minutes: { type: integer }, join_url: { type: string } } } } } }
+      responses:
+        "201": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: Course schedule and configured providers
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/meetings:
+    get:
+      summary: Live sessions in available courses
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/scim/v2/Users/{id}:
+    delete:
+      summary: DELETE scim/v2/Users/{id} with directory.sync
+      security: [{ integration: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      summary: PATCH scim/v2/Users/{id} with directory.sync
+      security: [{ integration: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: PUT scim/v2/Users/{id} with directory.sync
+      security: [{ integration: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: GET scim/v2/Users/{id} with directory.sync
+      security: [{ integration: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/scim/v2/Users:
+    post:
+      summary: POST scim/v2/Users with directory.sync
+      security: [{ integration: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "201": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: GET scim/v2/Users with directory.sync
+      security: [{ integration: [] }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/progress:
+    get:
+      summary: GET v1/progress with progress.read
+      security: [{ integration: [] }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/courses:
+    get:
+      summary: GET v1/courses with courses.read
+      security: [{ integration: [] }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/users:
+    get:
+      summary: GET v1/users with users.read
+      security: [{ integration: [] }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/keys/{id}:
+    delete:
+      summary: Revoke an integration key
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/keys:
+    post:
+      summary: Create a scoped integration key
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, scopes], properties: { name: { type: string }, scopes: { type: array, items: { type: string, enum: [users.read,courses.read,progress.read,directory.sync] } } } } } } }
+      responses:
+        "201": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: List integration keys without their secrets
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/posts/{post}:
+    delete:
+      summary: Remove your own post or moderate the course
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: post, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/posts:
+    post:
+      summary: Publish a comment or review or send a private course message
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { body: { type: string }, rating: { type: integer, minimum: 0, maximum: 5 }, learner_id: { type: [integer, 'null'] } } } } } }
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: Discussion and private conversations visible to this user
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/courses/{id}/skills:
+    put:
+      summary: Replace skill links for this course
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [skills], properties: { skills: { type: array, items: { type: object, properties: { skill: { type: string }, roles: { type: array, items: { type: string } } } } } } } } } }
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+    get:
+      summary: Skills by role for the course
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object, required: [skills], properties: { skills: { type: array, items: { type: object, properties: { skill: { type: string }, roles: { type: array, items: { type: string } } } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/rankings:
+    put:
+      summary: Show or hide points and rankings for this branch
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } } } } }
+      responses:
+        "204": { description: Success }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/profile:
+    get:
+      summary: Skills earned or suggested for this role and optional branch rankings
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/reports/analytics:
+    get:
+      summary: Branch enrollment totals and daily activity for the last 14 days
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object, properties: { assigned: { type: integer }, completed: { type: integer }, overdue: { type: integer }, days: { type: array, items: { type: object, properties: { day: { type: string, format: date }, logins: { type: integer }, completions: { type: integer } } } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
   /api/auth/login:
     post:
       summary: Sign in and receive a session cookie
@@ -625,6 +955,7 @@ paths:
                 name: { type: string, maxLength: 200 }
                 role: { $ref: "#/components/schemas/Role" }
                 locale: { $ref: "#/components/schemas/Locale" }
+                custom_role_id: { type: [integer, "null"] }
                 manager_id: { type: [integer, "null"] }
       responses:
         "201": { $ref: "#/components/responses/User" }
@@ -645,6 +976,7 @@ paths:
                 name: { type: string, maxLength: 200 }
                 role: { $ref: "#/components/schemas/Role" }
                 disabled: { type: boolean }
+                custom_role_id: { type: [integer, "null"] }
                 manager_id: { type: [integer, "null"], description: Left out to keep the current manager. }
       responses:
         "200": { $ref: "#/components/responses/User" }
@@ -960,6 +1292,7 @@ paths:
                 quiz: { $ref: "#/components/schemas/QuizSettings" }
                 survey: { $ref: "#/components/schemas/Survey" }
                 assignment: { $ref: "#/components/schemas/Task" }
+                subtitles: { $ref: "#/components/schemas/Subtitles" }
       responses:
         "200": { $ref: "#/components/responses/Lesson" }
         default: { $ref: "#/components/responses/Error" }
@@ -1154,6 +1487,23 @@ paths:
         "200": { description: The PDF. }
         "302": { description: The PDF is on the storage service. }
         default: { $ref: "#/components/responses/Error" }
+  /api/files/{id}/hls/{part}:
+    get:
+      summary: Open a part of a video that is shown in several qualities. Players start with master.m3u8, and cover.jpg is a picture of it
+      parameters:
+        - { $ref: "#/components/parameters/file" }
+        - { name: part, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The part. }
+        "302": { description: The part is on the storage service. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/files/{id}/subtitles:
+    get:
+      summary: The texts of an uploaded file with subtitles, as WebVTT
+      parameters: [{ $ref: "#/components/parameters/file" }]
+      responses:
+        "200": { description: The texts., content: { text/vtt: { schema: { type: string } } } }
+        default: { $ref: "#/components/responses/Error" }
   /api/certificate-templates:
     get:
       summary: Certificates that a course can give
@@ -1343,6 +1693,22 @@ paths:
       parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
       responses:
         "200": { $ref: "#/components/responses/Lesson" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/courses/{id}/lessons/{lesson}/scorm:
+    post:
+      summary: Launch a SCORM item on the isolated player host
+      parameters: [{ $ref: "#/components/parameters/id" }, { $ref: "#/components/parameters/lesson" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { item: { type: integer, minimum: 0, default: 0 } } }
+      responses:
+        "200":
+          description: A short-lived player URL and the titles of the available items.
+          content:
+            application/json:
+              schema: { type: object, required: [url, items], properties: { url: { type: string, format: uri }, items: { type: array, items: { type: string } } } }
         default: { $ref: "#/components/responses/Error" }
   /api/my/courses/{id}/lessons/{lesson}/complete:
     post:

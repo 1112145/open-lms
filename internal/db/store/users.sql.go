@@ -39,10 +39,53 @@ func (q *Queries) ActiveUserNames(ctx context.Context, arg ActiveUserNamesParams
 	return items, nil
 }
 
+const branchBySlug = `-- name: BranchBySlug :one
+SELECT id FROM branches WHERE slug = $1
+`
+
+func (q *Queries) BranchBySlug(ctx context.Context, slug string) (int64, error) {
+	row := q.db.QueryRow(ctx, branchBySlug, slug)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const branchForHost = `-- name: BranchForHost :one
+SELECT id FROM branches WHERE id = coalesce(
+  (SELECT id FROM branches WHERE domain <> '' AND domain = $1::text),
+  (SELECT id FROM branches WHERE slug = 'main'))
+`
+
+// BASE_URL and unassigned aliases continue to serve the main branch.
+func (q *Queries) BranchForHost(ctx context.Context, host string) (int64, error) {
+	row := q.db.QueryRow(ctx, branchForHost, host)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createBranch = `-- name: CreateBranch :one
+INSERT INTO branches (slug, name, display_name, domain)
+VALUES ($1, $2, $2, $3) RETURNING id
+`
+
+type CreateBranchParams struct {
+	Slug   string
+	Name   string
+	Domain string
+}
+
+func (q *Queries) CreateBranch(ctx context.Context, arg CreateBranchParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createBranch, arg.Slug, arg.Name, arg.Domain)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (branch_id, email, name, role, locale, password_hash, manager_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on
+RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on, external_id, custom_role_id, grants
 `
 
 type CreateUserParams struct {
@@ -81,22 +124,31 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.SsoIssuer,
 		&i.SsoSubject,
 		&i.ToldToGradeOn,
+		&i.ExternalID,
+		&i.CustomRoleID,
+		&i.Grants,
 	)
 	return i, err
 }
 
 const linkSSO = `-- name: LinkSSO :one
-UPDATE users SET sso_issuer = $1, sso_subject = $2 WHERE email = $3 RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on
+UPDATE users SET sso_issuer = $1, sso_subject = $2 WHERE email = $3 AND branch_id = $4 RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on, external_id, custom_role_id, grants
 `
 
 type LinkSSOParams struct {
-	Issuer  *string
-	Subject *string
-	Email   string
+	Issuer   *string
+	Subject  *string
+	Email    string
+	BranchID int64
 }
 
 func (q *Queries) LinkSSO(ctx context.Context, arg LinkSSOParams) (User, error) {
-	row := q.db.QueryRow(ctx, linkSSO, arg.Issuer, arg.Subject, arg.Email)
+	row := q.db.QueryRow(ctx, linkSSO,
+		arg.Issuer,
+		arg.Subject,
+		arg.Email,
+		arg.BranchID,
+	)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -113,12 +165,15 @@ func (q *Queries) LinkSSO(ctx context.Context, arg LinkSSOParams) (User, error) 
 		&i.SsoIssuer,
 		&i.SsoSubject,
 		&i.ToldToGradeOn,
+		&i.ExternalID,
+		&i.CustomRoleID,
+		&i.Grants,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject, u.told_to_grade_on, coalesce(m.name, '') AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id
+SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject, u.told_to_grade_on, u.external_id, u.custom_role_id, u.grants, coalesce(m.name, '') AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id
 WHERE u.branch_id = $1 AND u.id > $2 ORDER BY u.id LIMIT $3
 `
 
@@ -157,6 +212,9 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.User.SsoIssuer,
 			&i.User.SsoSubject,
 			&i.User.ToldToGradeOn,
+			&i.User.ExternalID,
+			&i.User.CustomRoleID,
+			&i.User.Grants,
 			&i.ManagerName,
 		); err != nil {
 			return nil, err
@@ -209,7 +267,7 @@ func (q *Queries) MainBranchID(ctx context.Context) (int64, error) {
 }
 
 const searchUsers = `-- name: SearchUsers :many
-SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject, u.told_to_grade_on, coalesce(m.name, '') AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id
+SELECT u.id, u.branch_id, u.email, u.name, u.password_hash, u.role, u.locale, u.disabled_at, u.created_at, u.search, u.manager_id, u.sso_issuer, u.sso_subject, u.told_to_grade_on, u.external_id, u.custom_role_id, u.grants, coalesce(m.name, '') AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id
 WHERE u.branch_id = $1 AND u.search LIKE '%' || search_text($2::text) || '%' AND u.id > $3
 ORDER BY u.id LIMIT $4
 `
@@ -255,6 +313,9 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Sea
 			&i.User.SsoIssuer,
 			&i.User.SsoSubject,
 			&i.User.ToldToGradeOn,
+			&i.User.ExternalID,
+			&i.User.CustomRoleID,
+			&i.User.Grants,
 			&i.ManagerName,
 		); err != nil {
 			return nil, err
@@ -299,7 +360,7 @@ const updateUser = `-- name: UpdateUser :one
 UPDATE users SET name = $1, role = $2, manager_id = $3,
   disabled_at = CASE WHEN $4::boolean THEN coalesce(disabled_at, now()) END
 WHERE id = $5 AND branch_id = $6
-RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on
+RETURNING id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on, external_id, custom_role_id, grants
 `
 
 type UpdateUserParams struct {
@@ -336,12 +397,15 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.SsoIssuer,
 		&i.SsoSubject,
 		&i.ToldToGradeOn,
+		&i.ExternalID,
+		&i.CustomRoleID,
+		&i.Grants,
 	)
 	return i, err
 }
 
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on FROM users WHERE email = $1
+SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on, external_id, custom_role_id, grants FROM users WHERE email = $1
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -362,12 +426,15 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.SsoIssuer,
 		&i.SsoSubject,
 		&i.ToldToGradeOn,
+		&i.ExternalID,
+		&i.CustomRoleID,
+		&i.Grants,
 	)
 	return i, err
 }
 
 const userBySSO = `-- name: UserBySSO :one
-SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on FROM users WHERE sso_issuer = $1 AND sso_subject = $2
+SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on, external_id, custom_role_id, grants FROM users WHERE sso_issuer = $1 AND sso_subject = $2
 `
 
 type UserBySSOParams struct {
@@ -393,12 +460,15 @@ func (q *Queries) UserBySSO(ctx context.Context, arg UserBySSOParams) (User, err
 		&i.SsoIssuer,
 		&i.SsoSubject,
 		&i.ToldToGradeOn,
+		&i.ExternalID,
+		&i.CustomRoleID,
+		&i.Grants,
 	)
 	return i, err
 }
 
 const userInBranch = `-- name: UserInBranch :one
-SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on FROM users WHERE id = $1 AND branch_id = $2
+SELECT id, branch_id, email, name, password_hash, role, locale, disabled_at, created_at, search, manager_id, sso_issuer, sso_subject, told_to_grade_on, external_id, custom_role_id, grants FROM users WHERE id = $1 AND branch_id = $2
 `
 
 type UserInBranchParams struct {
@@ -424,6 +494,9 @@ func (q *Queries) UserInBranch(ctx context.Context, arg UserInBranchParams) (Use
 		&i.SsoIssuer,
 		&i.SsoSubject,
 		&i.ToldToGradeOn,
+		&i.ExternalID,
+		&i.CustomRoleID,
+		&i.Grants,
 	)
 	return i, err
 }

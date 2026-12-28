@@ -103,13 +103,25 @@ SELECT display_name, color, logo_id, domain FROM branches WHERE id = @id;
 -- name: Domain :one
 SELECT domain FROM branches WHERE id = @id;
 
--- name: MainBranding :one
--- The sign-in page has no user yet, so it shows the main branch.
-SELECT b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
-LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.slug = 'main';
+-- name: SiteBranding :one
+SELECT b.slug, b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
+LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.id = @id;
 
 -- name: SetBranding :exec
 UPDATE branches SET display_name = @display_name, color = @color, logo_id = sqlc.narg('logo_id'), domain = @domain WHERE id = @id;
 
--- name: MainLogo :one
-SELECT f.* FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.slug = 'main' AND f.ready;
+-- name: SiteLogo :one
+SELECT f.* FROM branches b JOIN files f ON f.id = b.logo_id WHERE b.id = @id AND f.ready;
+
+-- name: AnalyticsTotals :one
+SELECT count(*)::int AS assigned, count(e.completed_at)::int AS completed,
+       count(*) FILTER (WHERE e.completed_at IS NULL AND e.due_at < now() AND NOT e.handed_in)::int AS overdue
+FROM courses c JOIN enrollments e ON e.course_id = c.id
+WHERE c.branch_id = @branch_id AND c.published_at IS NOT NULL;
+
+-- name: AnalyticsDays :many
+SELECT to_char(created_at AT TIME ZONE @zone::text, 'YYYY-MM-DD')::text AS day,
+       count(*) FILTER (WHERE action = 'user.signed_in')::int AS logins,
+       count(*) FILTER (WHERE action = 'course.completed')::int AS completions
+FROM events WHERE branch_id = @branch_id AND created_at >= @since::timestamptz
+GROUP BY 1 ORDER BY 1;

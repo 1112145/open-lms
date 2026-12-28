@@ -167,3 +167,35 @@ func (s *server) sendReport(w http.ResponseWriter, r *http.Request, u store.User
 func (s *server) reader(u store.User) report.Reader {
 	return report.Reader{Locale: u.Locale, Location: s.cfg.Location}
 }
+
+// analytics uses the installation's calendar so the last day includes today,
+// including on days when the local clock changes.
+func (s *server) analytics(w http.ResponseWriter, r *http.Request, u store.User) error {
+	ctx := r.Context()
+	totals, err := s.q.AnalyticsTotals(ctx, u.BranchID)
+	if err != nil {
+		return err
+	}
+	today := time.Now().In(s.cfg.Location)
+	start := time.Date(today.Year(), today.Month(), today.Day()-13, 0, 0, 0, 0, today.Location())
+	rows, err := s.q.AnalyticsDays(ctx, store.AnalyticsDaysParams{Zone: today.Location().String(), Since: start, BranchID: u.BranchID})
+	if err != nil {
+		return err
+	}
+	type point struct {
+		Day         string `json:"day"`
+		Logins      int32  `json:"logins"`
+		Completions int32  `json:"completions"`
+	}
+	byDate := map[string]point{}
+	for _, row := range rows {
+		byDate[row.Day] = point(row)
+	}
+	days := make([]point, 14)
+	for i := range days {
+		d := start.AddDate(0, 0, i).Format(time.DateOnly)
+		days[i] = byDate[d]
+		days[i].Day = d
+	}
+	return reply(w, 200, map[string]any{"assigned": totals.Assigned, "completed": totals.Completed, "overdue": totals.Overdue, "days": days})
+}

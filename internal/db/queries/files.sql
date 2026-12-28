@@ -22,6 +22,7 @@ SELECT * FROM files WHERE id = @id AND view = 'waiting' AND ready;
 -- name: WaitingFiles :many
 -- Files that pages cannot show yet. What learners upload counts once it has been handed in.
 SELECT * FROM files WHERE view = 'waiting' AND ready AND (course_id IS NULL OR submission_id IS NOT NULL)
+  AND CASE WHEN content_type LIKE 'video/%' THEN @videos::boolean ELSE @documents::boolean END
 ORDER BY created_at LIMIT 1000;
 
 -- name: CountUnusedFiles :one

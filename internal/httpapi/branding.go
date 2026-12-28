@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"math"
 	"net/http"
 	"regexp"
@@ -9,17 +10,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/1112145/open-lms/internal/db/store"
 )
 
 // getBranding also tells the sign-in page how people can sign in and create an account.
 func (s *server) getBranding(w http.ResponseWriter, r *http.Request, _ store.User) error {
-	b, err := s.q.MainBranding(r.Context())
+	b, err := s.siteBranding(r)
 	if err != nil {
 		return err
 	}
-	v := map[string]any{"name": b.DisplayName, "color": b.Color, "domain": b.Domain, "logo": nil, "signup": nil}
+	v := map[string]any{"scorm": s.cfg.SCORMURL != "", "cmi5": b.Slug == "main" && s.cfg.Catapult.URL != "", "lti": b.Slug == "main" && s.cfg.LTI.Key != nil, "ai": s.cfg.AIURL != "" && b.Slug == s.cfg.AIBranch, "branch": b.Slug, "name": b.DisplayName, "color": b.Color, "domain": b.Domain, "logo": nil, "signup": nil}
 	providers := []string{}
 	for _, p := range s.sso {
 		providers = append(providers, p.ID)
@@ -37,7 +39,11 @@ func (s *server) getBranding(w http.ResponseWriter, r *http.Request, _ store.Use
 
 // getLogo is public, because the sign-in page shows it.
 func (s *server) getLogo(w http.ResponseWriter, r *http.Request, _ store.User) error {
-	f, err := s.q.MainLogo(r.Context())
+	branch, err := s.q.BranchForHost(r.Context(), requestHost(r))
+	if err != nil {
+		return err
+	}
+	f, err := s.q.SiteLogo(r.Context(), branch)
 	if err != nil {
 		return err
 	}
@@ -100,8 +106,18 @@ func (s *server) setBranding(w http.ResponseWriter, r *http.Request, u store.Use
 		if in.Domain != nil {
 			domain = strings.ToLower(strings.TrimSpace(*in.Domain))
 		}
-		if domain != "" && (len(domain) > 253 || !domainName.MatchString(domain)) {
+		if domain != "" && (!ValidBranchDomain(domain) || s.cfg.SCORMHost(domain)) {
 			return errBadDomain
+		}
+		if domain != before.Domain {
+			// A branch administrator cannot claim an alias of another branch.
+			main, err := q.MainBranchID(r.Context())
+			if err != nil {
+				return err
+			}
+			if main != u.BranchID {
+				return errBadDomain
+			}
 		}
 		switch {
 		case in.LogoID != nil:
@@ -118,6 +134,10 @@ func (s *server) setBranding(w http.ResponseWriter, r *http.Request, u store.Use
 		}
 		after := store.SetBrandingParams{ID: u.BranchID, DisplayName: name, Color: color, LogoID: logo, Domain: domain}
 		if err := q.SetBranding(r.Context(), after); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.ConstraintName == "branches_domain" {
+				return errBadDomain
+			}
 			return err
 		}
 		return logEvent(r.Context(), q, u, "branding.changed", name, brandingChanges(before, after))
@@ -144,4 +164,19 @@ func brandingChanges(before store.BrandingRow, after store.SetBrandingParams) de
 		d["logo"] = after.LogoID != nil
 	}
 	return d
+}
+
+// ValidBranchDomain is also used by the server operator when provisioning a branch.
+func ValidBranchDomain(domain string) bool {
+	return len(domain) <= 253 && domainName.MatchString(domain)
+}
+
+func requestHost(r *http.Request) string { return strings.ToLower(r.Host) }
+
+func (s *server) siteBranding(r *http.Request) (store.SiteBrandingRow, error) {
+	id, err := s.q.BranchForHost(r.Context(), requestHost(r))
+	if err != nil {
+		return store.SiteBrandingRow{}, err
+	}
+	return s.q.SiteBranding(r.Context(), id)
 }

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/files"
 	"github.com/1112145/open-lms/internal/jobs"
+	"github.com/1112145/open-lms/internal/subtitle"
 )
 
 type fileInfo struct {
@@ -25,7 +27,7 @@ type fileInfo struct {
 func (s *server) fileInfo(f store.File) fileInfo {
 	out := fileInfo{ID: f.ID, Name: f.Name, ContentType: f.ContentType}
 	// Without a converter there is nothing to wait for.
-	if f.View != nil && (*f.View != files.Waiting || s.cfg.OfficeURL != "") {
+	if _, converter := files.Converter(s.cfg, f); f.View != nil && (*f.View != files.Waiting || converter != "") {
 		out.View = *f.View
 	}
 	return out
@@ -55,7 +57,7 @@ func (s *server) announceFile(w http.ResponseWriter, r *http.Request, u store.Us
 		return errTooLarge
 	}
 	f, err := s.q.CreateFile(r.Context(), store.CreateFileParams{BranchID: u.BranchID, UploadedBy: u.ID,
-		Name: name, ContentType: strings.ToLower(in.ContentType), Size: in.Size, CourseID: course})
+		Name: name, ContentType: files.ContentType(name, in.ContentType), Size: in.Size, CourseID: course})
 	if err != nil {
 		return err
 	}
@@ -126,8 +128,14 @@ func (s *server) finishFile(w http.ResponseWriter, r *http.Request, u store.User
 	if err != nil || size != f.Size {
 		return errors.Join(errUploadFailed, err)
 	}
+	if f.CourseID == nil && subtitle.Is(f.Name) {
+		// Authors find out at once whether they have chosen the right file.
+		if _, err := s.subtitles(r, f); err != nil {
+			return err
+		}
+	}
 	var view *string
-	if files.IsDocument(f.Name) {
+	if files.NeedsView(f) {
 		view = new(files.Waiting)
 	}
 	err = s.tx(r, func(q *store.Queries, tx pgx.Tx) error {
@@ -190,9 +198,37 @@ func (s *server) getFilePDF(w http.ResponseWriter, r *http.Request, u store.User
 	return s.serveFile(w, r, files.AsPDF(f))
 }
 
+// getFilePart returns a part of a video that can be played in several qualities.
+func (s *server) getFilePart(w http.ResponseWriter, r *http.Request, u store.User) error {
+	f, err := s.readableFile(r, u)
+	if err != nil {
+		return err
+	}
+	part, ok := files.Part(f, r.PathValue("part"))
+	if !ok || f.View == nil || *f.View != files.HLS {
+		return errNotFound
+	}
+	if !strings.HasSuffix(part.Name, ".m3u8") {
+		return s.serveFile(w, r, part)
+	}
+	// The addresses in a list are relative to its own, so it cannot come from the storage service.
+	list, err := s.storage.Open(r.Context(), part.ID)
+	if err != nil {
+		return err
+	}
+	defer list.Close()
+	w.Header().Set("Content-Type", part.ContentType)
+	w.Header().Set("Cache-Control", fileCache)
+	_, err = io.Copy(w, list)
+	return err
+}
+
+// The contents of a file never change.
+const fileCache = "private, max-age=86400"
+
 func (s *server) serveFile(w http.ResponseWriter, r *http.Request, f store.File) error {
 	h := w.Header()
-	h.Set("Cache-Control", "private, max-age=86400")
+	h.Set("Cache-Control", fileCache)
 	// Lets our own pages show PDF files, and stops a file from running anything.
 	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; object-src 'self'")
 	// Large files may take longer than ordinary answers.

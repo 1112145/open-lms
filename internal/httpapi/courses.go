@@ -59,8 +59,7 @@ func search(r *http.Request) string {
 
 // mayEdit also decides who can see the work and the results of the learners.
 func mayEdit(u store.User, c store.Course) bool {
-	role := auth.Role(u.Role)
-	return role.Can(auth.EditAnyCourses) || role.Can(auth.EditCourses) && c.OwnerID == u.ID
+	return auth.Can(u, auth.EditAnyCourses) || auth.Can(u, auth.EditCourses) && c.OwnerID == u.ID
 }
 
 // editable returns the course in the path if this user may change it. To everyone else it does
@@ -94,7 +93,7 @@ func (s *server) listCourses(w http.ResponseWriter, r *http.Request, u store.Use
 		return err
 	}
 	var owner *int64
-	if !auth.Role(u.Role).Can(auth.EditAnyCourses) {
+	if !auth.Can(u, auth.EditAnyCourses) {
 		owner = &u.ID
 	}
 	var rows []store.ListCoursesRow
@@ -176,10 +175,10 @@ func (s *server) getCourse(w http.ResponseWriter, r *http.Request, u store.User)
 	if err != nil {
 		return err
 	}
-	return s.replyCourse(w, r, c)
+	return s.replyCourse(w, r, c, u)
 }
 
-func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Course) error {
+func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Course, u store.User) error {
 	chapters, err := s.q.ListChapters(r.Context(), c.ID)
 	if err != nil {
 		return err
@@ -192,12 +191,22 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 	if err != nil {
 		return err
 	}
+	review, err := s.q.NeedsReview(r.Context(), c.ID)
+	if err != nil {
+		return err
+	}
+	linked, err := s.q.Translations(r.Context(), store.TranslationsParams{CourseID: c.ID, BranchID: u.BranchID, Viewer: u.ID, AllCourses: auth.Can(u, auth.EditAnyCourses)})
+	if err != nil {
+		return err
+	}
 	out := struct {
-		ID          int64  `json:"id"`
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		Category    string `json:"category"`
-		Ordered     bool   `json:"ordered"`
+		NeedsReview  bool        `json:"needs_review"`
+		Translations []courseRef `json:"translations"`
+		ID           int64       `json:"id"`
+		Title        string      `json:"title"`
+		Description  string      `json:"description"`
+		Category     string      `json:"category"`
+		Ordered      bool        `json:"ordered"`
 		// CertificateID is the template of the certificate, which is valid for ValidMonths or
 		// does not expire. The course is assigned again ReassignDays before that, or never.
 		CertificateID *int64 `json:"certificate_id"`
@@ -213,8 +222,11 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		// Waiting is how much work there is to grade.
 		Waiting  int32         `json:"waiting"`
 		Chapters []chapterItem `json:"chapters"`
-	}{c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, []courseRef{}, c.DueDays,
+	}{review, []courseRef{}, c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, []courseRef{}, c.DueDays,
 		c.PublishedAt, c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), waiting[c.ID], []chapterItem{}}
+	for _, row := range linked {
+		out.Translations = append(out.Translations, courseRef{row.ID, row.Title})
+	}
 	if len(c.Requires) > 0 {
 		rows, err := s.q.CourseTitles(r.Context(), c.Requires)
 		if err != nil {
@@ -256,7 +268,7 @@ func usable(ctx context.Context, q *store.Queries, u store.User, ids, before []i
 		if slices.Contains(before, c.ID) {
 			continue
 		}
-		if c.OwnerID != u.ID && !auth.Role(u.Role).Can(auth.EditAnyCourses) {
+		if c.OwnerID != u.ID && !auth.Can(u, auth.EditAnyCourses) {
 			return errNotFound
 		}
 		if c.PublishedAt == nil {
@@ -497,6 +509,11 @@ func (s *server) publishCourse(w http.ResponseWriter, r *http.Request, u store.U
 		if err != nil {
 			return err
 		}
+		if review, err := q.NeedsReview(ctx, c.ID); err != nil {
+			return err
+		} else if review {
+			return errReview
+		}
 		incomplete, err := q.IncompleteLessons(ctx, c.ID)
 		if err != nil {
 			return err
@@ -562,8 +579,17 @@ func (s *server) createLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	title, ok := cleanName(in.Title)
-	if !ok || !slices.Contains([]string{"page", "file", "embed", "quiz", "survey", "assignment"}, in.Kind) {
+	if !ok || !slices.Contains([]string{"page", "file", "embed", "quiz", "survey", "assignment", "scorm", "lti", "cmi5"}, in.Kind) {
 		return errInvalid
+	}
+	if in.Kind == "cmi5" || in.Kind == "lti" {
+		main, err := s.q.MainBranchID(r.Context())
+		if err != nil {
+			return err
+		}
+		if main != u.BranchID || in.Kind == "cmi5" && s.cfg.Catapult.URL == "" || in.Kind == "lti" && s.cfg.LTI.Key == nil {
+			return errInvalid
+		}
 	}
 	var id int64
 	err = s.changeCourse(r, c.ID, func(q *store.Queries) error {
@@ -612,9 +638,12 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		Quiz       *quiz.Settings   `json:"quiz"`
 		Survey     *survey.Settings `json:"survey"`
 		Assignment *task            `json:"assignment"`
+		recording
 	}{ID: l.ID, Title: l.Title, Kind: l.Kind, Body: l.Body, URL: l.Url, MustPlay: l.MustPlay}
 	var settings any
 	switch l.Kind {
+	case "file":
+		settings = &out.recording
 	case "assignment":
 		t, err := readTask(l.Settings)
 		if err != nil {
@@ -662,6 +691,7 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		Quiz       *quiz.Settings
 		Survey     *survey.Settings
 		Assignment *task
+		recording
 	}](r)
 	if err != nil {
 		return err
@@ -677,6 +707,11 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 	update := store.UpdateLessonParams{ID: l.ID, CourseID: c.ID, Title: title, Body: content.CleanHTML(in.Body)}
 	var settings []byte
 	switch {
+	case l.Kind == "cmi5":
+		if !unitID(in.URL) {
+			return errInvalid
+		}
+		update.Url = in.URL
 	case l.Kind == "embed" && in.URL != "":
 		domain, err := s.q.Domain(r.Context(), u.BranchID)
 		if err != nil {
@@ -705,7 +740,7 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		if settings, err = json.Marshal(in.Assignment); err != nil {
 			return err
 		}
-	case l.Kind == "file" && in.FileID != nil:
+	case (l.Kind == "file" || l.Kind == "scorm") && in.FileID != nil:
 		f, err := s.q.FileInBranch(r.Context(), store.FileInBranchParams{ID: *in.FileID, BranchID: u.BranchID})
 		if err != nil {
 			return err
@@ -714,7 +749,21 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 			return errInvalid
 		}
 		update.FileID = &f.ID
+		if l.Kind == "scorm" {
+			if err := s.importSCORM(r, f); err != nil {
+				return err
+			}
+			break
+		}
 		update.MustPlay = in.MustPlay && (strings.HasPrefix(f.ContentType, "video/") || strings.HasPrefix(f.ContentType, "audio/"))
+		if in.Subtitles != nil {
+			if err := s.checkSubtitles(r, u, in.Subtitles); err != nil {
+				return err
+			}
+			if settings, err = json.Marshal(in.recording); err != nil {
+				return err
+			}
+		}
 	}
 	err = s.changeCourse(r, c.ID, func(q *store.Queries) error {
 		n, err := q.UpdateLesson(r.Context(), update)
@@ -727,7 +776,7 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		switch {
 		case l.Kind == "quiz" && in.Quiz != nil:
 			return saveQuiz(r.Context(), q, c.ID, l.ID, *in.Quiz)
-		case settings != nil:
+		case settings != nil || (l.Kind == "file" && !equal(l.FileID, update.FileID)):
 			return q.SetLessonSettings(r.Context(), store.SetLessonSettingsParams{ID: l.ID, CourseID: c.ID, Settings: settings})
 		}
 		return nil

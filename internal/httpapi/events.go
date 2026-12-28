@@ -20,7 +20,10 @@ func (s *server) tx(r *http.Request, work func(q *store.Queries, tx pgx.Tx) erro
 // change is a transaction in which people may receive or complete courses. The work can run
 // again from the start, so it must not add to variables outside of it.
 func (s *server) change(r *http.Request, work func(q *store.Queries, c *enroll.Changes) error) error {
-	return enroll.Run(r.Context(), s.pool, s.jobs, s.cfg.Location, func(c *enroll.Changes) error { return work(c.Q, c) })
+	return enroll.Run(r.Context(), s.pool, s.jobs, s.cfg.Location, func(c *enroll.Changes) error {
+		c.TrackCompletions = s.cfg.XAPIURL != ""
+		return work(c.Q, c)
+	})
 }
 
 type details map[string]any

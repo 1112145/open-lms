@@ -19,6 +19,40 @@ x-app: &app
     TIME_ZONE: ${TIME_ZONE:-UTC}
     MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-2048}
     OFFICE_URL: ${OFFICE_URL:-}
+    WEBHOOK_URL: ${WEBHOOK_URL:-}
+    WEBHOOK_BRANCH: ${WEBHOOK_BRANCH:-main}
+    WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+    MEETING_BRANCH: ${MEETING_BRANCH:-}
+    ZOOM_ACCOUNT_ID: ${ZOOM_ACCOUNT_ID:-}
+    ZOOM_CLIENT_ID: ${ZOOM_CLIENT_ID:-}
+    ZOOM_CLIENT_SECRET: ${ZOOM_CLIENT_SECRET:-}
+    ZOOM_HOST_ID: ${ZOOM_HOST_ID:-}
+    TEAMS_ACCOUNT_ID: ${TEAMS_ACCOUNT_ID:-}
+    TEAMS_CLIENT_ID: ${TEAMS_CLIENT_ID:-}
+    TEAMS_CLIENT_SECRET: ${TEAMS_CLIENT_SECRET:-}
+    TEAMS_HOST_ID: ${TEAMS_HOST_ID:-}
+    AI_URL: ${AI_URL:-}
+    AI_KEY: ${AI_KEY:-}
+    AI_MODEL: ${AI_MODEL:-}
+    AI_BRANCH: ${AI_BRANCH:-}
+    ENTERPRISE_ISSUER: ${ENTERPRISE_ISSUER:-}
+    ENTERPRISE_CLIENT_ID: ${ENTERPRISE_CLIENT_ID:-}
+    ENTERPRISE_CLIENT_SECRET: ${ENTERPRISE_CLIENT_SECRET:-}
+    XAPI_URL: ${XAPI_URL:-}
+    XAPI_USER: ${XAPI_USER:-}
+    XAPI_PASSWORD: ${XAPI_PASSWORD:-}
+    CMI5_URL: ${CMI5_URL:-}
+    CMI5_KEY: ${CMI5_KEY:-}
+    CMI5_SECRET: ${CMI5_SECRET:-}
+    CMI5_TENANT: ${CMI5_TENANT:-}
+    LTI_LOGIN_URL: ${LTI_LOGIN_URL:-}
+    LTI_TARGET_URL: ${LTI_TARGET_URL:-}
+    LTI_REDIRECT_URL: ${LTI_REDIRECT_URL:-}
+    LTI_CLIENT_ID: ${LTI_CLIENT_ID:-}
+    LTI_DEPLOYMENT_ID: ${LTI_DEPLOYMENT_ID:-}
+    LTI_PRIVATE_KEY: ${LTI_PRIVATE_KEY:-}
+    SCORM_URL: ${SCORM_URL:-}
+    VIDEO_URL: ${VIDEO_URL:-}
     S3_ENDPOINT: ${S3_ENDPOINT:-}
     S3_REGION: ${S3_REGION:-}
     S3_BUCKET: ${S3_BUCKET:-}
@@ -42,11 +76,12 @@ services:
   worker:
     <<: *app
     command: worker
-    networks: [default, office]
+    networks: [default, converters]
     depends_on:
       migrate: { condition: service_completed_successfully }
-      # Only there with COMPOSE_PROFILES=office.
+      # Only there if they are in COMPOSE_PROFILES.
       office: { condition: service_started, required: false }
+      video: { condition: service_started, required: false }
 
   migrate:
     <<: *app
@@ -55,18 +90,30 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
-  # Makes PDFs of Word and PowerPoint files. Those come from many people, so the program that opens
-  # them can reach neither the internet nor the database.
+  # The converters open files that come from many people, so they can reach neither the internet nor
+  # the database. This one makes PDFs of Word and PowerPoint files.
   office:
     image: gotenberg/gotenberg:9-libreoffice
     profiles: [office]
     environment:
       API_TIMEOUT: 5m
       LIBREOFFICE_IDLE_SHUTDOWN_TIMEOUT: 10m
-    networks: [office]
+    networks: [converters]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 1g
+    restart: unless-stopped
+
+  # Makes versions of videos for slower connections. It only gets the processor time that the other
+  # programs leave over.
+  video:
+    image: ${IMAGE:-ghcr.io/1112145/open-lms:latest}-video
+    profiles: [video]
+    networks: [converters]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpu_shares: 128
+    mem_limit: 2g
     restart: unless-stopped
 
   db:
@@ -81,7 +128,7 @@ services:
       retries: 30
 
 networks:
-  office:
+  converters:
     internal: true
 
 volumes:

@@ -37,7 +37,7 @@ func (q *Queries) ActiveAdmins(ctx context.Context, branchID int64) ([]int64, er
 const addConfirmedSignup = `-- name: AddConfirmedSignup :execrows
 INSERT INTO signups (branch_id, email, name, locale, confirmed_at) VALUES ($1, $2, $3, $4, now())
 ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale, confirmed_at = now(), token_hash = NULL
-WHERE signups.confirmed_at IS NULL
+WHERE signups.confirmed_at IS NULL AND signups.branch_id = excluded.branch_id
 `
 
 type AddConfirmedSignupParams struct {
@@ -179,7 +179,7 @@ func (q *Queries) SetSignupToken(ctx context.Context, arg SetSignupTokenParams) 
 
 const signUp = `-- name: SignUp :exec
 INSERT INTO signups (branch_id, email, name, locale) VALUES ($1, $2, $3, $4)
-ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale WHERE signups.confirmed_at IS NULL
+ON CONFLICT (email) DO UPDATE SET name = excluded.name, locale = excluded.locale WHERE signups.confirmed_at IS NULL AND signups.branch_id = excluded.branch_id
 `
 
 type SignUpParams struct {
@@ -245,11 +245,16 @@ func (q *Queries) TakeSignup(ctx context.Context, arg TakeSignupParams) (Signup,
 }
 
 const waitingPassword = `-- name: WaitingPassword :one
-SELECT password_hash FROM signups WHERE email = $1 AND confirmed_at IS NOT NULL
+SELECT password_hash FROM signups WHERE email = $1 AND branch_id = $2 AND confirmed_at IS NOT NULL
 `
 
-func (q *Queries) WaitingPassword(ctx context.Context, email string) (*string, error) {
-	row := q.db.QueryRow(ctx, waitingPassword, email)
+type WaitingPasswordParams struct {
+	Email    string
+	BranchID int64
+}
+
+func (q *Queries) WaitingPassword(ctx context.Context, arg WaitingPasswordParams) (*string, error) {
+	row := q.db.QueryRow(ctx, waitingPassword, arg.Email, arg.BranchID)
 	var password_hash *string
 	err := row.Scan(&password_hash)
 	return password_hash, err

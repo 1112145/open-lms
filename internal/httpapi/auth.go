@@ -30,7 +30,7 @@ func (s *server) currentUser(r *http.Request) (store.User, error) {
 	if err != nil {
 		return store.User{}, errUnauthorized
 	}
-	row, err := s.q.UserBySession(r.Context(), auth.HashToken(c.Value))
+	row, err := s.q.UserBySession(r.Context(), store.UserBySessionParams{TokenHash: auth.HashToken(c.Value), Host: requestHost(r)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.User{}, errUnauthorized
 	}
@@ -51,10 +51,14 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ store.User) err
 	if !s.loginByAccount.Allow(account) || !s.loginByIP.Allow(ip) {
 		return errRateLimited
 	}
+	branch, err := s.q.BranchForHost(r.Context(), requestHost(r))
+	if err != nil {
+		return err
+	}
 	u, err := s.q.UserByEmail(r.Context(), email)
 	password, waiting := u.PasswordHash, false
 	if errors.Is(err, pgx.ErrNoRows) {
-		password, err = s.q.WaitingPassword(r.Context(), email)
+		password, err = s.q.WaitingPassword(r.Context(), store.WaitingPasswordParams{Email: email, BranchID: branch})
 		waiting = err == nil
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -67,7 +71,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ store.User) err
 	if match && waiting {
 		return errSignupWaiting
 	}
-	if !match || u.DisabledAt != nil {
+	if !match || u.DisabledAt != nil || u.BranchID != branch {
 		s.loginByAccount.Add(account)
 		s.loginByIP.Add(ip)
 		return errBadLogin
@@ -138,8 +142,12 @@ func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.Use
 	}
 	waiting := false
 	token := auth.HashToken(in.Token)
+	branch, err := s.q.BranchForHost(r.Context(), requestHost(r))
+	if err != nil {
+		return err
+	}
 	err = s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
-		id, err := q.UsePasswordToken(r.Context(), token)
+		id, err := q.UsePasswordToken(r.Context(), store.UsePasswordTokenParams{TokenHash: token, BranchID: branch})
 		if err != nil {
 			return err
 		}
@@ -155,7 +163,7 @@ func (s *server) setPassword(w http.ResponseWriter, r *http.Request, _ store.Use
 		)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		waiting, err = s.confirmSignup(r, token, in.Password)
+		waiting, err = s.confirmSignup(r, token, in.Password, branch)
 	}
 	if err != nil {
 		return err
@@ -178,7 +186,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, u store.User) error 
 		// HasTeam is true when others report to this user.
 		HasTeam         bool `json:"has_team"`
 		HasCertificates bool `json:"has_certificates"`
-	}{u.ID, u.Email, u.Name, u.Role, u.Locale, auth.Role(u.Role).Permissions(), more.HasTeam, more.HasCertificates})
+	}{u.ID, u.Email, u.Name, u.Role, u.Locale, auth.Permissions(u), more.HasTeam, more.HasCertificates})
 }
 
 func validLocale(l string) bool { return l == "en" || l == "vi" }

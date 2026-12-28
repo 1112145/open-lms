@@ -13,6 +13,8 @@
       { href: '/settings/reminders', label: t('reminders') },
       { href: '/settings/automation', label: t('automation') },
       { href: '/settings/certificates', label: t('certificates') },
+      { href: '/settings/roles', label: t('custom_roles') },
+      { href: '/settings/keys', label: t('api_keys') },
     ].map((tab) => ({ ...tab, current: tab.href === page.url.pathname.split('/', 3).join('/') })),
   );
 </script>

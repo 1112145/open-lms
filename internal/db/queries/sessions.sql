@@ -3,7 +3,10 @@ INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (@token_hash, @use
 
 -- name: UserBySession :one
 SELECT sqlc.embed(u) FROM sessions s JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = @token_hash AND s.expires_at > now() AND u.disabled_at IS NULL;
+WHERE s.token_hash = @token_hash AND s.expires_at > now() AND u.disabled_at IS NULL
+  AND u.branch_id = coalesce(
+    (SELECT id FROM branches WHERE domain <> '' AND domain = @host::text),
+    (SELECT id FROM branches WHERE slug = 'main'));
 
 -- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = @token_hash;
@@ -19,7 +22,7 @@ INSERT INTO password_tokens (token_hash, user_id, expires_at) VALUES (@token_has
 
 -- name: UsePasswordToken :one
 DELETE FROM password_tokens t USING users u
-WHERE t.token_hash = @token_hash AND t.expires_at > now() AND u.id = t.user_id AND u.disabled_at IS NULL
+WHERE t.token_hash = @token_hash AND t.expires_at > now() AND u.id = t.user_id AND u.disabled_at IS NULL AND u.branch_id = @branch_id
 RETURNING t.user_id;
 
 -- name: DeleteUserPasswordTokens :exec

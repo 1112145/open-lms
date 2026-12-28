@@ -11,6 +11,7 @@
 | Background jobs | River (a queue on PostgreSQL) | Email, certificates, reminders. Jobs and data are saved in the same transaction |
 | Frontend | SvelteKit 3 as static files, Vite 8, Tailwind 4 | Quick to build, light to load, no Node on the server |
 | File storage | Local disk or any S3-compatible service | Video and documents do not pass through the backend |
+| Video | HLS made by ffmpeg, played by the engine of Video.js 10 | The quality follows the speed of the connection. The engine is 20 KB of JavaScript and is only loaded for videos |
 | Sign-in | Session cookies, `go-oidc`, `crewjam/saml` | |
 
 Rust may run faster, but it usually compiles more slowly than Go, which works against the fast-build requirement. Node.js, PHP and Java were not measured here, so this document makes no claim about how much faster Go is.
@@ -86,6 +87,11 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Nobody is reminded or overdue while their work waits for a grade. A pass is final, because it may already have completed the course.
 - An administrator can create the link that lets someone choose a password, because email does not always arrive. The log shows who created a link and for whom.
 
+- Videos are converted by the same executable, in an image that also contains ffmpeg. It gets a video from the worker and sends the versions back, so it needs neither the internet nor the database nor the storage. Until it is done, or if it cannot do anything with a file, learners watch the original.
+- A video becomes up to five versions, from 240p with 300 kbit/s to 1080p with 4.5 Mbit/s, and none is larger than the original. A 4K video in HDR took more than 1 GB of memory, so the converter may use 2 GB.
+- The picture and the sound of these versions are equally long. Where one of them ends earlier, Chrome and Firefox would stop and never go on.
+- Safari plays these versions with its own player. Chrome has one as well, but it loads far more of a video than people watch.
+
 ## Build pipeline
 
 In place since phase 0:
@@ -94,9 +100,9 @@ In place since phase 0:
 2. The Go build cache and npm cache are kept between runs.
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
-5. The converter for documents is tested only after a change to that part, because its image is large.
-6. Browser tests cover users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses, quizzes, surveys and assignments, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
+5. The converters for documents and videos are tested only after a change to that part, because their images are large.
+6. Browser tests cover role and API key administration, device pairing, discussions, analytics, capture, SCORM, users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses, quizzes, surveys and assignments, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
 7. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
-8. Pushing a version tag publishes the image for amd64 and arm64.
+8. Pushing a version tag publishes the images for amd64 and arm64.
 
 Planned: a larger set of browser tests that runs every night, once there are more pages to cover.

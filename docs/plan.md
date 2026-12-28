@@ -14,6 +14,21 @@ Each phase ends with a release people can use. The order follows the needs of in
 | 3. Larger organisations | Branches, live sessions, gamification, discussions, public API | Several subsidiaries share one system with separate data |
 | 4. AI and extensions | AI course authoring, AI tutor, skills framework, mobile apps | Items are picked one by one from feedback after phase 3 |
 
+## Implementation and verification
+
+The [deployment guide](operations.md) describes the features available in this checkout. These milestones track rollout separately from implementation. The issue numbers below refer to the [project tracker](https://github.com/1112145/open-lms/issues).
+
+| Issues | Implemented | Verification before rollout |
+|---|---|---|
+| #25, #27 | Isolated SCORM runtime, adaptive video and subtitles | Test the organization's packages and video profiles |
+| #41, #43, #44, #49, #50, #54 | Branches, rankings, community, reports, recording and skills | Choose branch hosts, visibility settings and role skills |
+| #42 | Live sessions, attendance, Zoom and Teams adapters | Check each provider with an authorized organizer |
+| #45, #47 | Scoped read API, signed event delivery and SCIM Users | Verify the target receiver and HR mappings |
+| #46 | Custom permission bundles, SAML and LDAP through Keycloak | Test the actual directory and account-linking policy |
+| #48 | xAPI completion statements, CATAPULT launch and status, LTI resource launches | Check the target LRS and LTI tool, including any required certification suites |
+| #51–53 | Reviewed drafts, linked translations and a lesson tutor | Validate the configured model, allowed data and output quality |
+| #55 | [Mobile reader](../mobile/README.md) with offline text and queued progress | Test native builds on devices, then sign and distribute |
+
 ## Comparison with TalentLMS
 
 ### Courses and content
@@ -88,7 +103,7 @@ Each phase ends with a release people can use. The order follows the needs of in
 | Points, badges, levels, leaderboards | 3 | |
 | Discussions, messages, course ratings | 3 | |
 | Public REST API and webhooks | 3 | The internal API has OpenAPI documentation from phase 0 |
-| iOS and Android apps, offline learning | 4 | The web version covers phones until then |
+| iOS and Android apps, offline learning | 4 | Expo reader for text lessons, with encrypted local storage |
 | Course sales, payments, coupons | Not planned | Not needed for internal training |
 
 ### AI
@@ -110,4 +125,4 @@ Each phase ends with a release people can use. The order follows the needs of in
 1. **Product name, before the repository goes public.** "Open LMS" is the name of a [commercial Moodle-based product](https://www.openlms.net/about-us/) owned by Learning Technologies Group. A different name avoids confusion and trademark risk.
 2. **Licence, before the repository goes public.** AGPL-3.0 is suggested if anyone offering a modified version as a service should have to share their changes. Apache-2.0 suits unrestricted use.
 3. **Number of learners and hosting location, before phase 1.** The plan assumes up to 10,000 learners on one server.
-4. **Existing SCORM packages.** If there are any to bring over, SCORM should move to phase 1.
+4. **Existing SCORM packages.** Verify launch, resume and completion with representative vendor packages.

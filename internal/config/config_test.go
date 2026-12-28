@@ -46,12 +46,12 @@ func TestSSO(t *testing.T) {
 }
 
 func TestLoadReportsEveryProblem(t *testing.T) {
-	env := map[string]string{"BASE_URL": "lms.example.com", "TRUST_PROXY": "maybe", "TIME_ZONE": "Mars", "MAX_UPLOAD_MB": "0", "S3_ENDPOINT": "s3", "OFFICE_URL": "office:3000"}
+	env := map[string]string{"BASE_URL": "lms.example.com", "TRUST_PROXY": "maybe", "TIME_ZONE": "Mars", "MAX_UPLOAD_MB": "0", "S3_ENDPOINT": "s3", "OFFICE_URL": "office:3000", "VIDEO_URL": "video"}
 	_, err := load(func(k string) string { return env[k] })
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	for _, want := range []string{"DATABASE_URL", "BASE_URL", "TRUST_PROXY", "TIME_ZONE", "MAX_UPLOAD_MB", "S3_ENDPOINT", "S3_BUCKET", "OFFICE_URL"} {
+	for _, want := range []string{"DATABASE_URL", "BASE_URL", "TRUST_PROXY", "TIME_ZONE", "MAX_UPLOAD_MB", "S3_ENDPOINT", "S3_BUCKET", "OFFICE_URL", "VIDEO_URL"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s: %v", want, err)
 		}
@@ -62,5 +62,20 @@ func TestLocalIsNotATimeZone(t *testing.T) {
 	env := map[string]string{"DATABASE_URL": "postgres://x", "BASE_URL": "https://lms.example.com", "TIME_ZONE": "Local"}
 	if _, err := load(func(k string) string { return env[k] }); err == nil || !strings.Contains(err.Error(), "TIME_ZONE") {
 		t.Errorf("the database does not know this name: %v", err)
+	}
+}
+
+func TestSeparateSCORMHost(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "postgres://x", "BASE_URL": "https://lms.example.com"}
+	for _, url := range []string{"https://LMS.example.com.:8080", "https://lms.example.com", "https://other.com/path", "http://other.com", "https://user@other.com"} {
+		env["SCORM_URL"] = url
+		if _, err := load(func(k string) string { return env[k] }); err == nil {
+			t.Errorf("accepted %s", url)
+		}
+	}
+	env["SCORM_URL"] = "https://courses.example.net/"
+	c, err := load(func(k string) string { return env[k] })
+	if err != nil || !c.SCORMHost("COURSES.example.net:443") || c.SCORMHost("lms.example.com") {
+		t.Fatal(err)
 	}
 }

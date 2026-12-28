@@ -281,7 +281,10 @@ func (s *server) quizState(ctx context.Context, user, course int64, l store.Publ
 }
 
 func (s *server) finish(ctx context.Context, a store.QuizAttempt, answers []quiz.Answer) error {
-	return enroll.Run(ctx, s.pool, s.jobs, s.cfg.Location, func(c *enroll.Changes) error { return c.FinishQuiz(ctx, a, answers) })
+	return enroll.Run(ctx, s.pool, s.jobs, s.cfg.Location, func(c *enroll.Changes) error {
+		c.TrackCompletions = s.cfg.XAPIURL != ""
+		return c.FinishQuiz(ctx, a, answers)
+	})
 }
 
 type attemptView struct {

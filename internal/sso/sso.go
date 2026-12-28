@@ -122,6 +122,9 @@ func (p *Provider) email(c claims) string {
 	email, ok := auth.NormalizeEmail(c.Email)
 	// Google also has accounts with addresses of others. It checked those only once, and they may
 	// belong to someone else by now. At Microsoft the organization itself manages every account.
+	if p.ID == config.Enterprise && !c.Verified {
+		return ""
+	}
 	if p.ID == config.Google && !(c.Verified && (c.HostedDomain != "" || strings.HasSuffix(email, "@gmail.com"))) {
 		ok = false
 	}

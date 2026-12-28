@@ -1,4 +1,4 @@
-.PHONY: build web image test e2e generate dev-services
+.PHONY: build web image video-image test e2e generate dev-services
 
 # Everything in one executable.
 build: web
@@ -12,6 +12,10 @@ web/node_modules: web/package-lock.json
 
 image: build
 	docker build -t open-lms .
+
+# The converter for videos.
+video-image: build
+	docker build -t open-lms-video -f deploy/video.Dockerfile .
 
 # Both need `make dev-services` first.
 test: export TEST_DATABASE_URL ?= postgres://postgres:postgres@localhost:5432/postgres

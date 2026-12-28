@@ -7,10 +7,12 @@
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import LessonEmbed from '#lib/LessonEmbed.svelte';
+  import ScreenRecorder from '#lib/ScreenRecorder.svelte';
   import LessonFile from '#lib/LessonFile.svelte';
   import type { PageProps } from './$types';
   import AssignmentEditor from './AssignmentEditor.svelte';
   import QuizEditor from './QuizEditor.svelte';
+  import SubtitleEditor from './SubtitleEditor.svelte';
   import SurveyEditor from './SurveyEditor.svelte';
 
   let { data }: PageProps = $props();
@@ -19,21 +21,23 @@
   let original = $state(untrack(() => JSON.stringify(data.lesson)));
   let dirty = $derived(JSON.stringify(form) !== original);
   let saved = $state(false);
+  let recording = $state(false);
   let percent = $state<number>();
   const action = new Action();
   let text = $derived(t(form.kind === 'page' ? 'lesson_text' : form.kind === 'assignment' ? 'instructions' : 'lesson_intro'));
   let playable = $derived(/^(video|audio)\//.test(form.file?.content_type ?? ''));
+  let video = $derived(form.file?.content_type.startsWith('video/') ? form.file : null);
 
   beforeNavigate((navigation) => {
     // Closing the tab makes the browser ask in its own words.
-    const busy = dirty || percent !== undefined;
+    const busy = recording || dirty || percent !== undefined;
     if (busy && (navigation.willUnload || !confirm(t('unsaved')))) navigation.cancel();
   });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     saved = await action.run(async () => {
-      const { title, body, url, file, must_play, quiz, survey, assignment } = form;
+      const { title, body, url, file, must_play, quiz, survey, assignment, subtitles } = form;
       const lesson = await api<Lesson>('PUT', `/api/courses/${data.courseId}/lessons/${form.id}`, {
         title,
         body,
@@ -43,6 +47,7 @@
         ...(quiz && { quiz }),
         ...(survey && { survey }),
         ...(assignment && { assignment }),
+        ...(subtitles && { subtitles }),
       });
       // The server may have cleaned the text or changed the address. The editor keeps its own
       // copy, so only what has been saved is remembered for it.
@@ -55,13 +60,17 @@
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    action
+    void attach(file);
+    input.value = '';
+  }
+
+  function attach(file: File) {
+    return action
       .run(async () => {
         form.file = await upload(file, (part) => (percent = Math.round(part * 100)));
       })
       .finally(() => {
         percent = undefined;
-        input.value = '';
       });
   }
 </script>
@@ -76,20 +85,30 @@
     <input class="field text-lg font-semibold" form="lesson" maxlength="200" required bind:value={form.title} />
   </label>
 
-  {#if form.kind === 'file'}
+  {#if form.kind === 'file' || form.kind === 'scorm'}
     <div>
       <label class="button-plain inline-block cursor-pointer has-focus-visible:outline-2">
-        {t(form.file ? 'replace_file' : 'choose_file')}
-        <input class="sr-only" type="file" disabled={action.busy} onchange={choose} />
+        {t(form.file ? 'replace_file' : form.kind === 'scorm' ? 'scorm_upload' : 'choose_file')}
+        <input class="sr-only" type="file" accept={form.kind === 'scorm' ? '.zip' : undefined} disabled={recording || action.busy} onchange={choose} />
       </label>
       {#if percent !== undefined}<span class="ml-3" role="status">{t('uploading', { percent })}</span>{/if}
     </div>
-    {#if form.file}{#key form.file.id}<LessonFile file={form.file} />{/key}{/if}
+    {#if form.kind === 'file'}<ScreenRecorder disabled={action.busy} {attach} bind:busy={recording} />{/if}
+    {#if form.kind === 'scorm'}<p>{form.file?.name ?? ''}</p>
+    {:else if form.file}{#key form.file.id}<LessonFile file={form.file} subtitles={form.subtitles ?? []} />{/key}{/if}
+    {#if video && (video.view === 'waiting' || video.view === 'failed')}
+      <p class="text-sm text-stone-600">{t(`versions_${video.view}`)}</p>
+    {/if}
     {#if playable}
       <label class="flex items-center gap-2">
         <input type="checkbox" class="size-4 accent-brand" bind:checked={form.must_play} />{t('must_play')}
       </label>
     {/if}
+    {#if video}<SubtitleEditor bind:subtitles={() => form.subtitles ?? [], (list) => (form.subtitles = list)} />{/if}
+  {:else if form.kind === 'cmi5'}
+    <label class="block">{t('cmi5_course')}
+      <input class="field" form="lesson" required inputmode="numeric" pattern="[1-9][0-9]*" bind:value={form.url} />
+    </label>
   {:else if form.kind === 'embed'}
     <div>
       <label class="block">{t('page_address')}
@@ -111,7 +130,7 @@
 
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   <div class="flex items-center gap-4">
-    <button class="button" form="lesson" disabled={action.busy}>{t('save')}</button>
+    <button class="button" form="lesson" disabled={action.busy || recording}>{t('save')}</button>
     {#if saved && !dirty}<span class="text-brand-dark" role="status">{t('saved')}</span>{/if}
   </div>
 </div>

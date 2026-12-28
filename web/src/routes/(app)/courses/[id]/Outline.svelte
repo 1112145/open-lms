@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type Chapter, type Course, type LessonKind } from '#lib/api.ts';
+  import { brand } from '#lib/brand.svelte.ts';
   import Dialog from '#lib/Dialog.svelte';
   import { t } from '#lib/i18n.svelte.ts';
   import type { MessageKey } from '#lib/messages.ts';
@@ -17,6 +18,9 @@
   const kinds: [LessonKind, MessageKey][] = [
     ['page', 'kind_page'],
     ['file', 'kind_file'],
+    ['scorm', 'kind_scorm'],
+    ['lti', 'kind_lti'],
+    ['cmi5', 'kind_cmi5'],
     ['embed', 'kind_embed'],
     ['quiz', 'kind_quiz'],
     ['assignment', 'kind_assignment'],
@@ -100,7 +104,7 @@
       <label class="block">{t('lesson_title')}<input class="field" maxlength="200" required bind:value={title} /></label>
       <fieldset class="space-y-2">
         <legend>{t('lesson_kind')}</legend>
-        {#each kinds as [value, label] (value)}
+        {#each kinds.filter(([v]) => v === 'lti' ? brand.lti : v === 'cmi5' ? brand.cmi5 : v === 'scorm' ? brand.scorm : true) as [value, label] (value)}
           <label class="flex items-center gap-2">
             <input type="radio" name="kind" class="accent-brand" {value} bind:group={kind} />{t(label)}
           </label>

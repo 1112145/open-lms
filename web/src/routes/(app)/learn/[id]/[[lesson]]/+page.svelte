@@ -1,10 +1,14 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
-  import { api } from '#lib/api.ts';
+  import { api, type Meeting } from '#lib/api.ts';
   import CertificateLink from '#lib/CertificateLink.svelte';
-  import { formatDate, t } from '#lib/i18n.svelte.ts';
+  import { formatDate, formatTime, t } from '#lib/i18n.svelte.ts';
   import LessonEmbed from '#lib/LessonEmbed.svelte';
+  import Tutor from '#lib/Tutor.svelte';
+  import { brand } from '#lib/brand.svelte.ts';
+  import Discussion from '#lib/Discussion.svelte';
+  import ScormPlayer from '#lib/ScormPlayer.svelte';
   import LessonFile from '#lib/LessonFile.svelte';
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
@@ -15,13 +19,25 @@
   let { data }: PageProps = $props();
 
   let course = $derived(data.course);
+  let sessions = $state<Meeting[]>([]);
+  $effect(() => {
+    const id = course.id;
+    let stale = false;
+    void api<{ meetings: Meeting[] }>('GET', '/api/my/meetings').then(({ meetings }) => {
+      if (!stale) sessions = meetings.filter((m) => m.course_id === id);
+    }).catch(() => {});
+    return () => { stale = true; };
+  });
   let lesson = $derived(data.lesson);
   let index = $derived(course.lessons.findIndex((l) => l.id === lesson.id));
+  let unit = $state(1);
+  let incomplete = $state(false);
   let done = $derived(!!course.lessons[index]?.done);
   let next = $derived(course.lessons[index + 1]);
   let completed = $derived(course.lessons.filter((l) => l.done).length);
 
   /** The lesson whose recording has been played to the end. */
+  let talking = $state(false);
   let played = $state<number>();
   let blocked = $derived(lesson.must_play && !done && played !== lesson.id);
   let latest = $derived(lesson.assignment?.work[0]);
@@ -83,6 +99,18 @@
         label={t('progress_of', { done: completed, total: course.lessons.length })}
       />
     </div>
+    {#if sessions.length}
+      <details class="mt-4" open>
+        <summary class="cursor-pointer font-medium">{t('live_sessions')}</summary>
+        {#each sessions as m (m.id)}
+          <div class="mt-2 text-sm">
+            <a class="link" href={m.join_url} target="_blank" rel="noreferrer">{m.title}</a>
+            <p>{formatTime(m.starts_at)} · {m.minutes} min</p>
+            {#if m.attended}<p class="text-brand-dark">✓ {t('attendance_present')}</p>{/if}
+          </div>
+        {/each}
+      </details>
+    {/if}
     <nav class="hidden md:block" aria-label={t('lessons')}>{@render lessonList()}</nav>
     <details class="mt-3 rounded-md border border-stone-300 bg-white md:hidden">
       <summary class="px-3 py-2 font-medium">{t('lessons')}</summary>
@@ -103,18 +131,38 @@
     {/if}
     <h1 class="text-2xl font-semibold">{lesson.title}</h1>
     <!-- The server has removed everything unsafe from this text. -->
-    {#if lesson.body}<div class="prose mt-5 max-w-prose">{@html lesson.body}</div>{/if}
+    {#if lesson.body}<div id="lesson-text" class="prose mt-5 max-w-prose">{@html lesson.body}</div>{/if}
     {#key lesson.id}
       <div class="mt-5">
-        {#if lesson.file}<LessonFile file={lesson.file} onended={() => (played = lesson.id)} />{/if}
-        {#if lesson.url}<LessonEmbed url={lesson.url} title={lesson.title} />{/if}
+        {#if lesson.kind === 'lti'}
+          <a class="button" href={path + '/lti'} target="_blank" rel="noreferrer">{t('launch_tool')}</a>
+        {:else if lesson.kind === 'cmi5'}
+          <div class="flex flex-wrap items-end gap-3">
+            <label>{t('cmi5_unit')}<input class="field w-24" type="number" min="1" max="10000" bind:value={unit}/></label>
+            <a class="button" target="_blank" rel="noreferrer" href={path + '/cmi5?unit=' + (unit - 1)}>{t('launch_tool')}</a>
+            {#if !done}
+              <button class="button-plain" disabled={action.busy} onclick={() => action.run(async () => {
+                const result = await api<{completed:boolean}>('POST', path + '/cmi5');
+                incomplete = !result.completed;
+                if (result.completed) await invalidateAll();
+              })}>{t('check_completion')}</button>
+            {/if}
+          </div>
+          {#if incomplete && !done}<p role="status">{t('cmi5_incomplete')}</p>{/if}
+          {#if action.error}<p role="alert" class="text-red-700">{action.error}</p>{/if}
+        {:else if lesson.kind === 'scorm'}
+          <ScormPlayer {path} title={lesson.title} {done} />
+        {:else if lesson.file}
+          <LessonFile file={lesson.file} subtitles={lesson.subtitles ?? []} onended={() => (played = lesson.id)} />
+        {/if}
+        {#if lesson.kind === 'embed' && lesson.url}<LessonEmbed url={lesson.url} title={lesson.title} />{/if}
         {#if lesson.quiz}<Quiz {path} quiz={lesson.quiz} />{/if}
         {#if lesson.survey}<Survey {path} survey={lesson.survey} {done} onsent={proceed} />{/if}
         {#if lesson.assignment}<Assignment {path} assignment={lesson.assignment} />{/if}
       </div>
     {/key}
     <!-- Surveys and assignments have their own buttons. -->
-    <div class="mt-8 border-t border-stone-300 pt-5" hidden={(!!lesson.survey || !!lesson.assignment) && !settled}>
+    <div class="mt-8 border-t border-stone-300 pt-5" hidden={(!!lesson.survey || !!lesson.assignment || lesson.kind === 'scorm' || lesson.kind === 'cmi5') && !settled}>
       {#if blocked}<p id="blocked" class="mb-3 text-stone-700">{t('play_first')}</p>{/if}
       {#if action.error}<p class="mb-3 text-red-700" role="alert">{action.error}</p>{/if}
       {#if !settled && lesson.quiz}
@@ -132,5 +180,12 @@
         <a class="button-plain inline-block" href="/">{t('my_courses')}</a>
       {/if}
     </div>
+    {#if brand.ai && lesson.body}
+      {#key lesson.id}<Tutor {path} course={course.id} />{/key}
+    {/if}
+    <details bind:open={talking} class="mt-6 border-t border-stone-300 pt-4">
+      <summary class="mb-4 cursor-pointer font-medium">{t('discussion')}</summary>
+      {#if talking}{#key course.id + '-' + !!course.completed_at}<Discussion id={course.id} />{/key}{/if}
+    </details>
   </article>
 </div>

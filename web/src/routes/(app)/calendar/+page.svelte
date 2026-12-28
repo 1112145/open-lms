@@ -7,7 +7,7 @@
 
   let { data }: PageProps = $props();
 
-  type Entry = { date: Date; name: string; href: string; kind: 'due' | 'overdue' | 'handed_in' | 'done' | 'expires' };
+  type Entry = { date: Date; name: string; href: string; kind: 'due' | 'overdue' | 'handed_in' | 'done' | 'expires' | 'live' };
 
   const now = new Date();
   const kind = (date: Date, completed: string | null, handedIn: boolean) =>
@@ -15,6 +15,11 @@
 
   let entries = $derived.by(() => {
     const out: Entry[] = [];
+    for (const m of data.meetings) {
+      const date = new Date(m.starts_at);
+      const time = date.toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' });
+      out.push({ date, name: time + ' · ' + m.title, href: '/learn/' + m.course_id, kind: 'live' });
+    }
     for (const p of data.paths) {
       if (!p.due_at) continue;
       const date = new Date(p.due_at);
@@ -57,6 +62,7 @@
   let locale = $derived(i18n.locale === 'vi' ? 'vi-VN' : 'en-GB');
   const weekday = (day: Date) => day.toLocaleDateString(locale, { weekday: 'short' });
   const colors = {
+    live: 'bg-sky-50 text-sky-900',
     due: 'bg-brand-soft text-brand-dark',
     overdue: 'bg-red-50 text-red-800',
     handed_in: 'bg-stone-100 text-stone-600',

@@ -90,7 +90,7 @@ func (s *server) signUp(w http.ResponseWriter, r *http.Request, _ store.User) er
 		return errInvalid
 	}
 	ctx := r.Context()
-	branch, err := s.q.MainBranchID(ctx)
+	branch, err := s.q.BranchForHost(ctx, requestHost(r))
 	if err != nil {
 		return err
 	}
@@ -127,11 +127,11 @@ func (s *server) signUp(w http.ResponseWriter, r *http.Request, _ store.User) er
 
 // confirmSignup gives an account to someone who has opened the link in the email, or puts them
 // on the list of those who wait for approval.
-func (s *server) confirmSignup(r *http.Request, token []byte, password string) (waiting bool, err error) {
+func (s *server) confirmSignup(r *http.Request, token []byte, password string, branch int64) (waiting bool, err error) {
 	ctx := r.Context()
 	err = s.change(r, func(q *store.Queries, c *enroll.Changes) error {
 		row, err := q.LockSignupByToken(ctx, token)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.SignupOpen {
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && (!row.SignupOpen || row.Signup.BranchID != branch) {
 			return errBadLink
 		}
 		if err != nil {

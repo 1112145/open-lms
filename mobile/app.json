@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Open LMS Reader",
+    "slug": "open-lms-reader",
+    "version": "0.1.0",
+    "ios": { "bundleIdentifier": "org.openlms.reader", "supportsTablet": true },
+    "android": { "package": "org.openlms.reader", "allowBackup": false },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-sqlite", { "useSQLCipher": true }]
+    ]
+  }
+}

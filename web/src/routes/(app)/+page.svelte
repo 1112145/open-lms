@@ -7,6 +7,7 @@
   import ProgressBar from '#lib/ProgressBar.svelte';
   import type { PageProps } from './$types';
   import Current from './Current.svelte';
+  import Profile from './Profile.svelte';
   import Head from './Head.svelte';
 
   let { data }: PageProps = $props();
@@ -54,6 +55,7 @@
 {/snippet}
 
 <Head />
+<Profile />
 <Current announcements={data.announcements} />
 {#if data.courses.length === 0}
   <div class="mt-6 rounded-lg border border-dashed border-stone-400 px-6 py-14 text-center">

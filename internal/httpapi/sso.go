@@ -25,12 +25,12 @@ func (s *server) ssoProvider(r *http.Request) (*sso.Provider, error) {
 // ssoReturnURL is where the provider sends people back to. When the browser is on the domain
 // from the settings it has to come back there, because only that address has the cookie.
 func (s *server) ssoReturnURL(r *http.Request, p *sso.Provider) (string, error) {
-	b, err := s.q.MainBranding(r.Context())
+	b, err := s.siteBranding(r)
 	if err != nil {
 		return "", err
 	}
 	domain := b.Domain
-	if r.Host != domain {
+	if requestHost(r) != domain {
 		domain = ""
 	}
 	return s.cfg.SiteURL(domain) + "/api/auth/sso/" + p.ID + "/callback", nil
@@ -126,9 +126,16 @@ func (s *server) ssoUser(r *http.Request, p sso.Person, locale string) (store.Us
 	var u store.User
 	var waiting bool
 	err := s.change(r, func(q *store.Queries, c *enroll.Changes) (err error) {
+		branch, err := q.BranchForHost(ctx, requestHost(r))
+		if err != nil {
+			return err
+		}
 		u, err = q.UserBySSO(ctx, store.UserBySSOParams{Issuer: &p.Issuer, Subject: &p.Subject})
 		if errors.Is(err, pgx.ErrNoRows) && p.Email != "" {
-			u, err = q.LinkSSO(ctx, store.LinkSSOParams{Issuer: &p.Issuer, Subject: &p.Subject, Email: p.Email})
+			u, err = q.LinkSSO(ctx, store.LinkSSOParams{BranchID: branch, Issuer: &p.Issuer, Subject: &p.Subject, Email: p.Email})
+		}
+		if err == nil && u.BranchID != branch {
+			return errSSOUnknown
 		}
 		if err == nil && u.DisabledAt != nil {
 			return errAccountDisabled
@@ -139,10 +146,7 @@ func (s *server) ssoUser(r *http.Request, p sso.Person, locale string) (store.Us
 		if p.Email == "" {
 			return errSSOUnverified
 		}
-		signup := store.Signup{Email: p.Email, Locale: locale}
-		if signup.BranchID, err = q.MainBranchID(ctx); err != nil {
-			return err
-		}
+		signup := store.Signup{BranchID: branch, Email: p.Email, Locale: locale}
 		settings, err := q.SignupSettings(ctx, signup.BranchID)
 		if err != nil {
 			return err
@@ -167,7 +171,7 @@ func (s *server) ssoUser(r *http.Request, p sso.Person, locale string) (store.Us
 		if _, err = addSignup(ctx, q, c, signup); err != nil {
 			return err
 		}
-		if u, err = q.LinkSSO(ctx, store.LinkSSOParams{Issuer: &p.Issuer, Subject: &p.Subject, Email: p.Email}); err != nil {
+		if u, err = q.LinkSSO(ctx, store.LinkSSOParams{BranchID: branch, Issuer: &p.Issuer, Subject: &p.Subject, Email: p.Email}); err != nil {
 			return err
 		}
 		return logEvent(ctx, q, u, "user.signed_up", u.Name, nil)

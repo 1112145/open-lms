@@ -14,8 +14,17 @@ import (
 	"github.com/google/uuid"
 )
 
+type Organizer struct{ Service, Account, ClientID, Secret, Host string }
+
 type Config struct {
-	DatabaseURL string
+	XAPIURL, XAPIUser, XAPIPassword          string
+	LTI                                      LTI
+	Catapult                                 Catapult
+	AIURL, AIKey, AIModel, AIBranch          string
+	MeetingBranch                            string
+	Organizers                               []Organizer
+	WebhookURL, WebhookSecret, WebhookBranch string
+	DatabaseURL                              string
 	// BaseURL is the public address, without a trailing slash. See SiteURL.
 	BaseURL    string
 	ListenAddr string
@@ -30,19 +39,22 @@ type Config struct {
 	StorageDir     string
 	S3             S3
 	MaxUploadBytes int64
-	// OfficeURL is the address of the converter for Word and PowerPoint files, or empty.
-	OfficeURL string
+	// OfficeURL and VideoURL are the addresses of the converters for documents and videos. Both
+	// can be empty.
+	OfficeURL, VideoURL string
+	SCORMURL            string
 	// SSO has the services with which people can sign in.
 	SSO []SSO
 }
 
 const (
-	Google    = "google"
-	Microsoft = "microsoft"
+	Enterprise = "enterprise"
+	Google     = "google"
+	Microsoft  = "microsoft"
 )
 
 type SSO struct {
-	// ID is Google or Microsoft.
+	// ID is Google, Microsoft or Enterprise.
 	ID                             string
 	Issuer, ClientID, ClientSecret string
 }
@@ -93,6 +105,39 @@ func load(getenv func(string) string) (Config, error) {
 			From:     or("SMTP_FROM", "lms@localhost"),
 		},
 	}
+	if err := c.standards(getenv); err != nil {
+		errs = append(errs, err)
+	}
+	c.AIURL = getenv("AI_URL")
+	c.AIKey = getenv("AI_KEY")
+	c.AIModel = getenv("AI_MODEL")
+	c.AIBranch = or("AI_BRANCH", "main")
+	if c.AIURL+c.AIModel+c.AIKey != "" {
+		if u, err := url.Parse(c.AIURL); err != nil || u.Hostname() == "" || u.User != nil || c.AIModel == "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")) {
+			errs = append(errs, errors.New("set AI_MODEL and a full HTTPS AI_URL (HTTP is allowed on loopback)"))
+		}
+	}
+	c.MeetingBranch = or("MEETING_BRANCH", "main")
+	for _, service := range []string{"zoom", "teams"} {
+		key := strings.ToUpper(service) + "_"
+		p := Organizer{service, getenv(key + "ACCOUNT_ID"), getenv(key + "CLIENT_ID"), getenv(key + "CLIENT_SECRET"), getenv(key + "HOST_ID")}
+		if p.Account+p.ClientID+p.Secret+p.Host == "" {
+			continue
+		}
+		if p.Account == "" || p.ClientID == "" || p.Secret == "" || p.Host == "" {
+			errs = append(errs, errors.New(key+"ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET and HOST_ID are required together"))
+		} else {
+			c.Organizers = append(c.Organizers, p)
+		}
+	}
+	c.WebhookURL = getenv("WEBHOOK_URL")
+	c.WebhookBranch = or("WEBHOOK_BRANCH", "main")
+	c.WebhookSecret = getenv("WEBHOOK_SECRET")
+	if c.WebhookURL != "" || c.WebhookSecret != "" {
+		if u, err := url.Parse(c.WebhookURL); err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || len(c.WebhookSecret) < 32 {
+			errs = append(errs, errors.New("WEBHOOK_URL must use HTTPS and WEBHOOK_SECRET must contain at least 32 bytes"))
+		}
+	}
 	c.StorageDir = or("STORAGE_DIR", "data")
 	c.S3 = S3{Endpoint: strings.TrimRight(getenv("S3_ENDPOINT"), "/"), Region: or("S3_REGION", "us-east-1"),
 		Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"), SecretKey: getenv("S3_SECRET_KEY")}
@@ -109,9 +154,19 @@ func load(getenv func(string) string) (Config, error) {
 	} else {
 		c.MaxUploadBytes = mb << 20
 	}
-	c.OfficeURL = strings.TrimRight(getenv("OFFICE_URL"), "/")
-	if u, err := url.Parse(c.OfficeURL); c.OfficeURL != "" && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
-		errs = append(errs, errors.New("OFFICE_URL must be an http or https address"))
+	for key, value := range map[string]*string{"OFFICE_URL": &c.OfficeURL, "VIDEO_URL": &c.VideoURL} {
+		*value = strings.TrimRight(getenv(key), "/")
+		if u, err := url.Parse(*value); *value != "" && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https")) {
+			errs = append(errs, errors.New(key+" must be an http or https address"))
+		}
+	}
+	if issuer, id, key := strings.TrimRight(getenv("ENTERPRISE_ISSUER"), "/"), getenv("ENTERPRISE_CLIENT_ID"), getenv("ENTERPRISE_CLIENT_SECRET"); issuer+id+key != "" {
+		u, err := url.Parse(issuer)
+		if err != nil || u.User != nil || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" || id == "" || key == "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
+			errs = append(errs, errors.New("ENTERPRISE_ISSUER, ENTERPRISE_CLIENT_ID and ENTERPRISE_CLIENT_SECRET require a trusted HTTPS issuer or a loopback test server"))
+		} else {
+			c.SSO = append(c.SSO, SSO{Enterprise, issuer, id, key})
+		}
 	}
 	if id, secret := getenv("GOOGLE_CLIENT_ID"), getenv("GOOGLE_CLIENT_SECRET"); id != "" && secret != "" {
 		c.SSO = append(c.SSO, SSO{Google, "https://accounts.google.com", id, secret})
@@ -132,6 +187,14 @@ func load(getenv func(string) string) (Config, error) {
 	if u, err := url.Parse(c.BaseURL); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		errs = append(errs, fmt.Errorf("BASE_URL must be an http or https address, got %q", c.BaseURL))
 	}
+	c.SCORMURL = strings.TrimRight(getenv("SCORM_URL"), "/")
+	if c.SCORMURL != "" {
+		u, err := url.Parse(c.SCORMURL)
+		base, _ := url.Parse(c.BaseURL)
+		if err != nil || base == nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || u.Scheme != base.Scheme || c.SCORMHost(base.Host) {
+			errs = append(errs, errors.New("SCORM_URL must use the same scheme as BASE_URL on a separate hostname, without a path"))
+		}
+	}
 	var err error
 	if c.Location, err = time.LoadLocation(or("TIME_ZONE", "UTC")); err != nil {
 		errs = append(errs, fmt.Errorf("TIME_ZONE: %w", err))
@@ -143,4 +206,14 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("TRUST_PROXY must be true or false"))
 	}
 	return c, errors.Join(errs...)
+}
+
+// SCORMHost reserves the entire hostname, including other ports, for untrusted packages.
+func (c Config) SCORMHost(host string) bool {
+	if c.SCORMURL == "" {
+		return false
+	}
+	u, _ := url.Parse(c.SCORMURL)
+	h := (&url.URL{Host: host}).Hostname()
+	return strings.EqualFold(strings.TrimSuffix(h, "."), strings.TrimSuffix(u.Hostname(), "."))
 }

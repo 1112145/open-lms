@@ -36,7 +36,7 @@ ORDER BY id FOR UPDATE;
 SELECT * FROM users WHERE sso_issuer = @issuer AND sso_subject = @subject;
 
 -- name: LinkSSO :one
-UPDATE users SET sso_issuer = @issuer, sso_subject = @subject WHERE email = @email RETURNING *;
+UPDATE users SET sso_issuer = @issuer, sso_subject = @subject WHERE email = @email AND branch_id = @branch_id RETURNING *;
 
 -- name: MainBranchID :one
 SELECT id FROM branches WHERE slug = 'main';
@@ -49,3 +49,16 @@ ORDER BY u.id LIMIT @max_rows;
 -- name: ActiveUserNames :many
 -- Only of the users of this branch who can still sign in.
 SELECT name FROM users WHERE id = ANY(@ids::bigint[]) AND branch_id = @branch_id AND disabled_at IS NULL ORDER BY name;
+
+-- name: BranchForHost :one
+-- BASE_URL and unassigned aliases continue to serve the main branch.
+SELECT id FROM branches WHERE id = coalesce(
+  (SELECT id FROM branches WHERE domain <> '' AND domain = @host::text),
+  (SELECT id FROM branches WHERE slug = 'main'));
+
+-- name: BranchBySlug :one
+SELECT id FROM branches WHERE slug = @slug;
+
+-- name: CreateBranch :one
+INSERT INTO branches (slug, name, display_name, domain)
+VALUES (@slug, @name, @name, @domain) RETURNING id;

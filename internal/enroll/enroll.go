@@ -19,9 +19,10 @@ import (
 
 // Changes makes changes inside one transaction, together with the emails that they cause.
 type Changes struct {
-	Q    *store.Queries
-	tx   pgx.Tx
-	jobs *river.Client[pgx.Tx]
+	TrackCompletions bool
+	Q                *store.Queries
+	tx               pgx.Tx
+	jobs             *river.Client[pgx.Tx]
 	// loc decides when a day ends.
 	loc *time.Location
 

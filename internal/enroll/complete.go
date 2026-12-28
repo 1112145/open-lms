@@ -3,10 +3,22 @@ package enroll
 import (
 	"context"
 	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/quiz"
 )
+
+// Statement uses one id and timestamp for all delivery attempts.
+type Statement struct {
+	ID           uuid.UUID
+	At           time.Time
+	User, Course int64
+}
+
+func (Statement) Kind() string { return "xapi_completion" }
 
 // FinishQuiz grades an attempt and, when it is passed, completes the lesson. Answers that arrive
 // with the last request replace the saved ones, unless they are nil. Finishing twice changes
@@ -64,5 +76,10 @@ func (c *Changes) CompleteLesson(ctx context.Context, user, course, lesson int64
 		return err
 	}
 	c.Completed(course, []int64{user})
+	if c.TrackCompletions {
+		if _, err := c.jobs.InsertTx(ctx, c.tx, Statement{uuid.New(), time.Now().UTC(), user, course}, nil); err != nil {
+			return err
+		}
+	}
 	return c.Q.LogCompletion(ctx, store.LogCompletionParams{UserID: user, CourseID: course})
 }

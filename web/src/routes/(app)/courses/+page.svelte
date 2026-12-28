@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type CoursePage } from '#lib/api.ts';
+  import Authoring from '#lib/Authoring.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import CreateDialog from '#lib/CreateDialog.svelte';
   import { t } from '#lib/i18n.svelte.ts';
@@ -32,6 +33,7 @@
   <CreateDialog title={t('new_course')} label={t('course_title')} {create} onclose={() => (creating = false)} />
 {/if}
 
+{#if brand.ai}<Authoring />{/if}
 <SearchBox bind:query search={load} onresult={(page) => (list = page)} />
 
 <ul class="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">

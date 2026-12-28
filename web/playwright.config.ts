@@ -14,7 +14,14 @@ export default defineConfig({
   webServer: {
     command: '../bin/open-lms migrate && exec ../bin/open-lms serve',
     url: 'http://localhost:8090/readyz',
-    // Nothing runs at the address of the converter. The server only has to know that there is one.
-    env: { LISTEN_ADDR: ':8090', BASE_URL: 'http://localhost:8090', STORAGE_DIR: '../data/e2e', OFFICE_URL: 'http://localhost:1' },
+    env: {
+      LISTEN_ADDR: ':8090',
+      BASE_URL: 'http://localhost:8090',
+      SCORM_URL: 'http://127.0.0.1:8090',
+      STORAGE_DIR: '../data/e2e',
+      // Nothing runs at the addresses of the converters. The server only has to know that there are some.
+      OFFICE_URL: 'http://localhost:1',
+      VIDEO_URL: 'http://localhost:1',
+    },
   },
 });

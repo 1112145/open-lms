@@ -24,6 +24,7 @@ jobs:
       backend: ${{ steps.diff.outputs.backend }}
       frontend: ${{ steps.diff.outputs.frontend }}
       converters: ${{ steps.diff.outputs.converters }}
+      mobile: ${{ steps.diff.outputs.mobile }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
@@ -37,7 +38,22 @@ jobs:
           has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           echo "backend=$(has '^(cmd/|internal/|web/.*\.go$|go\.|sqlc|Dockerfile|deploy/|compose|Makefile|\.dockerignore|\.github/)')" >> "$GITHUB_OUTPUT"
           echo "frontend=$(has '^(web/|Makefile|\.github/)')" >> "$GITHUB_OUTPUT"
-          echo "converters=$(has '^(internal/office/|\.github/)')" >> "$GITHUB_OUTPUT"
+          echo "converters=$(has '^(internal/convert/|deploy/video|\.github/)')" >> "$GITHUB_OUTPUT"
+          echo "mobile=$(has '^(mobile/|\.github/)')" >> "$GITHUB_OUTPUT"
+
+  mobile:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    defaults: { run: { shell: bash, working-directory: mobile } }
+    env: { EXPO_NO_TELEMETRY: "1" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npm run check
+      - run: npm run bundle
 
   backend:
     needs: changes
@@ -112,7 +128,7 @@ jobs:
         if: failure()
         with: { name: browser-test, path: web/test-results }
 
-  # Tests with the real converter for documents. Its image is large, so this runs only when needed.
+  # Tests with the real converters. Their images are large, so this runs only when needed.
   converters:
     needs: changes
     if: needs.changes.outputs.converters == 'true'
@@ -126,8 +142,18 @@ jobs:
       - uses: actions/setup-go@v7
         # The other jobs compile much more, and share one cache.
         with: { go-version-file: go.mod, cache: false }
-      - run: go test -count=1 -v ./internal/office
+      - name: Documents
+        run: go test -count=1 -run Document -v ./internal/convert
         env: { TEST_OFFICE_URL: "http://localhost:3000" }
+      - name: Videos
+        env: { CGO_ENABLED: "0" }
+        run: |
+          go build -o bin/open-lms ./cmd/open-lms
+          docker build -t open-lms-video -f deploy/video.Dockerfile .
+          # The test runs in the image, because that contains the ffmpeg that will be used.
+          go test -c -o bin/convert.test ./internal/convert
+          docker run --rm --network none -e TEST_FFMPEG=1 -v "$PWD/bin:/test:ro" \
+            --entrypoint /test/convert.test open-lms-video -test.run Video -test.v
 
   # One stable result to require before merging, whichever jobs were skipped.
   ci:

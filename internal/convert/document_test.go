@@ -1,4 +1,4 @@
-package office
+package convert
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 	"testing/iotest"
 )
 
-func TestConvert(t *testing.T) {
+func TestDocument(t *testing.T) {
 	var got string
 	answer := func(w http.ResponseWriter) {}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +33,7 @@ func TestConvert(t *testing.T) {
 		w.Header().Set("Content-Type", "application/pdf")
 		_, _ = io.WriteString(w, "%PDF")
 	}
-	pdf, err := Convert(t.Context(), srv.URL, "Nội quy \"1.2\".DOCX", strings.NewReader("text"))
+	pdf, err := Document(t.Context(), srv.URL, "Nội quy \"1.2\".DOCX", strings.NewReader("text"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestConvert(t *testing.T) {
 		"other page":    {func(w http.ResponseWriter) { _, _ = io.WriteString(w, "<html>") }, false, false},
 	} {
 		answer = c.answer
-		_, err := Convert(t.Context(), srv.URL, "a.docx", strings.NewReader("text"))
+		_, err := Document(t.Context(), srv.URL, "a.docx", strings.NewReader("text"))
 		var about *Error
 		if err == nil || errors.As(err, &about) != c.about || c.about && (about.Final != c.final || !strings.Contains(about.Message, "a reason")) {
 			t.Errorf("%s: %v", name, err)
@@ -66,22 +66,22 @@ func TestConvert(t *testing.T) {
 	}
 
 	var about *Error
-	if _, err := Convert(t.Context(), srv.URL, "a.docx", iotest.ErrReader(io.ErrNoProgress)); !errors.Is(err, io.ErrNoProgress) || errors.As(err, &about) {
+	if _, err := Document(t.Context(), srv.URL, "a.docx", iotest.ErrReader(io.ErrNoProgress)); !errors.Is(err, io.ErrNoProgress) || errors.As(err, &about) {
 		t.Errorf("a file that cannot be read: %v", err)
 	}
 	srv.Close()
-	if _, err := Convert(t.Context(), srv.URL, "a.docx", strings.NewReader("text")); err == nil || errors.As(err, &about) {
+	if _, err := Document(t.Context(), srv.URL, "a.docx", strings.NewReader("text")); err == nil || errors.As(err, &about) {
 		t.Errorf("no converter: %v", err)
 	}
 }
 
 // Uses the real converter, whose container is too large to start for every change.
-func TestRealConverter(t *testing.T) {
+func TestRealDocument(t *testing.T) {
 	url := os.Getenv("TEST_OFFICE_URL")
 	if url == "" {
 		t.Skip("TEST_OFFICE_URL is not set")
 	}
-	pdf, err := Convert(t.Context(), url, "a.rtf", strings.NewReader(`{\rtf1\ansi Hello}`))
+	pdf, err := Document(t.Context(), url, "a.rtf", strings.NewReader(`{\rtf1\ansi Hello}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestRealConverter(t *testing.T) {
 		t.Errorf("got %.20q, %v", text, err)
 	}
 	var bad *Error
-	if _, err := Convert(t.Context(), url, "a.docx", strings.NewReader("PK\x03\x04 and then nothing")); !errors.As(err, &bad) || !bad.Final {
+	if _, err := Document(t.Context(), url, "a.docx", strings.NewReader("PK\x03\x04 and then nothing")); !errors.As(err, &bad) || !bad.Final {
 		t.Errorf("a damaged file: %v", err)
 	}
 }

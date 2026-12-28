@@ -24,6 +24,12 @@ export function t(key: MessageKey, values: Record<string, string | number> = {})
   return (current === 'vi' ? vi : en)[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
 }
 
+/** The name of a language, such as vi, in this or another language. */
+export function languageName(code: string, inLanguage: string = current): string {
+  const name = new Intl.DisplayNames([inLanguage], { type: 'language' }).of(code) ?? code;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 export function formatTime(iso: string): string {
   return new Date(iso).toLocaleString(current === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }

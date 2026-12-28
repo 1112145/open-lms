@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -209,7 +210,7 @@ func TestDocuments(t *testing.T) {
 		return parse[fileInfo](t, c.want(200, "", "GET", "/api/files/"+id.String()+"/info", "")).View
 	}
 	old := teacher.uploadTo("/api/files", "Old.doc", "application/msword", []byte("x"))
-	if old.View != "" || view(teacher, old.ID) != "" || a.jobs("document") != 0 {
+	if old.View != "" || view(teacher, old.ID) != "" || a.jobs("view") != 0 {
 		t.Errorf("without a converter there is nothing to wait for: %+v", old)
 	}
 
@@ -220,10 +221,10 @@ func TestDocuments(t *testing.T) {
 	}
 	// Browsers do not always know the type, so only the name counts.
 	doc := teacher.uploadTo("/api/files", "Nội quy 1.2.DOCX", "application/octet-stream", []byte("x"))
-	if doc.View != "waiting" || a.jobs("document") != 1 {
+	if doc.View != "waiting" || a.jobs("view") != 1 {
 		t.Errorf("uploaded: %+v", doc)
 	}
-	if sheet := teacher.uploadTo("/api/files", "Giá.xlsx", "", []byte("x")); sheet.View != "" || a.jobs("document") != 1 {
+	if sheet := teacher.uploadTo("/api/files", "Giá.xlsx", "", []byte("x")); sheet.View != "" || a.jobs("view") != 1 {
 		t.Errorf("a spreadsheet stays a download: %+v", sheet)
 	}
 	pdf := "/api/files/" + doc.ID.String() + "/pdf"
@@ -260,12 +261,12 @@ func TestDocuments(t *testing.T) {
 
 	// What learners upload waits until they hand it in, and stays private.
 	report := f.an.uploadTo(f.my+"/files", "Báo cáo.odt", "", []byte("x"))
-	if a.jobs("document") != 1 {
+	if a.jobs("view") != 1 {
 		t.Error("converted before it was handed in")
 	}
 	for range 2 {
 		f.handIn(204, "", f.an, "", report.ID.String())
-		if n := a.jobs("document"); n != 2 {
+		if n := a.jobs("view"); n != 2 {
 			t.Errorf("%d jobs", n)
 		}
 	}
@@ -279,4 +280,114 @@ func TestDocuments(t *testing.T) {
 	for _, path := range []string{"", "/info", "/pdf"} {
 		f.binh.want(404, "not_found", "GET", "/api/files/"+report.ID.String()+path, "")
 	}
+}
+
+func TestVideos(t *testing.T) {
+	f := newTask(t, `{"text":false,"files":true,"pass_score":60}`)
+	a, teacher := f.a, f.teacher
+	old := teacher.uploadTo("/api/files", "Old.mp4", "video/mp4", []byte("x"))
+	if old.View != "" || a.jobs("view") != 0 {
+		t.Errorf("without a converter there is nothing to wait for: %+v", old)
+	}
+	a.cfg.VideoURL = "http://video:8080"
+	a.start(nil)
+	// Browsers do not know every type.
+	video := teacher.uploadTo("/api/files", "Bài 1.MKV", "", []byte("original"))
+	if video.View != "waiting" || video.ContentType != "video/mkv" || a.jobs("view") != 1 {
+		t.Errorf("uploaded: %+v", video)
+	}
+	if doc := teacher.uploadTo("/api/files", "a.docx", "", []byte("x")); doc.View != "" || a.jobs("view") != 1 {
+		t.Errorf("a document has no converter: %+v", doc)
+	}
+	// What learners hand in stays as it is.
+	if work := f.an.uploadTo(f.my+"/files", "a.mp4", "video/mp4", []byte("x")); work.View != "" {
+		t.Errorf("handed in: %+v", work)
+	}
+
+	path := "/api/files/" + video.ID.String()
+	f.an.want(404, "not_found", "GET", path+"/hls/master.m3u8", "")
+	for name, text := range map[string]string{"master.m3u8": "#EXTM3U\n0.m3u8", "0.m3u8": "#EXTM3U\n0.mp4", "0.mp4": "0123456789", "cover.jpg": "\xff\xd8"} {
+		part, ok := files.Part(store.File{ID: video.ID}, name)
+		if err := a.storage.Put(t.Context(), part.ID, strings.NewReader(text)); err != nil || !ok {
+			t.Fatal(name, err)
+		}
+	}
+	if err := a.q.SetFileView(t.Context(), store.SetFileViewParams{ID: video.ID, View: files.HLS}); err != nil {
+		t.Fatal(err)
+	}
+	if got := parse[fileInfo](t, f.an.want(200, "", "GET", path+"/info", "")).View; got != "hls" {
+		t.Errorf("view %q", got)
+	}
+	for name, want := range map[string]string{"master.m3u8": "application/vnd.apple.mpegurl", "0.mp4": "video/mp4", "cover.jpg": "image/jpeg"} {
+		w := f.an.want(200, "", "GET", path+"/hls/"+name, "")
+		if got := w.Header().Get("Content-Type"); got != want || !strings.Contains(w.Header().Get("Cache-Control"), "private") || w.Body.Len() == 0 {
+			t.Errorf("%s: %q with %v", name, w.Body, w.Header())
+		}
+	}
+	for _, name := range []string{"source", "a.mp4", "00.mp4", "master.m3u8.mp4", "..%2F0.mp4"} {
+		f.an.want(404, "not_found", "GET", path+"/hls/"+name, "")
+	}
+	f.an.want(404, "not_found", "GET", "/api/files/"+old.ID.String()+"/hls/master.m3u8", "")
+	if got := f.an.want(200, "", "GET", path, "").Body.String(); got != "original" {
+		t.Errorf("the file itself: %q", got)
+	}
+}
+
+func TestSubtitles(t *testing.T) {
+	a := newApp(t, nil)
+	a.addUser("teacher@example.com", auth.Instructor)
+	an := a.addUser("an@example.com", auth.Learner)
+	teacher, learner := a.signIn("teacher@example.com"), a.signIn("an@example.com")
+	srt := "1\r\n00:00:01,000 --> 00:00:02,500\r\nXin chào\r\n"
+	vi := teacher.uploadTo("/api/files", "bai-1.vi.srt", "application/x-subrip", []byte(srt))
+	en := teacher.uploadTo("/api/files", "bai-1.en.vtt", "", []byte("WEBVTT\n\n00:01.000 --> 00:02.500\nHello\n"))
+	video := teacher.uploadTo("/api/files", "bai-1.mp4", "video/mp4", []byte("x"))
+	for name, text := range map[string]string{"a.srt": "just text", "b.vtt": "\x89PNG"} {
+		f := parse[struct {
+			ID     string
+			Upload files.Upload
+		}](t, teacher.want(201, "", "POST", "/api/files", fmt.Sprintf(`{"name":%q,"content_type":"","size":%d}`, name, len(text))))
+		teacher.want(204, "", "PUT", f.Upload.URL, text)
+		teacher.want(400, "bad_subtitles", "POST", "/api/files/"+f.ID+"/finish", "")
+	}
+
+	course, _, _ := teacher.newCourse(0)
+	chapter := parse[courseView](t, teacher.want(200, "", "GET", course, "")).Chapters[0].ID
+	lesson := course + "/lessons/" + str(teacher.addLesson(course, chapter, "Video", "file"))
+	save := func(status int, code, subtitles string) *httptest.ResponseRecorder {
+		t.Helper()
+		return teacher.want(status, code, "PUT", lesson, fmt.Sprintf(`{"title":"Video","body":"","url":"","file_id":%q,"must_play":false%s}`, video.ID, subtitles))
+	}
+	list := func(items ...string) string {
+		for i := 0; i < len(items); i += 2 {
+			items[i/2] = fmt.Sprintf(`{"language":%q,"file_id":%q}`, items[i], items[i+1])
+		}
+		return `,"subtitles":[` + strings.Join(items[:len(items)/2], ",") + `]`
+	}
+	id := func(f fileInfo) string { return f.ID.String() }
+	save(400, "invalid_input", list("vi", id(vi), "vi", id(en)))
+	save(400, "invalid_input", list("Tiếng Việt", id(vi)))
+	save(400, "invalid_input", list("vi", id(video)))
+	save(404, "not_found", list("vi", uuid.NewString()))
+	type answer struct{ Subtitles []subtitles }
+	want := []subtitles{{"vi", vi.ID, "bai-1.vi.srt"}, {"en", en.ID, "bai-1.en.vtt"}}
+	for _, w := range []*httptest.ResponseRecorder{save(200, "", list("vi", id(vi), "en", id(en))), save(200, "", "")} {
+		if got := parse[answer](t, w).Subtitles; !slices.Equal(got, want) {
+			t.Errorf("saved %+v", got)
+		}
+	}
+	teacher.want(200, "", "POST", course+"/publish", "")
+	teacher.assign(course, str(an.ID), "")
+	if got := parse[answer](t, save(200, "", list())).Subtitles; got == nil || len(got) != 0 {
+		t.Errorf("removed: %+v", got)
+	}
+	// Learners still have what was published.
+	if got := parse[answer](t, learner.want(200, "", "GET", "/api/my"+strings.TrimPrefix(lesson, "/api"), "")).Subtitles; !slices.Equal(got, want) {
+		t.Errorf("published %+v", got)
+	}
+	w := learner.want(200, "", "GET", "/api/files/"+id(vi)+"/subtitles", "")
+	if got := w.Body.String(); got != "WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nXin chào\n" || w.Header().Get("Content-Type") != "text/vtt; charset=utf-8" {
+		t.Errorf("got %q with %v", got, w.Header())
+	}
+	learner.want(404, "not_found", "GET", "/api/files/"+id(video)+"/subtitles", "")
 }

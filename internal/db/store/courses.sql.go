@@ -221,7 +221,7 @@ func (q *Queries) EnsureCategory(ctx context.Context, arg EnsureCategoryParams) 
 
 const incompleteLessons = `-- name: IncompleteLessons :many
 SELECT title FROM lessons
-WHERE course_id = $1 AND ((kind = 'file' AND file_id IS NULL) OR (kind = 'embed' AND url = '')
+WHERE course_id = $1 AND ((kind IN ('file', 'scorm') AND file_id IS NULL) OR (kind IN ('embed','cmi5') AND url = '')
   OR (kind = 'quiz' AND coalesce(jsonb_array_length(settings -> 'question_ids'), 0) = 0)
   OR (kind = 'survey' AND coalesce(jsonb_array_length(settings -> 'questions'), 0) = 0)
   OR (kind = 'assignment' AND body = ''))

@@ -85,7 +85,7 @@ func (q *Queries) DeleteReport(ctx context.Context, id int64) error {
 }
 
 const dueReports = `-- name: DueReports :many
-SELECT r.id, r.branch_id, r.owner_id, r.name, r.content, r.course_id, r.path_id, r.group_id, r.manager_id, r.status, r.days, r.format, r.every, r.on_day, r.next_on, r.recipient_ids, o.id, o.branch_id, o.email, o.name, o.password_hash, o.role, o.locale, o.disabled_at, o.created_at, o.search, o.manager_id, o.sso_issuer, o.sso_subject, o.told_to_grade_on FROM reports r JOIN users o ON o.id = r.owner_id
+SELECT r.id, r.branch_id, r.owner_id, r.name, r.content, r.course_id, r.path_id, r.group_id, r.manager_id, r.status, r.days, r.format, r.every, r.on_day, r.next_on, r.recipient_ids, o.id, o.branch_id, o.email, o.name, o.password_hash, o.role, o.locale, o.disabled_at, o.created_at, o.search, o.manager_id, o.sso_issuer, o.sso_subject, o.told_to_grade_on, o.external_id, o.custom_role_id, o.grants FROM reports r JOIN users o ON o.id = r.owner_id
 WHERE r.next_on <= $1 ORDER BY r.id FOR UPDATE OF r SKIP LOCKED
 `
 
@@ -134,6 +134,9 @@ func (q *Queries) DueReports(ctx context.Context, today pgtype.Date) ([]DueRepor
 			&i.User.SsoIssuer,
 			&i.User.SsoSubject,
 			&i.User.ToldToGradeOn,
+			&i.User.ExternalID,
+			&i.User.CustomRoleID,
+			&i.User.Grants,
 		); err != nil {
 			return nil, err
 		}
@@ -146,7 +149,7 @@ func (q *Queries) DueReports(ctx context.Context, today pgtype.Date) ([]DueRepor
 }
 
 const savedReports = `-- name: SavedReports :many
-SELECT r.id, r.branch_id, r.owner_id, r.name, r.content, r.course_id, r.path_id, r.group_id, r.manager_id, r.status, r.days, r.format, r.every, r.on_day, r.next_on, r.recipient_ids, o.id, o.branch_id, o.email, o.name, o.password_hash, o.role, o.locale, o.disabled_at, o.created_at, o.search, o.manager_id, o.sso_issuer, o.sso_subject, o.told_to_grade_on, coalesce(c.published_title, '') AS course, coalesce(p.name, '') AS path,
+SELECT r.id, r.branch_id, r.owner_id, r.name, r.content, r.course_id, r.path_id, r.group_id, r.manager_id, r.status, r.days, r.format, r.every, r.on_day, r.next_on, r.recipient_ids, o.id, o.branch_id, o.email, o.name, o.password_hash, o.role, o.locale, o.disabled_at, o.created_at, o.search, o.manager_id, o.sso_issuer, o.sso_subject, o.told_to_grade_on, o.external_id, o.custom_role_id, o.grants, coalesce(c.published_title, '') AS course, coalesce(p.name, '') AS path,
   coalesce(g.name, '') AS group_name, coalesce(m.name, '') AS manager
 FROM reports r JOIN users o ON o.id = r.owner_id LEFT JOIN courses c ON c.id = r.course_id
 LEFT JOIN paths p ON p.id = r.path_id LEFT JOIN groups g ON g.id = r.group_id LEFT JOIN users m ON m.id = r.manager_id
@@ -211,6 +214,9 @@ func (q *Queries) SavedReports(ctx context.Context, arg SavedReportsParams) ([]S
 			&i.User.SsoIssuer,
 			&i.User.SsoSubject,
 			&i.User.ToldToGradeOn,
+			&i.User.ExternalID,
+			&i.User.CustomRoleID,
+			&i.User.Grants,
 			&i.Course,
 			&i.Path,
 			&i.GroupName,

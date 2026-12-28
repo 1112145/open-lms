@@ -1,12 +1,17 @@
 import { api } from './api.ts';
 
 export type Brand = {
+  branch?: string;
+  ai?: boolean;
+  scorm?: boolean;
+  lti?: boolean;
+  cmi5?: boolean;
   name: string;
   color: string;
   domain: string;
   logo: string | null;
   signup: { domains: string[] } | null;
-  sso: ('google' | 'microsoft')[];
+  sso: ('google' | 'microsoft' | 'enterprise')[];
 };
 
 let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', domain: '', logo: null, signup: null, sso: [] });
@@ -20,6 +25,15 @@ export const brand = {
     return current.color;
   },
   /** The address in emails, or empty when it is the one from the installation. */
+  get scorm() { return !!current.scorm; },
+  get lti() { return !!current.lti; },
+  get cmi5() { return !!current.cmi5; },
+  get ai() {
+    return !!current.ai;
+  },
+  get main() {
+    return (current.branch ?? 'main') === 'main';
+  },
   get domain() {
     return current.domain;
   },

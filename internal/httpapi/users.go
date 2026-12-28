@@ -21,13 +21,14 @@ import (
 const usersPerPage = 50
 
 type user struct {
-	ID        int64     `json:"id"`
-	Email     string    `json:"email"`
-	Name      string    `json:"name"`
-	Role      string    `json:"role"`
-	Disabled  bool      `json:"disabled"`
-	Invited   bool      `json:"invited"`
-	CreatedAt time.Time `json:"created_at"`
+	CustomRoleID *int64    `json:"custom_role_id"`
+	ID           int64     `json:"id"`
+	Email        string    `json:"email"`
+	Name         string    `json:"name"`
+	Role         string    `json:"role"`
+	Disabled     bool      `json:"disabled"`
+	Invited      bool      `json:"invited"`
+	CreatedAt    time.Time `json:"created_at"`
 	// Manager is the person this user reports to.
 	Manager *manager `json:"manager"`
 }
@@ -41,7 +42,7 @@ type manager struct {
 func invited(u store.User) bool { return u.PasswordHash == nil && u.SsoSubject == nil }
 
 func toUser(u store.User, managerName string) user {
-	out := user{u.ID, u.Email, u.Name, u.Role, u.DisabledAt != nil, invited(u), u.CreatedAt, nil}
+	out := user{u.CustomRoleID, u.ID, u.Email, u.Name, u.Role, u.DisabledAt != nil, invited(u), u.CreatedAt, nil}
 	if u.ManagerID != nil {
 		out.Manager = &manager{*u.ManagerID, managerName}
 	}
@@ -110,6 +111,7 @@ func managerName(r *http.Request, q *store.Queries, branch, person int64, id *in
 func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.User) error {
 	in, err := decode[struct {
 		Email, Name, Role, Locale string
+		CustomRoleID              *int64 `json:"custom_role_id"`
 		ManagerID                 *int64 `json:"manager_id"`
 	}](r)
 	if err != nil {
@@ -134,11 +136,16 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, actor store.
 		if err != nil {
 			return err
 		}
+		if in.CustomRoleID != nil {
+			if err := grantRole(r, q, &created, in.CustomRoleID); err != nil {
+				return err
+			}
+		}
 		if err := c.Queue(r.Context(), []river.InsertManyParams{{Args: jobs.PasswordEmailArgs{Email: email, Invite: true}}}); err != nil {
 			return err
 		}
 		c.UsersCreated([]int64{created.ID})
-		return logEvent(r.Context(), q, actor, "user.created", name, details{"email": email, "role": in.Role})
+		return logEvent(r.Context(), q, actor, "user.created", name, details{"email": email, "role": in.Role, "custom_role_id": created.CustomRoleID})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.ConstraintName == "users_email_key" {
@@ -192,9 +199,10 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.
 	// Pointers tell a missing field from an empty one, so a client that forgets "disabled"
 	// does not enable the account.
 	in, err := decode[struct {
-		Name, Role *string
-		Disabled   *bool
-		ManagerID  optional[int64] `json:"manager_id"`
+		Name, Role   *string
+		CustomRoleID optional[int64] `json:"custom_role_id"`
+		Disabled     *bool
+		ManagerID    optional[int64] `json:"manager_id"`
 	}](r)
 	if err != nil {
 		return err
@@ -238,7 +246,18 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor store.
 		if updated, err = q.UpdateUser(r.Context(), update); err != nil {
 			return err
 		}
+		if !staysAdmin && before.Role == string(auth.Admin) {
+			if err := q.RevokeOwnerKeys(r.Context(), id); err != nil {
+				return err
+			}
+		}
 		changes := userChanges(before, updated)
+		if in.CustomRoleID.Given && !equal(in.CustomRoleID.Value, before.CustomRoleID) {
+			if err := grantRole(r, q, &updated, in.CustomRoleID.Value); err != nil {
+				return err
+			}
+			changes["custom_role_id"] = in.CustomRoleID.Value
+		}
 		if newManager {
 			changes["manager"] = boss
 		}

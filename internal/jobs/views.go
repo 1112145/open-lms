@@ -3,6 +3,8 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
@@ -12,9 +14,9 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/1112145/open-lms/internal/config"
+	"github.com/1112145/open-lms/internal/convert"
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/files"
-	"github.com/1112145/open-lms/internal/office"
 )
 
 // ViewsArgs looks for files that pages cannot show yet although nobody is working on them, for
@@ -32,7 +34,7 @@ type viewsWorker struct {
 
 func (w *viewsWorker) Work(ctx context.Context, _ *river.Job[ViewsArgs]) error {
 	return pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
-		waiting, err := store.New(tx).WaitingFiles(ctx)
+		waiting, err := store.New(tx).WaitingFiles(ctx, store.WaitingFilesParams{Videos: w.cfg.VideoURL != "", Documents: w.cfg.OfficeURL != ""})
 		if err != nil {
 			return err
 		}
@@ -44,9 +46,15 @@ func (w *viewsWorker) Work(ctx context.Context, _ *river.Job[ViewsArgs]) error {
 func AddViews(ctx context.Context, tx pgx.Tx, client *Client, cfg config.Config, list ...store.File) error {
 	var add []river.InsertManyParams
 	for _, f := range list {
-		if cfg.OfficeURL != "" && f.View != nil && *f.View == files.Waiting {
-			add = append(add, river.InsertManyParams{Args: DocumentArgs{FileID: f.ID}})
+		view, url := files.Converter(cfg, f)
+		if url == "" || f.View == nil || *f.View != files.Waiting {
+			continue
 		}
+		queue := documentQueue
+		if view == files.HLS {
+			queue = videoQueue
+		}
+		add = append(add, river.InsertManyParams{Args: ViewArgs{FileID: f.ID}, InsertOpts: &river.InsertOpts{Queue: queue}})
 	}
 	if len(add) == 0 {
 		return nil
@@ -55,62 +63,81 @@ func AddViews(ctx context.Context, tx pgx.Tx, client *Client, cfg config.Config,
 	return err
 }
 
-// DocumentArgs makes the PDF of a document.
-type DocumentArgs struct {
+// ViewArgs makes what pages show instead of a file.
+type ViewArgs struct {
 	FileID uuid.UUID `json:"file_id"`
 }
 
-func (DocumentArgs) Kind() string { return "document" }
+func (ViewArgs) Kind() string { return "view" }
 
-func (DocumentArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: documentQueue, MaxAttempts: 5, UniqueOpts: oneWaiting.UniqueOpts}
+func (ViewArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 5, UniqueOpts: oneWaiting.UniqueOpts}
 }
 
 const (
 	documentQueue = "documents"
+	videoQueue    = "videos"
 	maxDocument   = 200 << 20
 )
 
-type documentWorker struct {
-	river.WorkerDefaults[DocumentArgs]
+type viewWorker struct {
+	river.WorkerDefaults[ViewArgs]
 	pool    *pgxpool.Pool
 	cfg     config.Config
 	storage files.Storage
 }
 
-func (w *documentWorker) Timeout(*river.Job[DocumentArgs]) time.Duration { return 10 * time.Minute }
+func (w *viewWorker) Timeout(job *river.Job[ViewArgs]) time.Duration {
+	if job.Queue == videoQueue {
+		return 12 * time.Hour
+	}
+	return 10 * time.Minute
+}
 
-func (w *documentWorker) Work(ctx context.Context, job *river.Job[DocumentArgs]) error {
+func (w *viewWorker) Work(ctx context.Context, job *river.Job[ViewArgs]) error {
 	q := store.New(w.pool)
 	f, err := q.WaitingFile(ctx, job.Args.FileID)
-	if errors.Is(err, pgx.ErrNoRows) || w.cfg.OfficeURL == "" {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	view := files.PDF
-	if err := w.convert(ctx, f); err != nil {
-		var bad *office.Error
+	view, url := files.Converter(w.cfg, f)
+	if url == "" {
+		return nil
+	}
+	if err := w.convert(ctx, f, view, url); err != nil {
+		var bad *convert.Error
 		if !errors.As(err, &bad) || !bad.Final && job.Attempt < job.MaxAttempts {
 			return err
 		}
-		slog.Warn("a document cannot be shown on pages", "file", f.ID, "error", err)
+		slog.Warn("a file stays as it is", "file", f.ID, "error", err)
 		view = files.Failed
 	}
 	return q.SetFileView(ctx, store.SetFileViewParams{ID: f.ID, View: view})
 }
 
-func (w *documentWorker) convert(ctx context.Context, f store.File) error {
-	if f.Size > maxDocument {
-		return &office.Error{Final: true, Message: "too large"}
+// convert stores what the converter makes of a file.
+func (w *viewWorker) convert(ctx context.Context, f store.File, view, url string) error {
+	if view == files.PDF && f.Size > maxDocument {
+		return &convert.Error{Final: true, Message: "too large"}
 	}
 	file, err := w.storage.Open(ctx, f.ID)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	pdf, err := office.Convert(ctx, w.cfg.OfficeURL, f.Name, file)
+	if view == files.HLS {
+		return convert.Video(ctx, url, file, func(name string, content io.Reader) error {
+			part, ok := files.Part(f, name)
+			if !ok {
+				return fmt.Errorf("unknown part %q", name)
+			}
+			return w.storage.Put(ctx, part.ID, content)
+		})
+	}
+	pdf, err := convert.Document(ctx, url, f.Name, file)
 	if err != nil {
 		return err
 	}

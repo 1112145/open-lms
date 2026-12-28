@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>SCORM</title>
+<style>body { margin:0 } iframe { display:block; border:0; width:100vw; height:100vh }</style>
+<script src="/runtime.js"></script>
+<iframe allow="unload" title="SCORM"></iframe>
+<script>
+  const launch = {{.}};
+  const old = launch.version === '1.2';
+  // Only a notification crosses origins. The parent checks the course again.
+  function notify(type) { parent.postMessage(type, '*'); }
+  const runtime = new (old ? Scorm12API : Scorm2004API)({
+    lmsCommitUrl: launch.commit, autocommit: true, autocommitSeconds: 2,
+    logLevel: 5,
+    xhrResponseHandler(xhr) {
+      if (xhr.status !== 200) {
+        notify('scorm-error');
+        return {result: false, errorCode: 101};
+      }
+      const result = JSON.parse(xhr.responseText);
+      if (result.finished) notify('scorm-completed');
+      return result;
+    }
+  });
+  window[old ? 'API' : 'API_1484_11'] = runtime;
+  const cmi = launch.state || {};
+  const entry = launch.state ? 'resume' : 'ab-initio';
+  cmi.launch_data = launch.data;
+  if (old) {
+    cmi.core = {...cmi.core, student_id: String(launch.id), student_name: launch.name, entry, exit: ''};
+    delete cmi.core.session_time;
+  } else {
+    Object.assign(cmi, {learner_id: String(launch.id), learner_name: launch.name, entry, exit: ''});
+    delete cmi.session_time;
+  }
+  runtime.loadFromJSON({cmi});
+  // Save on navigation too, even for content that never calls Finish.
+  let active = false;
+  runtime.on(old ? 'LMSInitialize' : 'Initialize', () => active = true);
+  runtime.on(old ? 'LMSFinish' : 'Terminate', () => {
+    active = false;
+    notify('scorm-ended');
+  });
+  addEventListener('pagehide', () => {
+    if (active) runtime[old ? 'LMSFinish' : 'Terminate']('');
+  });
+  document.querySelector('iframe').src = launch.src;
+</script>
+</html>
