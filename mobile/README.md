@@ -19,7 +19,7 @@ Pair, download, turn on airplane mode, finish a page and restart the app. Reconn
 
 ### Automated simulator check
 
-Run **Reader device checks** from GitHub Actions on a trusted branch. The two jobs build the checked-out source for the iOS simulator and the Android emulator, start a local Open LMS with disposable PostgreSQL, then run the same three Maestro flows. No signing identity, external account or production LMS is used.
+Run **Reader device checks** from GitHub Actions on a trusted branch. Choose one platform or both. If the Apple silicon queue is unavailable, select the standard Intel runner for iOS. The two jobs build the checked-out source for the iOS simulator and the Android emulator, start a local Open LMS with disposable PostgreSQL, then run the same three Maestro flows. No signing identity, external account or production LMS is used.
 
 The test pairs the app and downloads two pages. A loopback proxy disconnects the app from Open LMS while the learner marks the pages read and restarts. The web API must still show both pages as incomplete. The test then reassigns the second course and restores the connection. On reopening, the first course must be complete and the second must request another download. The proxy counts one acceptance and one rejection, including after a manual sync. This simulates loss of the LMS connection. Airplane mode and distribution builds still need hardware testing.
 

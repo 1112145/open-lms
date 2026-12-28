@@ -34,8 +34,33 @@ func TestReader(t *testing.T) {
 	call("GET", "/api/me", "", 401)
 	call("GET", page, "", 404)
 	admin.assign(course, str(learner.ID), "")
-	rev := parse[struct{ Revision string }](t, call("GET", page, "", 200)).Revision
-	call("POST", page+"/complete", `{"revision":"previous"}`, 409)
+	download := func() string {
+		t.Helper()
+		return parse[struct{ Revision string }](t, call("GET", page, "", 200)).Revision
+	}
+	rejectStale := func(rev string) {
+		t.Helper()
+		call("POST", page+"/complete", `{"revision":"`+rev+`"}`, 409)
+		view := parse[myCourseView](t, c.want(200, "", "GET", "/api/my/courses/"+str(id), ""))
+		if view.CompletedAt != nil || view.Lessons[0].Done {
+			t.Fatal("stale offline submission credited on the web")
+		}
+	}
+
+	// Queue the actual revision returned by the server, then replace the enrollment
+	// while the learner is offline. The lesson ID alone is insufficient.
+	first := download()
+	admin.want(204, "", "DELETE", course+"/learners/"+str(learner.ID), "")
+	call("GET", page, "", 404)
+	admin.assign(course, str(learner.ID), "")
+	rejectStale(first)
+
+	// A new publication must also invalidate a previously downloaded page.
+	second := download()
+	admin.want(200, "", "PUT", course+"/lessons/"+str(lessons[0]), `{"title":"Updated","body":"<p>New page</p>"}`)
+	admin.want(200, "", "POST", course+"/publish", "")
+	rejectStale(second)
+	rev := download()
 	for range 2 {
 		call("POST", page+"/complete", `{"revision":"`+rev+`"}`, 204)
 	}

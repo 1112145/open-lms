@@ -7,6 +7,11 @@ on:
         default: both
         description: Mobile platform to test
         options: [both, ios, android]
+      ios_runner:
+        type: choice
+        default: macos-26
+        description: Standard macOS runner for the iOS simulator
+        options: [macos-26, macos-26-intel]
 
 permissions:
   contents: read
@@ -19,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platform == 'both' && '["ios","android"]' || format('["{0}"]', inputs.platform)) }}
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'ios' && inputs.ios_runner || 'ubuntu-latest' }}
     env:
       EXPO_NO_TELEMETRY: '1'
       MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -72,7 +77,7 @@ jobs:
           (cd ios && pod install)
           xcodebuild -quiet -workspace ios/OpenLMSReader.xcworkspace -scheme OpenLMSReader \
             -configuration Release -destination "platform=iOS Simulator,id=$id" \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
           xcrun simctl install "$id" "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/OpenLMSReader.app"
       - name: Build and install on an Android emulator
         if: matrix.platform == 'android'

@@ -8,7 +8,9 @@ test('only an HTTPS origin and a reader token are accepted', () => {
   }
 });
 
-test('persist each acknowledgement, keep unsent work through reconnect and stop on revocation', async () => {
+test('persist each acknowledgement, keep unsent work through reconnect and stop on revocation', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
   const auth = credentials('https://school/', 'a'.repeat(43));
   const pages: Page[] = [1, 2, 3, 4].map(lesson => ({
     course: 18, lesson, revision: 'release', title: 'lesson', text: 'text', state: 'pending',
@@ -28,4 +30,34 @@ test('persist each acknowledgement, keep unsent work through reconnect and stop 
   await run();
   assert.deepEqual(calls, [1, 2, 2, 3, 3, 4]);
   assert.deepEqual(pages.map(p => p.state), ['done','outdated','done','done']);
+});
+
+test('a server error and a failed local acknowledgement both preserve the original revision', async t => {
+  const auth = credentials('https://school', 'b'.repeat(43));
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let cached: Page = {
+    course: 1, lesson: 2, title: 'Lesson', text: 'Body', revision: 'enrollment/release', state: 'pending',
+  };
+  const calls: string[] = [];
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'https://school/api/mobile/courses/1/lessons/2/complete');
+    assert.equal(options?.method, 'POST');
+    calls.push(JSON.parse(String(options?.body)).revision);
+    return new Response(null, { status: calls.length === 1 ? 503 : 204 });
+  };
+  let failWrite = true;
+  const run = () => sync(auth, [cached], async page => {
+    if (failWrite) throw new Error('failed to persist');
+    cached = page;
+  });
+  await assert.rejects(run, /đồng bộ lại/);
+  assert.equal(cached.state, 'pending');
+  await assert.rejects(run, /failed to persist/);
+  assert.equal(cached.state, 'pending');
+  failWrite = false;
+  await run();
+  assert.equal(cached.state, 'done');
+  await run();
+  assert.deepEqual(calls, Array(3).fill('enrollment/release'));
 });
