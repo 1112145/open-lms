@@ -28,7 +28,6 @@ jobs:
     env:
       EXPO_NO_TELEMETRY: '1'
       MAESTRO_CLI_NO_ANALYTICS: '1'
-      HOMEBREW_NO_AUTO_UPDATE: '1'
     defaults:
       run: { shell: bash }
     steps:
@@ -43,14 +42,23 @@ jobs:
         run: |
           go build -o bin/open-lms ./cmd/open-lms
           npm ci --prefix mobile
+      - name: Install Maestro
+        run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.14.0/maestro.zip
           echo '8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip' | shasum -a 256 -c -
           unzip -q maestro.zip
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Start disposable PostgreSQL and issue local certificates
+        run: |
+          cd "$RUNNER_TEMP"
           if [[ "$RUNNER_OS" == macOS ]]; then
-            brew install postgresql@17 mkcert
-            export PATH="$(brew --prefix postgresql@17)/bin:$PATH"
+            # The Intel Homebrew runner otherwise builds PostgreSQL and its dependencies from source.
+            curl -fsSL --retry 3 -o pg.dmg https://github.com/PostgresApp/PostgresApp/releases/download/v2.9.7/Postgres-2.9.7-18.dmg
+            echo 'e00a4a45e322bb966253bab691c83fac06ec8eacf6833da27c98d4179f5052f6  pg.dmg' | shasum -a 256 -c -
+            hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/pg-image" pg.dmg
+            GOBIN="$RUNNER_TEMP/bin" go install filippo.io/mkcert@v1.4.4
+            export PATH="$RUNNER_TEMP/bin:$RUNNER_TEMP/pg-image/Postgres.app/Contents/Versions/18/bin:$PATH"
             initdb -D "$RUNNER_TEMP/pg" -U postgres -A trust
             pg_ctl -D "$RUNNER_TEMP/pg" -l "$RUNNER_TEMP/pg.log" -o "-p 55432 -h 127.0.0.1" start
             echo "DATABASE_URL=postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable" >> "$GITHUB_ENV"
@@ -65,16 +73,22 @@ jobs:
           mkcert -cert-file localhost.crt -key-file localhost.key localhost 127.0.0.1
           cp "$CAROOT/rootCA.pem" ca.crt
           echo "READER_TLS=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - name: Build and install on an iOS simulator
+      - name: Prepare the iOS simulator and native dependencies
         if: matrix.platform == 'ios'
         working-directory: mobile
         run: |
-          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")))')
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(max((d for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")), key=lambda d: ("Pro Max" in d["name"], d["name"]))["udid"])')
+          echo "IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
           xcrun simctl keychain "$id" add-root-cert "$READER_TLS/ca.crt"
           npx expo prebuild --platform ios --no-install
           (cd ios && pod install)
+      - name: Build and install iOS reader
+        if: matrix.platform == 'ios'
+        working-directory: mobile
+        run: |
+          id="$IOS_SIMULATOR"
           xcodebuild -quiet -workspace ios/OpenLMSReader.xcworkspace -scheme OpenLMSReader \
             -configuration Release -destination "platform=iOS Simulator,id=$id" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
