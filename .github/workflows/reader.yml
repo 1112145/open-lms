@@ -19,7 +19,7 @@ permissions:
 jobs:
   reader:
     name: Offline reader on ${{ matrix.platform }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.platform == 'ios' && 75 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -73,26 +73,28 @@ jobs:
           mkcert -cert-file localhost.crt -key-file localhost.key localhost 127.0.0.1
           cp "$CAROOT/rootCA.pem" ca.crt
           echo "READER_TLS=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - name: Prepare the iOS simulator and native dependencies
+      - name: Install iOS native dependencies
         if: matrix.platform == 'ios'
         working-directory: mobile
         run: |
-          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(max((d for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")), key=lambda d: ("Pro Max" in d["name"], d["name"]))["udid"])')
-          echo "IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl keychain "$id" add-root-cert "$READER_TLS/ca.crt"
           npx expo prebuild --platform ios --no-install
           (cd ios && pod install)
-      - name: Build and install iOS reader
+      - name: Build iOS reader
         if: matrix.platform == 'ios'
         working-directory: mobile
         run: |
-          id="$IOS_SIMULATOR"
+          # Keep the simulator shut down while CocoaPods and Xcode run.
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(max((d for devices in json.load(sys.stdin)["devices"].values() for d in devices if d["name"].startswith("iPhone")), key=lambda d: (d["name"].endswith("e"), "Pro" not in d["name"], d["name"]))["udid"])')
+          echo "IOS_SIMULATOR=$id" >> "$GITHUB_ENV"
           xcodebuild -quiet -workspace ios/OpenLMSReader.xcworkspace -scheme OpenLMSReader \
             -configuration Release -destination "platform=iOS Simulator,id=$id" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
-          xcrun simctl install "$id" "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/OpenLMSReader.app"
+      - name: Boot iOS simulator and install reader
+        if: matrix.platform == 'ios'
+        run: |
+          xcrun simctl bootstatus "$IOS_SIMULATOR" -b
+          xcrun simctl keychain "$IOS_SIMULATOR" add-root-cert "$READER_TLS/ca.crt"
+          xcrun simctl install "$IOS_SIMULATOR" "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/OpenLMSReader.app"
       - name: Start Android emulator
         if: matrix.platform == 'android'
         working-directory: mobile
