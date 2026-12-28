@@ -117,13 +117,23 @@ jobs:
       CHROMIUM_PATH: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v7
+      # Let Keycloak import the test realm while the application builds.
+      - run: docker compose -f deploy/identity/compose.yml up -d --wait --wait-timeout 90
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: make image
+      - run: bash deploy/identity/prepare.sh
       - run: npx playwright test
         working-directory: web
+        env:
+          ENTERPRISE_ISSUER: http://127.0.0.1:58082/realms/training-test
+          ENTERPRISE_CLIENT_ID: training
+          ENTERPRISE_CLIENT_SECRET: only-for-the-loopback-test
+          TEST_FEDERATION: '1'
+      - if: always()
+        run: docker compose -f deploy/identity/compose.yml down -v
       - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: browser-test, path: web/test-results }
@@ -158,7 +168,7 @@ jobs:
   # One stable result to require before merging, whichever jobs were skipped.
   ci:
     if: always() && needs.changes.result != 'skipped'
-    needs: [changes, backend, frontend, app, converters]
+    needs: [changes, backend, frontend, app, converters, mobile]
     runs-on: ubuntu-latest
     steps:
       - run: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

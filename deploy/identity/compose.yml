@@ -7,7 +7,8 @@ services:
       LDAP_ADMIN_PASSWORD: test-directory
       LDAP_TLS: "false"
     healthcheck:
-      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://localhost", "-b", "dc=example,dc=org", "-s", "base"]
+      # Anonymous clients can read the root DSE but cannot search staff entries.
+      test: ["CMD-SHELL", "ldapsearch -LLL -x -H ldap://localhost -b '' -s base namingContexts | grep -Fx 'namingContexts: dc=example,dc=org'"]
       interval: 3s
       retries: 40
   broker:

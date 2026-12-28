@@ -11,14 +11,11 @@ Open LMS is an OpenID Connect client. Keycloak handles the SAML 2.0 protocol and
 
 The local fixture uses disposable credentials, plain LDAP on a Docker network and HTTP on loopback. Keep these realm files and passwords out of production. The test imports a local account, creates a second realm using OpenLDAP, configures signed SAML and imports its public certificate into the broker. It verifies both login paths from a browser.
 
-Build the embedded executable, set `DATABASE_URL` to an empty local test database and run from the repository root.
+The CI browser job runs both sign-in checks. To reproduce them locally, build the embedded executable, set `DATABASE_URL` to an empty local test database and run from the repository root. The preparation script waits for Keycloak to import the realm and loads the directory once. Start with fresh containers for each run.
 
 ```sh
-docker compose -f deploy/identity/compose.yml up -d
-until curl -fsS http://127.0.0.1:58082/realms/training-test >/dev/null; do sleep 3; done
-docker compose -f deploy/identity/compose.yml exec -T lms-check-ldap \
-  ldapadd -x -D cn=admin,dc=example,dc=org -w test-directory < deploy/identity/staff.ldif
-node deploy/identity/federation.mjs
+docker compose -f deploy/identity/compose.yml up -d --wait --wait-timeout 90
+bash deploy/identity/prepare.sh
 export ENTERPRISE_ISSUER=http://127.0.0.1:58082/realms/training-test
 export ENTERPRISE_CLIENT_ID=training ENTERPRISE_CLIENT_SECRET=only-for-the-loopback-test
 (cd web && TEST_FEDERATION=1 npx playwright test identity --workers=1)
