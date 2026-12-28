@@ -79,20 +79,32 @@ jobs:
             -configuration Release -destination "platform=iOS Simulator,id=$id" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
           xcrun simctl install "$id" "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/OpenLMSReader.app"
-      - name: Build and install on an Android emulator
+      - name: Start Android emulator
         if: matrix.platform == 'android'
         working-directory: mobile
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           sudo chown "$USER" /dev/kvm
           sdkmanager --install 'system-images;android-35;default;x86_64' 'emulator'
-          echo no | avdmanager create avd -n reader -k 'system-images;android-35;default;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd reader -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n reader -p "$ANDROID_AVD_HOME/reader.avd" -k 'system-images;android-35;default;x86_64'
+          printf 'path=%s/reader.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/reader.ini"
+          emulator -list-avds | grep -x reader
+          adb start-server
+          emulator -avd reader -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+      - name: Build and install Android reader
+        if: matrix.platform == 'android'
+        working-directory: mobile
+        run: |
           npx expo prebuild --platform android --no-install
           python3 e2e/trust-android.py
           (cd android && NODE_ENV=production ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 -Pandroid.enableMinifyInReleaseBuilds=false)
-          timeout 120 adb wait-for-device || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
-          until [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; do sleep 2; done
+          timeout 120 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
           adb shell settings put secure show_ime_with_hard_keyboard 0
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
@@ -100,11 +112,11 @@ jobs:
           adb shell wm size 1080x2280
           adb shell wm density 400
           adb reverse tcp:10443 tcp:10443
-          adb install android/app/build/outputs/apk/release/app-release.apk
+          adb install -g android/app/build/outputs/apk/release/app-release.apk
       - name: Verify offline persistence, sync and reassignment
         run: python3 mobile/e2e/run.py
       - name: Show Android test errors
         if: failure() && matrix.platform == 'android'
         run: |
           tail -30 "$RUNNER_TEMP/emulator.log" || true
-          timeout 10 adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | tail -40 || true
+          timeout 10 "$ANDROID_HOME/platform-tools/adb" logcat -d -s AndroidRuntime:E ReactNativeJS:E | tail -40 || true
