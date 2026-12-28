@@ -1,0 +1,7 @@
+--- a/player/service/plugins/routes/lrs.js
++++ b/player/service/plugins/routes/lrs.js
+@@ -53,3 +53,3 @@
+                     for (let i = 0; i < expected[prop][k].length; i += 1) {
+-                        if (typeof provided[prop][k][i] === "undefined" || provided[prop][k][i].id !== expected[prop][k][i].id) {
++                        if (typeof provided[prop][k]?.[i] === "undefined" || provided[prop][k][i].id !== expected[prop][k][i].id) {
+                             // also covers 9.6.2.0-1

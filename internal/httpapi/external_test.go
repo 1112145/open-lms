@@ -88,6 +88,10 @@ func TestCMI5(t *testing.T) {
 			w.WriteHeader(401)
 			return
 		}
+		if r.URL.Path == "/course/42" {
+			fmt.Fprint(w, `{"metadata":{"aus":[{"auIndex":0,"title":[{"lang":"vi","text":"Bắt đầu"},{"lang":"en-US","text":"Getting started"}]},{"auIndex":1,"title":[{"lang":"vi","text":"Thực hành"}]}]}}`)
+			return
+		}
 		if r.URL.Path == "/course/42/launch-url/0" {
 			var b struct{ Reg string }
 			if json.NewDecoder(r.Body).Decode(&b) != nil || b.Reg == "" {
@@ -108,6 +112,11 @@ func TestCMI5(t *testing.T) {
 	a.cfg.Catapult = config.Catapult{URL: service.URL, User: "key", Password: "secret", Tenant: 3}
 	c, path := externalCourse(t, a, "cmi5")
 	c.want(400, "", "POST", path+"/complete", "")
+	titles := parse[struct{ Titles []string }](t, c.want(200, "", "GET", path+"/cmi5/units", "")).Titles
+	if len(titles) != 2 || titles[0] != "Getting started" || titles[1] != "Thực hành" {
+		t.Fatal(titles)
+	}
+	c.want(400, "", "GET", path+"/cmi5?unit=-1", "")
 	c.want(303, "", "GET", path+"/cmi5", "")
 	if parse[struct{ Completed bool }](t, c.want(200, "", "POST", path+"/cmi5", "")).Completed {
 		t.Fatal("early completion")

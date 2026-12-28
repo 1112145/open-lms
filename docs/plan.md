@@ -25,7 +25,7 @@ The [deployment guide](operations.md) describes the features available in this c
 | #42 | Live sessions, attendance, Zoom and Teams adapters | Check each provider with an authorized organizer |
 | #45, #47 | Scoped read API, signed event delivery and SCIM Users | Verify the target receiver and HR mappings |
 | #46 | Custom permission bundles, SAML and LDAP through Keycloak | Test the actual directory and account-linking policy |
-| #48 | xAPI completion statements, CATAPULT launch and status, LTI resource launches | Check the target LRS and LTI tool, including any required certification suites |
+| #48 | [Verified integrations](../deploy/standards/README.md) for xAPI, CATAPULT and LTI resource launches | Check the deployment’s LRS, player version and LTI tool. Use 1EdTech’s member suite for certification |
 | #51–53 | Reviewed drafts, linked translations and a lesson tutor | Validate the configured model, allowed data and output quality |
 | #55 | [Mobile reader](../mobile/README.md) with offline text and queued progress | Test native builds on devices, then sign and distribute |
 

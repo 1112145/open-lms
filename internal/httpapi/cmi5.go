@@ -19,6 +19,14 @@ func unitID(value string) bool {
 }
 
 func (s *server) cmiUnit(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.cmiRequest(w, r, u, false)
+}
+
+func (s *server) cmiOutline(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.cmiRequest(w, r, u, true)
+}
+
+func (s *server) cmiRequest(w http.ResponseWriter, r *http.Request, u store.User, outline bool) error {
 	cfg := s.cfg.Catapult
 	if cfg.URL == "" {
 		return errNotFound
@@ -41,6 +49,13 @@ func (s *server) cmiUnit(w http.ResponseWriter, r *http.Request, u store.User) e
 	player, err := cmi5.Connect(ctx, cfg)
 	if err != nil {
 		return apiError{502, "player_unavailable"}
+	}
+	if outline {
+		titles, err := player.Titles(ctx, unit.Url, u.Locale)
+		if err != nil {
+			return apiError{502, "player_unavailable"}
+		}
+		return reply(w, 200, map[string][]string{"titles": titles})
 	}
 	if r.Method == "GET" {
 		index := 0

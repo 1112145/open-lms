@@ -508,6 +508,13 @@ components:
 security:
   - session: []
 paths:
+  /api/my/courses/{id}/lessons/{lesson}/cmi5/units:
+    get:
+      summary: List cmi5 unit titles in launch order
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      responses:
+        "200": { description: Success, content: { application/json: { schema: { type: object, required: [titles], properties: { titles: { type: array, items: { type: string } } } } } } }
+        default: { $ref: "#/components/responses/Error" }
   /api/my/courses/{id}/lessons/{lesson}/cmi5:
     post:
       summary: Check the cmi5 registration for completion
@@ -517,7 +524,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     get:
       summary: Launch a cmi5 unit through CATAPULT
-      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }, { in: path, name: lesson, required: true, schema: { type: integer } }, { in: query, name: unit, schema: { type: integer, minimum: 0, maximum: 9999, default: 0 } }]
       responses:
         "303": { description: Launch redirect }
         default: { $ref: "#/components/responses/Error" }

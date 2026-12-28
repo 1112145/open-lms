@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/1112145/open-lms/internal/config"
@@ -93,4 +94,46 @@ func (p *Player) Satisfied(ctx context.Context, reg string) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// Titles returns the launchable units in CATAPULT order. A course may have
+// several translated labels. Expose only the selected title to the learner.
+func (p *Player) Titles(ctx context.Context, course, locale string) ([]string, error) {
+	var out struct {
+		Metadata struct {
+			AUs []struct {
+				Index *int `json:"auIndex"`
+				Title []struct{ Lang, Text string }
+			}
+		}
+	}
+	if err := p.call(ctx, "/course/"+course, nil, &out); err != nil {
+		return nil, err
+	}
+	if n := len(out.Metadata.AUs); n == 0 || n > 10000 {
+		return nil, ErrPlayer
+	}
+	titles := make([]string, len(out.Metadata.AUs))
+	seen := make([]bool, len(titles))
+	for _, au := range out.Metadata.AUs {
+		if au.Index == nil || *au.Index < 0 || *au.Index >= len(titles) || seen[*au.Index] {
+			return nil, ErrPlayer
+		}
+		i := *au.Index
+		seen[i] = true
+		for _, label := range au.Title {
+			if strings.TrimSpace(label.Text) == "" {
+				continue
+			}
+			if titles[i] == "" {
+				titles[i] = label.Text
+			}
+			lang, _, _ := strings.Cut(label.Lang, "-")
+			if strings.EqualFold(lang, locale) {
+				titles[i] = label.Text
+				break
+			}
+		}
+	}
+	return titles, nil
 }

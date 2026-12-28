@@ -66,6 +66,7 @@ type route struct {
 
 func (s *server) routes() []route {
 	return []route{
+		{"GET", "/api/my/courses/{id}/lessons/{lesson}/cmi5/units", signedIn, s.cmiOutline},
 		{"POST", "/api/my/courses/{id}/lessons/{lesson}/cmi5", signedIn, s.cmiUnit},
 		{"GET", "/api/my/courses/{id}/lessons/{lesson}/cmi5", signedIn, s.cmiUnit},
 		{"GET", "/api/my/courses/{id}/lessons/{lesson}/lti", signedIn, s.launchLTI},

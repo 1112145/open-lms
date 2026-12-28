@@ -8,6 +8,7 @@
   import Tutor from '#lib/Tutor.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import Discussion from '#lib/Discussion.svelte';
+  import CmiPlayer from '#lib/CmiPlayer.svelte';
   import ScormPlayer from '#lib/ScormPlayer.svelte';
   import LessonFile from '#lib/LessonFile.svelte';
   import ProgressBar from '#lib/ProgressBar.svelte';
@@ -30,8 +31,6 @@
   });
   let lesson = $derived(data.lesson);
   let index = $derived(course.lessons.findIndex((l) => l.id === lesson.id));
-  let unit = $state(1);
-  let incomplete = $state(false);
   let done = $derived(!!course.lessons[index]?.done);
   let next = $derived(course.lessons[index + 1]);
   let completed = $derived(course.lessons.filter((l) => l.done).length);
@@ -137,19 +136,7 @@
         {#if lesson.kind === 'lti'}
           <a class="button" href={path + '/lti'} target="_blank" rel="noreferrer">{t('launch_tool')}</a>
         {:else if lesson.kind === 'cmi5'}
-          <div class="flex flex-wrap items-end gap-3">
-            <label>{t('cmi5_unit')}<input class="field w-24" type="number" min="1" max="10000" bind:value={unit}/></label>
-            <a class="button" target="_blank" rel="noreferrer" href={path + '/cmi5?unit=' + (unit - 1)}>{t('launch_tool')}</a>
-            {#if !done}
-              <button class="button-plain" disabled={action.busy} onclick={() => action.run(async () => {
-                const result = await api<{completed:boolean}>('POST', path + '/cmi5');
-                incomplete = !result.completed;
-                if (result.completed) await invalidateAll();
-              })}>{t('check_completion')}</button>
-            {/if}
-          </div>
-          {#if incomplete && !done}<p role="status">{t('cmi5_incomplete')}</p>{/if}
-          {#if action.error}<p role="alert" class="text-red-700">{action.error}</p>{/if}
+          <CmiPlayer {path} {done} />
         {:else if lesson.kind === 'scorm'}
           <ScormPlayer {path} title={lesson.title} {done} />
         {:else if lesson.file}
