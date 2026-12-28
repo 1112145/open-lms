@@ -1,6 +1,12 @@
 name: Reader device checks
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        default: both
+        description: Mobile platform to test
+        options: [both, ios, android]
 
 permissions:
   contents: read
@@ -12,10 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: ios, runner: macos-26 }
-          - { platform: android, runner: ubuntu-latest }
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(inputs.platform == 'both' && '["ios","android"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-latest' }}
     env:
       EXPO_NO_TELEMETRY: '1'
       MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -74,14 +78,15 @@ jobs:
         if: matrix.platform == 'android'
         working-directory: mobile
         run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           sudo chown "$USER" /dev/kvm
-          sdkmanager 'system-images;android-35;default;x86_64' 'emulator'
+          sdkmanager --install 'system-images;android-35;default;x86_64' 'emulator'
           echo no | avdmanager create avd -n reader -k 'system-images;android-35;default;x86_64'
           "$ANDROID_HOME/emulator/emulator" -avd reader -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           npx expo prebuild --platform android --no-install
           python3 e2e/trust-android.py
           (cd android && NODE_ENV=production ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 -Pandroid.enableMinifyInReleaseBuilds=false)
-          adb wait-for-device
+          timeout 120 adb wait-for-device || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
           until [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; do sleep 2; done
           adb reverse tcp:10443 tcp:10443
           adb install android/app/build/outputs/apk/release/app-release.apk
