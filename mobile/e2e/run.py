@@ -104,6 +104,8 @@ def check():
     a = course("A", user)
     b = course("B", user)
     code = api("POST", "/my/device")["token"]
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        print("::add-mask::" + code, flush=True)
     try:
         flow("download", code)
         offline.set()

@@ -13,7 +13,7 @@ for directory in ["xml", "raw"]:
 shutil.copyfile(Path(os.environ["READER_TLS"]) / "ca.crt", source / "res/raw/reader_ca.crt")
 (source / "res/xml/reader_test.xml").write_text("""<network-security-config>
   <domain-config cleartextTrafficPermitted="false">
-    <domain>localhost</domain>
+    <domain includeSubdomains="false">localhost</domain>
     <trust-anchors><certificates src="@raw/reader_ca" /></trust-anchors>
   </domain-config>
 </network-security-config>""")
