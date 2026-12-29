@@ -20,6 +20,9 @@ export async function findPeopleAndGroups(query: string): Promise<Choice[]> {
   return [...groups, ...people];
 }
 
+/** Match Vietnamese text with or without tone marks and crossed d. */
+export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase();
+
 /** Finds published courses that the user may assign. */
 export async function findCourses(query: string): Promise<Choice[]> {
   const { courses } = await api<CoursePage>('GET', `/api/courses?q=${encodeURIComponent(query)}`);
@@ -28,7 +31,6 @@ export async function findCourses(query: string): Promise<Choice[]> {
 
 export async function findPaths(query: string): Promise<Choice[]> {
   const { paths } = await api<{ paths: PathItem[] }>('GET', '/api/paths');
-  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase();
   return paths
     .filter((p) => plain(p.name).includes(plain(query.trim())))
     .map((p) => ({ type: 'path', id: p.id, name: p.name, detail: t('courses_count', { count: p.courses }) }));

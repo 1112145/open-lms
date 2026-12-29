@@ -36,6 +36,7 @@
         <a class="block text-sm underline underline-offset-2" href="/certificates" onclick={() => (open = false)}>{t('my_certificates')}</a>
       {/if}
       <a class="block text-sm underline underline-offset-2" href="/device" onclick={() => (open = false)}>{t('mobile_reader')}</a>
+      <a class="block text-sm underline underline-offset-2" href="/guide" onclick={() => (open = false)}>{t('guide')}</a>
       <LanguageSwitch onchange={(locale) => api('PUT', '/api/me/locale', { locale })} />
       <button class="text-sm underline underline-offset-2" onclick={signOut}>{t('sign_out')}</button>
     </div>

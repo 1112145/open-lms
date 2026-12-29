@@ -4,6 +4,8 @@ An open-source LMS for internal staff training. It aims for a feature set simila
 
 This checkout includes course delivery, compliance automation and organization features. See the [deployment and verification guide](docs/operations.md) before enabling external integrations. The [iOS and Android reader](mobile/README.md) is a development build for offline text lessons.
 
+Open **User guide** on the sign-in page or in the account menu to read the guide in English or Vietnamese. The public route is `/guide`. Individual topics have stable links such as `/guide?topic=offline`. Search works across both languages, including Vietnamese without accents. Content lives in [topics.ts](web/src/routes/guide/topics.ts).
+
 - Courses with text, images, video, audio, PDF, Word, PowerPoint, embedded pages and quizzes
 - Video in several qualities, so that it also plays on slow connections, with subtitles in several languages
 - Six types of questions, a question bank for each course, random questions, time limits and attempt limits

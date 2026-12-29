@@ -1,4 +1,13 @@
 export const en = {
+  guide: 'User guide',
+  guide_search: 'Search the guide',
+  guide_topics: 'All topics',
+  guide_results: 'Search results',
+  guide_reset: 'Clear search',
+  guide_no_results: 'Try a different term, such as “quiz” or “certificate”.',
+  guide_next: 'Next topic',
+  guide_tip: 'Good to know',
+  guide_missing: 'This topic is unavailable. Choose another topic or search the guide.',
   sign_in: 'Sign in',
   signing_in: 'Signing in…',
   sign_out: 'Sign out',
@@ -833,6 +842,15 @@ export const en = {
 export type MessageKey = keyof typeof en;
 
 export const vi: Record<MessageKey, string> = {
+  guide: 'Hướng dẫn sử dụng',
+  guide_search: 'Tìm trong hướng dẫn',
+  guide_topics: 'Tất cả chủ đề',
+  guide_results: 'Kết quả tìm kiếm',
+  guide_reset: 'Xóa tìm kiếm',
+  guide_no_results: 'Thử từ khóa khác như “kiểm tra” hoặc “chứng chỉ”.',
+  guide_next: 'Chủ đề tiếp theo',
+  guide_tip: 'Lưu ý',
+  guide_missing: 'Không tìm thấy chủ đề này. Hãy chọn chủ đề khác hoặc tìm trong hướng dẫn.',
   sign_in: 'Đăng nhập',
   signing_in: 'Đang đăng nhập…',
   sign_out: 'Đăng xuất',

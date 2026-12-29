@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { brand } from '#lib/brand.svelte.ts';
+  import { t } from '#lib/i18n.svelte.ts';
   import LanguageSwitch from '#lib/LanguageSwitch.svelte';
 
   let { children }: { children: Snippet } = $props();
@@ -11,5 +12,8 @@
     <img src={brand.logo ?? '/favicon.svg'} alt="" class="h-8 w-auto max-w-40 object-contain" />{brand.name}
   </p>
   <main>{@render children()}</main>
-  <div class="mt-10"><LanguageSwitch /></div>
+  <div class="mt-10 flex flex-wrap items-center justify-between gap-3 text-sm">
+    <LanguageSwitch />
+    <a class="link" href="/guide">{t('guide')}</a>
+  </div>
 </div>
