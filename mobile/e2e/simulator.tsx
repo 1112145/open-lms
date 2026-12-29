@@ -13,6 +13,21 @@ async function report(event: string) {
   if (!response.ok) throw new Error(event);
 }
 
+// Native error messages can contain credentials, database queries or keys.
+// Send only fixed diagnostic labels to the harness and CI logs.
+function failure(error: unknown) {
+  const message = String(error);
+  if (/entitlement/i.test(message)) return 'failed-entitlement';
+  if (/keychain|SecureStore/i.test(message)) return 'failed-keychain';
+  if (/SQLCipher/i.test(message)) return 'failed-sqlcipher';
+  if (/SQLite|database/i.test(message)) return 'failed-database';
+  if (/fetch|network|abort/i.test(message)) return 'failed-network';
+  if (/pairing lost/i.test(message)) return 'failed-restore';
+  if (/cached page/i.test(message)) return 'failed-cache';
+  if (/acknowledgements/i.test(message)) return 'failed-sync';
+  return 'failed';
+}
+
 async function start(showReader: () => void) {
   const setup = await fetch(origin + '/fixture', { cache: 'no-store' });
   const { phase, token } = await setup.json();
@@ -68,7 +83,7 @@ async function start(showReader: () => void) {
 export default function Simulator() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void start(() => setReady(true)).catch(() => report('failed'));
+    void start(() => setReady(true)).catch(error => report(failure(error)));
   }, []);
   return ready ? <App /> : <Text>Open LMS Reader</Text>;
 }
