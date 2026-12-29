@@ -160,7 +160,7 @@ func load(getenv func(string) string) (Config, error) {
 			errs = append(errs, errors.New(key+" must be an http or https address"))
 		}
 	}
-	if issuer, id, key := strings.TrimRight(getenv("ENTERPRISE_ISSUER"), "/"), getenv("ENTERPRISE_CLIENT_ID"), getenv("ENTERPRISE_CLIENT_SECRET"); issuer+id+key != "" {
+	if issuer, id, key := getenv("ENTERPRISE_ISSUER"), getenv("ENTERPRISE_CLIENT_ID"), getenv("ENTERPRISE_CLIENT_SECRET"); issuer+id+key != "" {
 		u, err := url.Parse(issuer)
 		if err != nil || u.User != nil || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" || id == "" || key == "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
 			errs = append(errs, errors.New("ENTERPRISE_ISSUER, ENTERPRISE_CLIENT_ID and ENTERPRISE_CLIENT_SECRET require a trusted HTTPS issuer or a loopback test server"))

@@ -30,6 +30,8 @@ type fakeProvider struct {
 	// challenge comes from the last browser that was sent here.
 	challenge string
 	forge     bool
+	// slash ends the name of the issuer at some providers.
+	slash string
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -41,7 +43,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{id}/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		issuer := p.URL + "/" + r.PathValue("id")
-		p.answer(w, map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token",
+		p.answer(w, map[string]any{"issuer": issuer + p.slash, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token",
 			"jwks_uri": issuer + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}})
 	})
 	mux.HandleFunc("GET /{id}/keys", func(w http.ResponseWriter, _ *http.Request) {
@@ -60,7 +62,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 			p.answer(w, map[string]any{"error": "invalid_grant"})
 			return
 		}
-		claims := map[string]any{"iss": p.URL + "/" + r.PathValue("id"), "aud": "the-client", "exp": time.Now().Add(time.Hour).Unix()}
+		claims := map[string]any{"iss": p.URL + "/" + r.PathValue("id") + p.slash, "aud": "the-client", "exp": time.Now().Add(time.Hour).Unix()}
 		maps.Copy(claims, p.says)
 		p.answer(w, map[string]any{"access_token": "x", "token_type": "Bearer", "id_token": p.sign(claims)})
 	})
@@ -206,6 +208,24 @@ func TestSSO(t *testing.T) {
 	admin.want(200, "", "PUT", "/api/users/"+str(me.ID), `{"name":"Chi","role":"learner","disabled":true}`)
 	if got := p.signIn(visitor, "microsoft", map[string]any{"sub": "chi", "email": "chi@example.com"}); got != "/login?error=account_disabled" {
 		t.Errorf("ended up on %s", got)
+	}
+}
+
+func TestSSOIssuerSlash(t *testing.T) {
+	for _, slash := range []string{"", "/"} {
+		for _, setting := range []string{"", "/"} {
+			t.Run("issuer"+slash+" setting"+setting, func(t *testing.T) {
+				a, p := newApp(t, nil), newFakeProvider(t)
+				p.slash = slash
+				a.cfg.SSO = []config.SSO{{ID: config.Enterprise, Issuer: p.URL + "/enterprise" + setting, ClientID: "the-client", ClientSecret: "the-secret"}}
+				a.start(nil)
+				a.addUser("an@example.com", auth.Admin)
+				says := map[string]any{"sub": "an", "email": "an@example.com", "email_verified": true}
+				if got := p.signIn(&client{a: a}, config.Enterprise, says); got != "/" {
+					t.Errorf("ended up on %s", got)
+				}
+			})
+		}
 	}
 }
 

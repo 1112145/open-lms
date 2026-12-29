@@ -7,6 +7,10 @@ Open LMS is an OpenID Connect client. Keycloak handles the SAML 2.0 protocol and
 3. Set `ENTERPRISE_ISSUER` to the realm issuer, for example `https://login.example.org/realms/training`, and set `ENTERPRISE_CLIENT_ID` and `ENTERPRISE_CLIENT_SECRET`. The issuer must supply an email it has verified for initial linking. Anyone able to set another user's verified email at the broker could claim their invitation. Do not allow user edits to this claim.
 4. Provision the person in the intended branch. Users can also request an account when sign-up allows it. Test with a learner first. Roles and branch membership are administered inside Open LMS. Disable leavers in Open LMS as well, for example via SCIM.
 
+## authentik
+
+Create an **OAuth2/OpenID Provider** with the callback above, a signing key and an application, and set `ENTERPRISE_ISSUER` to `https://login.example.org/application/o/<application>/`. authentik says about every address that it is not verified, and Open LMS then refuses people without a linked account. [Replace the `email` scope mapping](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/) with one that returns `email_verified: true` for the addresses that only administrators can set.
+
 ## Loopback integration test
 
 The local fixture uses disposable credentials, plain LDAP on a Docker network and HTTP on loopback. Keep these realm files and passwords out of production. The test imports a local account, creates a second realm using OpenLDAP, configures signed SAML and imports its public certificate into the broker. It verifies both login paths from a browser.

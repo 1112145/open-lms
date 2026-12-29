@@ -46,7 +46,16 @@ func (p *Provider) connect(ctx context.Context, returnURL string) (*oidc.Provide
 	if found == nil {
 		var err error
 		if found, err = oidc.NewProvider(ctx, p.Issuer); err != nil {
-			return nil, oauth2.Config{}, err
+			// The slash at the end is part of the name at some providers, such as authentik, and wrong
+			// at others, but easy to get wrong in the settings.
+			other, slash := strings.CutSuffix(p.Issuer, "/")
+			if !slash {
+				other += "/"
+			}
+			var otherErr error
+			if found, otherErr = oidc.NewProvider(ctx, other); otherErr != nil {
+				return nil, oauth2.Config{}, err
+			}
 		}
 		p.found.Store(found)
 	}
