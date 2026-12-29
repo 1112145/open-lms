@@ -9,8 +9,8 @@
   {@attach (dialog) => dialog.showModal()}
   {onclose}
   aria-labelledby={id}
-  class={['m-auto rounded-lg p-6 backdrop:bg-black/40', wide ? 'w-[min(44rem,calc(100%-2rem))]' : 'w-[min(28rem,calc(100%-2rem))]']}
+  class={['m-auto rounded-[20px] p-6 text-stone-900 backdrop:bg-pine-900/50', wide ? 'w-[min(44rem,calc(100%-2rem))]' : 'w-[min(28rem,calc(100%-2rem))]']}
 >
-  <h2 {id} class="text-xl font-semibold">{title}</h2>
+  <h2 {id} class="text-xl font-bold">{title}</h2>
   {@render children()}
 </dialog>

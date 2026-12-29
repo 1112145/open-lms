@@ -16,8 +16,8 @@
   }
 </script>
 
-<details class="mt-6 rounded-lg border border-stone-300 bg-white p-4">
-  <summary class="cursor-pointer font-medium">{t('ai_tutor')}</summary>
+<details class="box mt-6 p-4">
+  <summary class="cursor-pointer font-semibold">{t('ai_tutor')}</summary>
   <form class="mt-3 space-y-3" onsubmit={ask}>
     <p class="text-sm text-stone-600">{t('ai_tutor_hint')}</p>
     <label class="block">{t('question')}<textarea required class="field" rows="2" maxlength="750" bind:value={question}></textarea></label>

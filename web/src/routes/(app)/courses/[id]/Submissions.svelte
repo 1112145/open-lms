@@ -4,6 +4,7 @@
   import { api, type SubmissionPage } from '#lib/api.ts';
   import { formatTime, t } from '#lib/i18n.svelte.ts';
   import SearchBox from '#lib/SearchBox.svelte';
+  import Tabs from '#lib/Tabs.svelte';
 
   let { courseId, graded }: { courseId: number; graded: boolean } = $props();
 
@@ -25,21 +26,16 @@
     });
 </script>
 
-<nav class="flex gap-2" aria-label={t('submissions')}>
-  {#each [false, true] as value (value)}
-    <a
-      class="rounded-full border px-4 py-1.5 {value === graded ? 'border-brand bg-brand-soft font-medium text-brand-dark' : 'border-stone-400 bg-white'}"
-      aria-current={value === graded ? 'page' : undefined}
-      href="?tab=submissions{value ? '&graded=true' : ''}">{t(value ? 'graded' : 'to_grade')}</a
-    >
-  {/each}
-</nav>
-<SearchBox bind:query search={load} onresult={(page) => (list = page)} />
+<Tabs
+  label={t('submissions')}
+  tabs={[false, true].map((value) => ({ href: `?tab=submissions${value ? '&graded=true' : ''}`, label: t(value ? 'graded' : 'to_grade'), current: value === graded }))}
+/>
+<div class="mt-5"><SearchBox label={t('find_learners')} bind:query search={load} onresult={(page) => (list = page)} /></div>
 {#if action.error}<p class="mt-4 text-red-700" role="alert">{action.error}</p>{/if}
 {#if list}
-  <ul class="mt-4 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+  <ul class="card mt-4 divide-y divide-stone-200">
     {#each list.submissions as s (s.id)}
-      <li class="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3">
+      <li class="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3.5">
         <div class="min-w-0 grow basis-56">
           <a class="link" href="/courses/{courseId}/submissions/{s.id}">{s.name}</a>
           <span class="block text-sm break-all text-stone-600">{s.email}</span>

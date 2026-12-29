@@ -84,12 +84,12 @@
   }
 </script>
 
-<div class="mt-1 rounded-md border border-stone-400 bg-white">
-  <div class="flex flex-wrap gap-1 border-b border-stone-300 p-1.5" role="toolbar" aria-label={label}>
+<div class="mt-1.5 rounded-xl border border-stone-400 bg-white">
+  <div class="flex flex-wrap gap-1 border-b border-stone-200 p-1.5" role="toolbar" aria-label={label}>
     {#each tools as tool (tool.label)}
       <button
         type="button"
-        class="min-w-9 rounded px-2 py-1 hover:bg-stone-100 {tool.active ? 'bg-brand-soft text-brand-dark' : ''} {tool.label ===
+        class="min-h-9 min-w-9 rounded-lg px-2 py-1 hover:bg-stone-100 {tool.active ? 'bg-brand-soft text-brand-dark' : ''} {tool.label ===
         'bold'
           ? 'font-bold'
           : tool.label === 'italic'
@@ -103,7 +103,7 @@
     {/each}
   </div>
   {#if linking}
-    <div class="flex flex-wrap items-end gap-2 border-b border-stone-300 p-3">
+    <div class="flex flex-wrap items-end gap-2 border-b border-stone-200 p-3">
       <label class="grow">{t('link_address')}
         <input class="field" type="url" bind:value={address} onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), setLink())} />
       </label>

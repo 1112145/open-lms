@@ -62,7 +62,7 @@
           <svg aria-hidden="true" class="pointer-events-none absolute top-3.5 left-4 size-5 text-stone-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
           </svg>
-          <input class="h-12 w-full rounded-lg border border-stone-300 bg-white pr-4 pl-12 shadow-sm placeholder:text-stone-500"
+          <input class="card h-12 w-full pr-4 pl-12 shadow-sm placeholder:text-stone-500"
             type="search" aria-label={t('guide_search')} placeholder={t('guide_search')} bind:value={query} bind:this={search} />
         </div>
       </div>
@@ -73,7 +73,7 @@
   <div class="mx-auto max-w-5xl px-4 py-6 md:py-9">
     {#if term}
       <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-xl font-semibold" aria-live="polite">{t('guide_results')} ({matches.length})</h2>
+        <h2 class="text-xl font-bold" aria-live="polite">{t('guide_results')} ({matches.length})</h2>
         <button class="link text-sm" onclick={() => { query = ''; search.focus(); }}>{t('guide_reset')}</button>
       </div>
       <ul class="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
@@ -81,7 +81,7 @@
           <li>
             <a href="?topic={item.id}" class="block p-5 hover:bg-stone-50">
               <span class="text-sm text-stone-600">{t(item.group)}</span>
-              <span class="mt-1 block text-lg font-semibold text-brand-dark">{item[i18n.locale].title}</span>
+              <span class="mt-1 block text-lg font-bold text-brand-dark">{item[i18n.locale].title}</span>
               <span class="mt-1 block text-stone-700">{item[i18n.locale].steps.find(step => plain(step).includes(term)) ?? item[i18n.locale].steps[0]}</span>
             </a>
           </li>
@@ -108,7 +108,7 @@
                 <h2 class="mb-1.5 px-3 text-xs font-bold tracking-wider text-stone-600 uppercase">{t(group)}</h2>
                 {#each topics.filter(topic => topic.group === group) as item (item.id)}
                   <a href="?topic={item.id}" aria-current={current === item ? 'page' : undefined}
-                    class="block rounded-md px-3 py-2 text-[0.94rem] {current === item ? 'bg-brand-soft font-semibold text-brand-dark' : 'text-stone-700 hover:bg-stone-200'}">
+                    class="block rounded-xl px-3 py-2 text-[0.94rem] {current === item ? 'bg-brand-soft font-semibold text-brand-dark' : 'text-stone-700 hover:bg-stone-200'}">
                     {item[i18n.locale].title}
                   </a>
                 {/each}
@@ -142,7 +142,7 @@
             {/if}
             {#if next}
               <a class="mt-7 flex items-center justify-end gap-3 border-t border-stone-200 pt-5 text-right text-brand-dark hover:underline" href="?topic={next.id}">
-                <span><span class="block text-xs text-stone-600">{t('guide_next')}</span><span class="font-medium">{next[i18n.locale].title}</span></span>
+                <span><span class="block text-xs text-stone-600">{t('guide_next')}</span><span class="font-semibold">{next[i18n.locale].title}</span></span>
                 <span aria-hidden="true">→</span>
               </a>
             {/if}

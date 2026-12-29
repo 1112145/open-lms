@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Survey, SurveyQuestion, SurveyType } from '#lib/api.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
 
   let { survey = $bindable() }: { survey: Survey } = $props();
 
@@ -24,19 +25,19 @@
 </script>
 
 <section class="space-y-4">
-  <h2 class="text-lg font-semibold">{t('quiz_questions')}</h2>
+  <h2 class="text-lg font-bold">{t('quiz_questions')}</h2>
   <label class="flex items-start gap-2">
     <input type="checkbox" class="mt-1 size-4 shrink-0 accent-brand" bind:checked={survey.anonymous} />{t('survey_make_anonymous')}
   </label>
   <ol class="space-y-4">
     {#each survey.questions as q, i (q)}
       {const number = $derived(i + 1)}
-      <li class="space-y-3 rounded-lg border border-stone-300 bg-white p-4">
+      <li class="box space-y-3 p-4">
         <div class="flex items-center gap-2">
           <span class="grow font-semibold">{number}.</span>
-          <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_up')}: {number}" disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
-          <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_down')}: {number}" disabled={i === survey.questions.length - 1} onclick={() => move(i, 1)}>↓</button>
-          <button type="button" class="px-2 text-red-700" aria-label="{t('remove')}: {number}" onclick={() => survey.questions.splice(i, 1)}>×</button>
+          <button type="button" class="button-icon" aria-label="{t('move_up')}: {number}" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="up" /></button>
+          <button type="button" class="button-icon" aria-label="{t('move_down')}: {number}" disabled={i === survey.questions.length - 1} onclick={() => move(i, 1)}><Icon name="down" /></button>
+          <button type="button" class="button-icon text-red-700" aria-label="{t('remove')}: {number}" onclick={() => survey.questions.splice(i, 1)}><Icon name="close" /></button>
         </div>
         <label class="block">{t('question')}<input class="field" form="lesson" maxlength="1000" required bind:value={q.prompt} /></label>
         <label class="block">{t('question_type')}
@@ -61,7 +62,7 @@
         </label>
       </li>
     {:else}
-      <li class="rounded-lg border border-stone-300 bg-white px-4 py-6 text-center text-stone-600">{t('survey_no_questions')}</li>
+      <li class="box px-4 py-6 text-center text-stone-600">{t('survey_no_questions')}</li>
     {/each}
   </ol>
   <div class="flex flex-wrap gap-3">

@@ -11,16 +11,16 @@
 
 <svelte:head><title>{t('my_certificates')} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{t('my_certificates')}</h1>
-<ul class="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+<h1 class="page-title">{t('my_certificates')}</h1>
+<ul class="card mt-6 divide-y divide-stone-200">
   {#each data.certificates as c (c.code)}
-    <li class="flex items-center gap-4 px-4 py-3">
+    <li class="flex items-center gap-4 px-5 py-3.5">
       <div class="min-w-0 grow">
-        <span class="block font-medium">{c.title}</span>
+        <span class="block font-semibold">{c.title}</span>
         <span class="flex flex-wrap gap-x-4 text-sm text-stone-600">
           <span>{t('issued_on', { date: formatDate(c.issued_at) })}</span>
           {#if c.expires_at}
-            <span class={expired(c.expires_at) ? 'font-medium text-red-700' : ''}>
+            <span class={expired(c.expires_at) ? 'font-semibold text-red-700' : ''}>
               {t(expired(c.expires_at) ? 'expired_on' : 'valid_until', { date: formatDate(c.expires_at) })}
             </span>
           {/if}

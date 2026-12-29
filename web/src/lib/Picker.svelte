@@ -2,6 +2,7 @@
   import type { Choice } from './find.ts';
   import Finder from './Finder.svelte';
   import { t } from './i18n.svelte.ts';
+  import Icon from './Icon.svelte';
 
   type Props = {
     label: string;
@@ -18,14 +19,14 @@
   {#if chosen.length < limit}
     <Finder {label} {hint} {find} taken={chosen} onchoose={(c) => (chosen = [...chosen, c])} />
   {:else}
-    <p>{label}</p>
+    <p class="font-semibold">{label}</p>
   {/if}
   {#if chosen.length}
     <ul class="mt-2 flex flex-wrap gap-2">
       {#each chosen as c (c.type + c.id)}
-        <li class="flex items-center gap-2 rounded-md bg-brand-soft px-2 py-1">
+        <li class="flex items-center gap-2 rounded-lg bg-brand-soft py-1 pr-1.5 pl-3">
           {c.name}
-          <button type="button" aria-label="{t('remove')}: {c.name}" onclick={() => (chosen = chosen.filter((x) => x !== c))}>×</button>
+          <button class="flex size-7 items-center justify-center rounded-md hover:bg-white" type="button" aria-label="{t('remove')}: {c.name}" onclick={() => (chosen = chosen.filter((x) => x !== c))}><Icon name="close" size="size-4" /></button>
         </li>
       {/each}
     </ul>

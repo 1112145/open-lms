@@ -7,7 +7,7 @@
 </script>
 
 {#if text}
-  <p class="mt-2 max-w-prose wrap-anywhere whitespace-pre-line">
-    {#each parts as part, i (i)}{#if i % 2}<a class="link" href={part} rel="noopener">{part}</a>{:else}{part}{/if}{/each}
+  <p class="max-w-prose wrap-anywhere whitespace-pre-line">
+    {#each parts as part, i (i)}{#if i % 2}<a class="link underline" href={part} rel="noopener">{part}</a>{:else}{part}{/if}{/each}
   </p>
 {/if}

@@ -3,6 +3,7 @@
   import { Action } from '#lib/action.svelte.ts';
   import { api, ApiError, blank, type Answer, type Attempt } from '#lib/api.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
 
   let { attempt, onfinish }: { attempt: Attempt; onfinish: (result: Attempt) => void } = $props();
 
@@ -136,7 +137,7 @@
 </script>
 
 {#snippet choice(i: number, option: number, text: string, type: 'radio' | 'checkbox')}
-  <label class="flex items-start gap-3 rounded-md border border-stone-300 px-3 py-2 has-checked:border-brand has-checked:bg-brand-soft">
+  <label class="flex items-start gap-3 rounded-xl border border-stone-300 px-3 py-2 has-checked:border-brand has-checked:bg-brand-soft">
     <input
       {type}
       name="q{i}"
@@ -148,7 +149,7 @@
 {/snippet}
 
 <form class="space-y-6" onsubmit={confirmSubmit}>
-  <div class="sticky top-0 z-10 -mx-1 flex flex-wrap justify-between gap-x-6 border-b border-stone-300 bg-stone-50 px-1 py-2 text-sm">
+  <div class="sticky top-0 z-10 -mx-1 flex flex-wrap justify-between gap-x-6 border-b border-stone-200 bg-white px-1 py-2 text-sm">
     {#if secondsLeft !== null}
       <span role="timer" class="font-semibold {secondsLeft < 60 ? 'text-red-700' : ''}">{t('quiz_time_left', { time: clock })}</span>
     {/if}
@@ -158,10 +159,10 @@
   </div>
 
   {#each attempt.questions as q, i (i)}
-    <fieldset class="rounded-lg border border-stone-300 bg-white p-4">
+    <fieldset class="box p-4">
       <legend class="float-left mb-3 w-full">
         <span class="block text-sm text-stone-600">{t('quiz_number', { number: i + 1, total: attempt.questions.length })}</span>
-        {#if q.type !== 'gap'}<span class="mt-1 block font-medium whitespace-pre-wrap">{q.prompt}</span>{/if}
+        {#if q.type !== 'gap'}<span class="mt-1 block font-semibold whitespace-pre-wrap">{q.prompt}</span>{/if}
       </legend>
       <div class="clear-both space-y-2">
         {#if q.type === 'single' || q.type === 'multiple'}
@@ -171,7 +172,7 @@
           {@render choice(i, 1, t('answer_false'), 'radio')}
         {:else if q.type === 'gap'}
           <p class="leading-10 whitespace-pre-wrap">{#each q.prompt.split(blank) as part, g (g)}{#if g > 0}<input
-                  class="mx-1 w-40 max-w-full rounded-md border border-stone-400 px-2 py-1 leading-normal"
+                  class="mx-1 w-40 max-w-full rounded-xl border border-stone-400 px-2 py-1 leading-normal"
                   aria-label={t('quiz_gap', { number: g })}
                   maxlength="1000"
                   autocomplete="off"
@@ -192,10 +193,10 @@
           <ol class="space-y-2">
             {#each order(i) as option, place (option)}
               {const name = $derived(q.options[option])}
-              <li class="flex items-center gap-2 rounded-md border border-stone-300 px-3 py-1.5">
+              <li class="flex items-center gap-2 rounded-xl border border-stone-300 px-3 py-1.5">
                 <span class="grow">{place + 1}. {name}</span>
-                <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_up')}: {name}" disabled={place === 0} onclick={() => move(i, place, -1)}>↑</button>
-                <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_down')}: {name}" disabled={place === q.options.length - 1} onclick={() => move(i, place, 1)}>↓</button>
+                <button type="button" class="button-icon" aria-label="{t('move_up')}: {name}" disabled={place === 0} onclick={() => move(i, place, -1)}><Icon name="up" /></button>
+                <button type="button" class="button-icon" aria-label="{t('move_down')}: {name}" disabled={place === q.options.length - 1} onclick={() => move(i, place, 1)}><Icon name="down" /></button>
               </li>
             {/each}
           </ol>

@@ -29,7 +29,7 @@
     <ul class="mt-4 divide-y divide-stone-200">
       {#each attempts as a (a.id)}
         <li class="py-2">
-          <span class="block font-medium">{a.title}</span>
+          <span class="block font-semibold">{a.title}</span>
           <span class="block text-sm text-stone-700">
             {a.submitted_at ? t(a.passed ? 'quiz_passed' : 'quiz_failed', { score: a.score ?? 0 }) : t('quiz_open')}
             · {formatTime(a.submitted_at ?? a.started_at)}{a.forgiven ? ` · ${t('quiz_forgiven')}` : ''}

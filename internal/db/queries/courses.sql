@@ -1,13 +1,15 @@
 -- name: ListCourses :many
 -- Only the owner's courses when owner_id is given.
-SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category
+SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category,
+  (SELECT count(*) FROM lessons l WHERE l.course_id = c.id)::int AS lessons
 FROM courses c JOIN users u ON u.id = c.owner_id LEFT JOIN categories k ON k.id = c.category_id
 WHERE c.branch_id = @branch_id AND c.id < @before_id
   AND (sqlc.narg('owner_id')::bigint IS NULL OR c.owner_id = sqlc.narg('owner_id'))
 ORDER BY c.id DESC LIMIT @max_rows;
 
 -- name: SearchCourses :many
-SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category
+SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category,
+  (SELECT count(*) FROM lessons l WHERE l.course_id = c.id)::int AS lessons
 FROM courses c JOIN users u ON u.id = c.owner_id LEFT JOIN categories k ON k.id = c.category_id
 WHERE c.branch_id = @branch_id AND c.id < @before_id
   AND (sqlc.narg('owner_id')::bigint IS NULL OR c.owner_id = sqlc.narg('owner_id'))
@@ -62,7 +64,8 @@ UPDATE chapters SET position = @position, title = @title WHERE id = @id AND cour
 DELETE FROM chapters WHERE course_id = @course_id AND NOT (id = ANY(@keep::bigint[]));
 
 -- name: ListLessons :many
-SELECT id, chapter_id, title, kind FROM lessons WHERE course_id = @course_id ORDER BY position;
+SELECT l.id, l.chapter_id, l.title, l.kind, coalesce(f.content_type, '') AS content_type
+FROM lessons l LEFT JOIN files f ON f.id = l.file_id WHERE l.course_id = @course_id ORDER BY l.position;
 
 -- name: MoveLesson :exec
 UPDATE lessons SET chapter_id = @chapter_id, position = @position WHERE id = @id AND course_id = @course_id;

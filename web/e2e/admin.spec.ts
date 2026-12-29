@@ -33,10 +33,12 @@ test('people are imported, and show up in reports and activity', async ({ page }
 test('the name, color and domain are changed', async ({ page }) => {
   await signInAsNewAdmin(page, 'Brand');
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByLabel('Color of buttons and links').fill('#ffee00');
+  await page.getByRole('radio', { name: 'Blue' }).check({ force: true });
+  await expect(page.getByLabel('Another color')).toHaveValue('#1f5fa8');
+  await page.getByLabel('Another color').fill('#ffee00');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('alert')).toContainText('hard to read');
-  await page.getByLabel('Color of buttons and links').fill('#1d4ed8');
+  await page.getByLabel('Another color').fill('#1d4ed8');
   await page.getByLabel('Name', { exact: true }).fill('Acme Academy');
   await page.getByLabel('Your own domain').fill('not a domain');
   await page.getByRole('button', { name: 'Save' }).click();

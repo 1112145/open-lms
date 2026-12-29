@@ -1,11 +1,15 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
+  import { page } from '$app/state';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type GroupDetail } from '#lib/api.ts';
+  import Back from '#lib/Back.svelte';
+  import Avatar from '#lib/Avatar.svelte';
   import Dialog from '#lib/Dialog.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import { type Choice, findPeople } from '#lib/find.ts';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import Picker from '#lib/Picker.svelte';
   import type { PageProps } from './$types';
 
@@ -13,7 +17,7 @@
 
   let group = $derived(data.group);
   let path = $derived(`/api/groups/${group.id}`);
-  let open = $state<'add' | 'rename' | null>(null);
+  let open = $state<'add' | 'rename' | null>(page.url.searchParams.has('add') ? 'add' : null);
   let chosen = $state<Choice[]>([]);
   let name = $state('');
   const action = new Action();
@@ -46,18 +50,18 @@
 
   const more = () =>
     action.run(async () => {
-      const page = await api<GroupDetail>('GET', `${path}?after=${group.next}`);
-      group = { ...page, members: [...group.members, ...page.members] };
+      const next = await api<GroupDetail>('GET', `${path}?after=${group.next}`);
+      group = { ...next, members: [...group.members, ...next.members] };
     });
 </script>
 
 <svelte:head><title>{group.name} · {brand.name}</title></svelte:head>
 
-<p><a class="link" href="/groups">← {t('groups')}</a></p>
-<div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-3">
-  <h1 class="text-2xl font-semibold">{group.name}</h1>
+<Back href="/groups" label={t('groups')} />
+<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+  <h1 class="page-title">{group.name}</h1>
   <button class="link" onclick={() => ((name = group.name), (open = 'rename'))}>{t('rename')}</button>
-  <button class="text-red-700 underline underline-offset-2" onclick={remove}>{t('delete_group')}</button>
+  <button class="font-semibold text-red-700 underline-offset-2 hover:underline" onclick={remove}>{t('delete_group')}</button>
 </div>
 
 {#if open}
@@ -81,14 +85,15 @@
 
 <section class="mt-8">
   <div class="flex items-center justify-between gap-4">
-    <h2 class="text-lg font-semibold">{t('members')}</h2>
-    <button class="button" onclick={() => ((chosen = []), (open = 'add'))}>{t('add_members')}</button>
+    <h2 class="text-lg font-bold">{t('members')}</h2>
+    <button class="button" onclick={() => ((chosen = []), (open = 'add'))}><Icon name="plus" weight={2.2} />{t('add_members')}</button>
   </div>
-  <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+  <ul class="card mt-3 divide-y divide-stone-200">
     {#each group.members as person (person.id)}
-      <li class="flex items-center justify-between gap-4 px-4 py-3">
-        <div class="min-w-0">
-          <span class="block font-medium">{person.name}</span>
+      <li class="flex items-center gap-3.5 px-5 py-3.5 md:px-6">
+        <Avatar name={person.name} />
+        <div class="mr-auto min-w-0">
+          <span class="block font-semibold">{person.name}</span>
           <span class="block text-sm break-all text-stone-600">{person.email}</span>
         </div>
         <button
@@ -109,12 +114,12 @@
 {#snippet given(kind: 'courses' | 'paths', hint: string, items: { id: number; name: string; due_at: string | null }[])}
   {#if items.length}
     <section class="mt-8">
-      <h2 class="text-lg font-semibold">{t(kind)}</h2>
-      <p class="text-stone-600">{hint}</p>
-      <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+      <h2 class="text-lg font-bold">{t(kind)}</h2>
+      <p class="mt-0.5 text-stone-600">{hint}</p>
+      <ul class="card mt-3 divide-y divide-stone-200">
         {#each items as item (item.id)}
-          <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-            <a class="grow text-brand-dark underline underline-offset-2" href="/{kind}/{item.id}">{item.name}</a>
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5">
+            <a class="grow font-semibold underline-offset-2 hover:underline" href="/{kind}/{item.id}">{item.name}</a>
             {#if item.due_at}
               <span class="text-sm text-stone-600">{t('due', { date: formatDate(item.due_at) })}</span>
             {/if}

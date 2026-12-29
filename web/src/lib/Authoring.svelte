@@ -20,8 +20,8 @@
   }
 </script>
 
-<details class="my-4 max-w-xl rounded-lg border border-stone-300 bg-white p-4">
-  <summary class="cursor-pointer font-medium">{t(source ? 'translate_course' : 'ai_create')}</summary>
+<details class="card mt-6 max-w-xl px-5 py-4">
+  <summary class="cursor-pointer font-semibold">{t(source ? 'translate_course' : 'ai_create')}</summary>
   <form class="mt-3 space-y-4" onsubmit={submit}>
     <p class="text-sm text-stone-700">{t(source ? 'translate_hint' : 'ai_hint')}</p>
     {#if !source}

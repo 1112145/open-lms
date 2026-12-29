@@ -26,16 +26,16 @@
 {:else if file.content_type.startsWith('audio/')}
   <audio class="w-full" controls preload="metadata" {src} {onended}></audio>
 {:else if file.content_type.startsWith('image/') && file.content_type !== 'image/svg+xml'}
-  <img class="max-w-full rounded-md" {src} alt={file.name} />
+  <img class="max-w-full rounded-xl" {src} alt={file.name} />
 {:else if pdf}
-  <iframe class="hidden h-[75dvh] w-full rounded-md border border-stone-300 sm:block" loading="lazy" src={pdf} title={file.name}></iframe>
+  <iframe class="hidden h-[75dvh] w-full rounded-xl border border-stone-300 sm:block" loading="lazy" src={pdf} title={file.name}></iframe>
   <p class="mt-2 hidden flex-wrap gap-x-6 gap-y-1 sm:flex">
     <a class="link wrap-anywhere" href={pdf} target="_blank">{t('open_new_tab')}{#if pdf === src}: {file.name}{/if}</a>
     {#if pdf !== src}{@render original()}{/if}
   </p>
   <!-- Phones often cannot show a PDF inside a page, so there it opens on its own. -->
-  <div class="rounded-md border border-stone-300 bg-white p-4 sm:hidden">
-    <p class="font-medium wrap-anywhere">{file.name}</p>
+  <div class="rounded-xl border border-stone-300 bg-white p-4 sm:hidden">
+    <p class="font-semibold wrap-anywhere">{file.name}</p>
     <a class="button mt-3 w-full" href={pdf} target="_blank">{t('open_file')}</a>
     {#if pdf !== src}<p class="mt-3">{@render original()}</p>{/if}
   </div>

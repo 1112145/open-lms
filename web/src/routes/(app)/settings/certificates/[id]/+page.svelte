@@ -3,6 +3,7 @@
   import { beforeNavigate, goto } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api, upload, type Block } from '#lib/api.ts';
+  import Back from '#lib/Back.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import type { PageProps } from './$types';
@@ -71,13 +72,13 @@
 <svelte:head><title>{form.name} · {brand.name}</title></svelte:head>
 
 {#snippet pictureButton(label: string, use: (file: string) => void)}
-  <label class="button-plain inline-block cursor-pointer has-focus-visible:outline-2">
+  <label class="button-plain cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber-400">
     {label}
     <input class="sr-only" type="file" accept="image/png,image/jpeg" disabled={action.busy} onchange={(e) => choose(e, use)} />
   </label>
 {/snippet}
 
-<p class="mt-6"><a class="link" href="/settings/certificates">← {t('certificates')}</a></p>
+<div class="mt-6"><Back href="/settings/certificates" label={t('certificates')} /></div>
 <form class="mt-4" onsubmit={submit}>
   <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
     <label class="block grow">{t('template_name')}<input class="field" maxlength="200" required bind:value={form.name} /></label>
@@ -110,8 +111,8 @@
 
     <div class="space-y-6">
       {#if block}
-        <fieldset class="space-y-3 rounded-lg border border-stone-300 bg-white p-4">
-          <legend class="px-1 font-semibold">{t(block.kind === 'text' ? 'text' : block.kind === 'picture' ? 'picture' : 'qr_code')}</legend>
+        <fieldset class="panel space-y-4 md:px-5">
+          <legend class="float-left mb-3 w-full text-lg font-bold">{t(block.kind === 'text' ? 'text' : block.kind === 'picture' ? 'picture' : 'qr_code')}</legend>
           {#if block.kind === 'text'}
             <textarea class="field" rows="3" maxlength="1000" aria-label={t('text')} bind:value={block.text}></textarea>
             <div class="flex flex-wrap gap-1.5" role="group" aria-label={t('placeholders')}>
@@ -141,7 +142,7 @@
                 </select>
               </label>
               <label class="block">{t('color')}
-                <input class="mt-1 block h-10 w-full rounded-md border border-stone-400 bg-white p-1" type="color" bind:value={block.color} />
+                <input class="mt-1.5 block h-12 w-full rounded-xl border border-stone-400 bg-white p-1" type="color" bind:value={block.color} />
               </label>
             </div>
             <label class="flex items-center gap-2"><input type="checkbox" class="size-4 accent-brand" bind:checked={block.bold} />{t('bold')}</label>
@@ -160,13 +161,13 @@
           </div>
           <button
             type="button"
-            class="text-red-700 underline underline-offset-2"
+            class="font-semibold text-red-700 underline-offset-2 hover:underline"
             onclick={() => (design.blocks.splice(selected, 1), (selected = -1))}>{t('remove')}</button
           >
         </fieldset>
       {/if}
-      <fieldset class="space-y-3 rounded-lg border border-stone-300 bg-white p-4">
-        <legend class="px-1 font-semibold">{t('page')}</legend>
+      <fieldset class="panel space-y-4 md:px-5">
+        <legend class="float-left mb-3 w-full text-lg font-bold">{t('page')}</legend>
         <label class="block">{t('orientation')}
           <select class="field" bind:value={design.landscape} onchange={turn}>
             <option value={true}>{t('landscape')}</option>
@@ -189,7 +190,7 @@
           </label>
           {#if design.frame}
             <input
-              class="h-8 w-12 rounded-md border border-stone-400 bg-white p-0.5"
+              class="h-8 w-12 rounded-xl border border-stone-400 bg-white p-0.5"
               type="color"
               aria-label={t('frame_color')}
               bind:value={design.frame}
@@ -197,7 +198,7 @@
           {/if}
         </div>
         <div>
-          <p>{t('background')}</p>
+          <p class="font-semibold">{t('background')}</p>
           <div class="mt-2 flex flex-wrap items-center gap-4">
             {@render pictureButton(t('choose_picture'), (picture) => (design.background = picture))}
             {#if design.background}
@@ -207,7 +208,7 @@
           <p class="mt-2 text-sm text-stone-600">{t('background_hint')}</p>
         </div>
       </fieldset>
-      <button type="button" class="text-red-700 underline underline-offset-2" onclick={remove}>{t('delete_template')}</button>
+      <button type="button" class="font-semibold text-red-700 underline-offset-2 hover:underline" onclick={remove}>{t('delete_template')}</button>
     </div>
   </div>
 </form>

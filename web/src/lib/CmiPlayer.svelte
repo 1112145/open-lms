@@ -47,14 +47,14 @@
 </script>
 
 <section class="max-w-2xl space-y-4" aria-label={t('cmi5_units')}>
-  <h2 class="text-lg font-semibold">{t('cmi5_units')}</h2>
+  <h2 class="text-lg font-bold">{t('cmi5_units')}</h2>
   {#if outline.busy}
     <p role="status">{t('loading')}</p>
   {:else if outline.error}
     <p class="text-red-700" role="alert">{outline.error}</p>
     <button class="button-plain" onclick={load}>{t('retry')}</button>
   {/if}
-  <ol class="divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white" aria-busy={outline.busy}>
+  <ol class="box divide-y divide-stone-200" aria-busy={outline.busy}>
     {#each titles as title, index (index)}
       <li class="flex flex-wrap items-center justify-between gap-3 p-4">
         <span class="min-w-0 flex-1 basis-48 wrap-anywhere">{index + 1}. {title || t('cmi5_unit')}</span>

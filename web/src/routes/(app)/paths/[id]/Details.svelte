@@ -6,6 +6,7 @@
   import { findCourses } from '#lib/find.ts';
   import Finder from '#lib/Finder.svelte';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
 
   let { path, onchange }: { path: Path; onchange: (path: Path) => void } = $props();
 
@@ -42,21 +43,21 @@
   }
 </script>
 
-<form class="max-w-xl space-y-4" onsubmit={submit} oninput={() => (saved = false)}>
+<form class="panel max-w-3xl space-y-5" onsubmit={submit} oninput={() => (saved = false)}>
   <label class="block">{t('path_name')}<input class="field" maxlength="200" required bind:value={form.name} /></label>
   <label class="block">{t('description')}
     <textarea class="field" rows="3" maxlength="5000" bind:value={form.description}></textarea>
   </label>
   <fieldset>
     <legend class="font-semibold">{t('courses')}</legend>
-    <ol class="mt-2 mb-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+    <ol class="box mt-2 mb-4 divide-y divide-stone-200">
       {#each form.courses as course, i (course.id)}
         <li class="flex items-center gap-2 py-1 pr-2 pl-4">
           <span class="w-6 text-stone-600 tabular-nums">{i + 1}</span>
-          <a class="mr-auto min-w-0 py-1" href="/courses/{course.id}">{course.title}</a>
-          <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_up')}: {course.title}" disabled={i === 0} onclick={() => move(i, i - 1)}>↑</button>
-          <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_down')}: {course.title}" disabled={i === form.courses.length - 1} onclick={() => move(i, i + 1)}>↓</button>
-          <button type="button" class="px-2 py-1" aria-label="{t('remove')}: {course.title}" onclick={() => setCourses(form.courses.filter((c) => c !== course))}>×</button>
+          <a class="mr-auto min-w-0 py-1 font-semibold underline-offset-2 hover:underline" href="/courses/{course.id}">{course.title}</a>
+          <button type="button" class="button-icon" aria-label="{t('move_up')}: {course.title}" disabled={i === 0} onclick={() => move(i, i - 1)}><Icon name="up" /></button>
+          <button type="button" class="button-icon" aria-label="{t('move_down')}: {course.title}" disabled={i === form.courses.length - 1} onclick={() => move(i, i + 1)}><Icon name="down" /></button>
+          <button type="button" class="button-icon" aria-label="{t('remove')}: {course.title}" onclick={() => setCourses(form.courses.filter((c) => c !== course))}><Icon name="close" /></button>
         </li>
       {:else}
         <li class="px-4 py-6 text-center text-stone-600">{t('path_no_courses')}</li>
@@ -83,7 +84,7 @@
   <div class="flex items-center gap-4">
     <button class="button" disabled={action.busy} aria-describedby="change-hint">{t('save')}</button>
     {#if saved}<span class="text-brand-dark" role="status">{t('saved')}</span>{/if}
-    <button type="button" class="ml-auto text-red-700 underline underline-offset-2" onclick={remove}>{t('delete_path')}</button>
+    <button type="button" class="ml-auto font-semibold text-red-700 underline-offset-2 hover:underline" onclick={remove}>{t('delete_path')}</button>
   </div>
   <p id="change-hint" class="text-sm text-stone-600">{t('path_change_hint')}</p>
 </form>

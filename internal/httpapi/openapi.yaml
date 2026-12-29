@@ -260,12 +260,13 @@ components:
       properties: { id: { type: integer } }
     Course:
       type: object
-      required: [id, title, description, category, ordered, certificate_id, valid_months, reassign_days, requires, due_days, published_at, changed, waiting, chapters]
+      required: [id, title, description, category, owner_name, ordered, certificate_id, valid_months, reassign_days, requires, due_days, published_at, changed, waiting, chapters]
       properties:
         id: { type: integer }
         title: { type: string }
         description: { type: string }
         category: { type: string }
+        owner_name: { type: string }
         ordered: { type: boolean, description: Lessons must be taken in order. }
         certificate_id: { type: [integer, "null"], description: The template of the certificate for completing the course. }
         valid_months: { type: [integer, "null"], description: How long the certificate is valid. Null means that it does not expire. }
@@ -289,8 +290,8 @@ components:
                 type: array
                 items:
                   type: object
-                  required: [id, title, kind]
-                  properties: { id: { type: integer }, title: { type: string }, kind: { $ref: "#/components/schemas/Kind" } }
+                  required: [id, title, kind, content_type]
+                  properties: { id: { type: integer }, title: { type: string }, kind: { $ref: "#/components/schemas/Kind" }, content_type: { type: string, description: "Of the file, or empty when the lesson has none." } }
     File:
       type: object
       required: [id, name, content_type, view]
@@ -419,12 +420,13 @@ components:
           type: array
           items:
             type: object
-            required: [id, chapter_title, title, kind, done, locked]
+            required: [id, chapter_title, title, kind, content_type, done, locked]
             properties:
               id: { type: integer }
               chapter_title: { type: string }
               title: { type: string }
               kind: { $ref: "#/components/schemas/Kind" }
+              content_type: { type: string, description: "Of the file, or empty when the lesson has none." }
               done: { type: boolean }
               locked: { type: boolean, description: Opens once every earlier lesson and every course in waits_for is done. }
   parameters:
@@ -1040,7 +1042,12 @@ paths:
                 type: object
                 required: [groups]
                 properties:
-                  groups: { type: array, items: { $ref: "#/components/schemas/Group" } }
+                  groups:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: "#/components/schemas/Group" }
+                        - { type: object, required: [first_members], properties: { first_members: { type: array, maxItems: 3, items: { type: string }, description: The names of up to three members. } } }
         default: { $ref: "#/components/responses/Error" }
     post:
       summary: Create a group
@@ -1179,7 +1186,7 @@ paths:
                 type: object
                 required: [courses, next]
                 properties:
-                  courses: { type: array, items: { type: object, required: [id, title, category, owner_name, published, updated_at, waiting], properties: { id: { type: integer }, title: { type: string }, category: { type: string }, owner_name: { type: string }, published: { type: boolean }, updated_at: { type: string, format: date-time }, waiting: { $ref: "#/components/schemas/Waiting" } } } }
+                  courses: { type: array, items: { type: object, required: [id, title, category, owner_name, published, updated_at, lessons, waiting], properties: { id: { type: integer }, title: { type: string }, category: { type: string }, owner_name: { type: string }, published: { type: boolean }, updated_at: { type: string, format: date-time }, lessons: { type: integer, description: How many the draft has. }, waiting: { $ref: "#/components/schemas/Waiting" } } } }
                   next: { $ref: "#/components/schemas/Next" }
         default: { $ref: "#/components/responses/Error" }
     post:

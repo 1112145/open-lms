@@ -31,7 +31,7 @@
 </script>
 
 <fieldset class="space-y-2">
-  <legend>{t('subtitles')}</legend>
+  <legend class="font-semibold">{t('subtitles')}</legend>
   {#each subtitles as text (text.file_id)}
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
       <select class="field mt-0 w-auto" aria-label={t('language_of', { name: text.name })} bind:value={text.language}>
@@ -46,7 +46,7 @@
     </div>
   {/each}
   {#if subtitles.length < 20}
-    <label class="button-plain inline-block cursor-pointer has-focus-visible:outline-2">
+    <label class="button-plain cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber-400">
       {t('add_subtitles')}
       <input class="sr-only" type="file" accept=".srt,.vtt" disabled={action.busy} onchange={add} />
     </label>

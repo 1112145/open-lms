@@ -55,7 +55,9 @@ type myLesson struct {
 	ChapterTitle string `json:"chapter_title"`
 	Title        string `json:"title"`
 	Kind         string `json:"kind"`
-	Done         bool   `json:"done"`
+	// ContentType is the one of the file, if the lesson has a file.
+	ContentType string `json:"content_type"`
+	Done        bool   `json:"done"`
 	// Locked lessons open once every lesson before them is done.
 	Locked bool `json:"locked"`
 }
@@ -85,7 +87,7 @@ func readOutline(r *http.Request, q *store.Queries, user, course int64) (o outli
 	locked := len(o.waitsFor) > 0
 	for _, l := range rows {
 		// What someone has completed stays open, even when new lessons were added before it.
-		o.lessons = append(o.lessons, myLesson{l.ID, l.ChapterTitle, l.Title, l.Kind, l.Done, locked && !l.Done})
+		o.lessons = append(o.lessons, myLesson{l.ID, l.ChapterTitle, l.Title, l.Kind, l.ContentType, l.Done, locked && !l.Done})
 		if o.Ordered && !l.Done {
 			locked = true
 		}

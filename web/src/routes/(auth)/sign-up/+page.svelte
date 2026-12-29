@@ -27,7 +27,7 @@
 
 <svelte:head><title>{t('sign_up')} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{t('sign_up')}</h1>
+<h1 class="page-title">{t('sign_up')}</h1>
 {#if sent}
   <p class="mt-4" role="status">{t('sign_up_sent', { email })}</p>
 {:else if !brand.signup}

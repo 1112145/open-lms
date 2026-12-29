@@ -21,13 +21,9 @@
   let filter = $derived({ courses: 'course', paths: 'path', people: 'user', groups: 'group' }[by]);
 </script>
 
-<p class="mt-5 flex flex-wrap gap-x-5 gap-y-2">
-  <a class="link" href="/api/reports/export?format=xlsx" download>{t('export_excel')}</a>
-  <a class="link" href="/api/reports/export?format=csv" download>{t('export_csv')}</a>
-</p>
 {#if action.error}<p class="mt-4 text-red-700" role="alert">{action.error}</p>{/if}
 {#if list?.rows.length}
-  <ProgressTable heading={t(by === 'people' ? 'name' : by)} rows={list.rows}>
+  <ProgressTable heading={t(by === 'people' ? 'name' : by)} rows={list.rows} total={by === 'courses' && list.next === null ? t('all_courses') : undefined}>
     {#snippet action(row)}
       <a class="link" aria-label="{t('report_details')}: {row.name}" href="/api/reports/export?format=xlsx&{filter}={row.id}" download>Excel</a>
     {/snippet}
@@ -36,5 +32,5 @@
     <button class="button-plain mt-4" disabled={action.busy} onclick={load}>{t(action.busy ? 'loading' : 'load_more')}</button>
   {/if}
 {:else if list}
-  <p class="mt-6 text-stone-600">{t('report_empty')}</p>
+  <p class="card mt-6 px-5 py-14 text-center text-stone-600">{t('report_empty')}</p>
 {/if}

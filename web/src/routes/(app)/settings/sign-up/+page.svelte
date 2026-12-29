@@ -26,7 +26,7 @@
 
 <svelte:head><title>{t('sign_up_tab')} · {brand.name}</title></svelte:head>
 
-<form class="mt-6 max-w-lg space-y-6" onsubmit={submit} oninput={() => (saved = false)}>
+<form class="panel mt-6 max-w-3xl space-y-6" onsubmit={submit} oninput={() => (saved = false)}>
   <div>
     <label class="flex items-baseline gap-2 font-semibold">
       <input type="checkbox" aria-describedby="open-hint" bind:checked={form.open} />{t('sign_up_open')}
@@ -35,8 +35,8 @@
   </div>
   {#if form.open}
     <div>
-      <label class="block font-semibold">{t('allowed_domains')}
-        <input class="field font-normal" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="domains-hint" bind:value={form.domains} />
+      <label class="block">{t('allowed_domains')}
+        <input class="field" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="domains-hint" bind:value={form.domains} />
       </label>
       <p id="domains-hint" class="mt-1 text-sm text-stone-600">{t('allowed_domains_hint')}</p>
     </div>
@@ -44,7 +44,7 @@
       <input type="checkbox" bind:checked={form.approval} />{t('sign_up_approval')}
     </label>
     {#if !form.approval && !form.domains.trim()}
-      <p class="rounded-md bg-amber-50 p-3 text-amber-900" role="status">{t('sign_up_anyone')}</p>
+      <p class="rounded-xl bg-amber-50 p-3 text-amber-900" role="status">{t('sign_up_anyone')}</p>
     {/if}
   {/if}
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}

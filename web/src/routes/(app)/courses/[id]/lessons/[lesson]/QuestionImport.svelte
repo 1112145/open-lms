@@ -3,6 +3,7 @@
   import { api, ApiError, errorText, type Question } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
 
   type Props = {
     path: string;
@@ -66,7 +67,7 @@
 <Dialog title={t('import_questions')} wide {onclose}>
   <p class="mt-4 text-stone-700">{t('import_questions_hint')}</p>
   <p class="mt-1"><a class="link" href="/api/questions/sample">{t('import_questions_sample')}</a></p>
-  <label class="button-plain mt-4 inline-block cursor-pointer has-focus-visible:outline-2">
+  <label class="button-plain mt-4 cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber-400">
     {t(file ? 'replace_file' : 'choose_file')}
     <input class="sr-only" type="file" accept=".xlsx,.csv,.txt,.gift" disabled={action.busy} onchange={choose} />
   </label>
@@ -79,11 +80,11 @@
     <div class="mt-4 max-h-[50vh] space-y-4 overflow-y-auto">
       {#if result.problems.length}
         <section>
-          <p class="font-medium text-red-700" role="alert">{t('import_questions_wrong', { count: result.problems.length })}</p>
+          <p class="font-semibold text-red-700" role="alert">{t('import_questions_wrong', { count: result.problems.length })}</p>
           <ul class="mt-2 space-y-2 text-sm">
             {#each result.problems.slice(0, shown) as p (p.row)}
               <li class="border-l-4 border-red-700 pl-3 wrap-anywhere">
-                <span class="font-medium">{place(p.row)}</span>{#if p.prompt}: {p.prompt}{/if}
+                <span class="font-semibold">{place(p.row)}</span>{#if p.prompt}: {p.prompt}{/if}
                 <span class="block text-red-700">{errorText(new ApiError(0, p.error))}{#if p.value}: {p.value}{/if}</span>
               </li>
             {/each}
@@ -93,7 +94,7 @@
       {/if}
       <section>
         <div role="status">
-          <p class="font-medium">{t('import_questions_new', { count: added.length })}</p>
+          <p class="font-semibold">{t('import_questions_new', { count: added.length })}</p>
           {#if known}<p class="text-sm text-stone-600">{t('import_questions_used', { count: known })}</p>{/if}
         </div>
         {#if result.format === 'gift'}<p class="text-sm text-stone-600">{t('import_questions_gift')}</p>{/if}
@@ -104,8 +105,8 @@
               <p class="text-sm text-stone-600">{place(q.row)} · {t(`question_${q.type}`)}</p>
               <ul class="mt-1 text-sm">
                 {#each answers(q) as a, i (i)}
-                  <li class={['flex gap-2', a.correct && 'font-medium text-brand-dark']}>
-                    {#if a.correct !== undefined}<span class="w-4 shrink-0" aria-hidden="true">{a.correct ? '✓' : ''}</span>{/if}
+                  <li class={['flex gap-2', a.correct && 'font-semibold text-brand-dark']}>
+                    {#if a.correct !== undefined}<span class="mt-0.5 w-4 shrink-0">{#if a.correct}<Icon name="check" size="size-4" weight={2.6} />{/if}</span>{/if}
                     <span>{a.text}{#if a.correct}{' '}<span class="sr-only">({t('correct_answer')})</span>{/if}</span>
                   </li>
                 {/each}

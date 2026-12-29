@@ -25,7 +25,7 @@
 
 <svelte:head><title>{t('forgot_password')} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{t('forgot_password')}</h1>
+<h1 class="page-title">{t('forgot_password')}</h1>
 {#if sent}
   <p class="mt-4" role="status">{t('link_sent')}</p>
 {:else}

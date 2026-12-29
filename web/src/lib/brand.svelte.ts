@@ -14,7 +14,7 @@ export type Brand = {
   sso: ('google' | 'microsoft' | 'enterprise')[];
 };
 
-let current = $state<Brand>({ name: 'Open LMS', color: '#0f766e', domain: '', logo: null, signup: null, sso: [] });
+let current = $state<Brand>({ name: 'Open LMS', color: '#12695c', domain: '', logo: null, signup: null, sso: [] });
 
 /** The name, color, domain and logo chosen in the settings. */
 export const brand = {

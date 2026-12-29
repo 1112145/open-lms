@@ -331,7 +331,8 @@ func (q *Queries) ListChapters(ctx context.Context, courseID int64) ([]ListChapt
 }
 
 const listCourses = `-- name: ListCourses :many
-SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category
+SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category,
+  (SELECT count(*) FROM lessons l WHERE l.course_id = c.id)::int AS lessons
 FROM courses c JOIN users u ON u.id = c.owner_id LEFT JOIN categories k ON k.id = c.category_id
 WHERE c.branch_id = $1 AND c.id < $2
   AND ($3::bigint IS NULL OR c.owner_id = $3)
@@ -352,6 +353,7 @@ type ListCoursesRow struct {
 	UpdatedAt   time.Time
 	OwnerName   string
 	Category    string
+	Lessons     int32
 }
 
 // Only the owner's courses when owner_id is given.
@@ -376,6 +378,7 @@ func (q *Queries) ListCourses(ctx context.Context, arg ListCoursesParams) ([]Lis
 			&i.UpdatedAt,
 			&i.OwnerName,
 			&i.Category,
+			&i.Lessons,
 		); err != nil {
 			return nil, err
 		}
@@ -388,14 +391,16 @@ func (q *Queries) ListCourses(ctx context.Context, arg ListCoursesParams) ([]Lis
 }
 
 const listLessons = `-- name: ListLessons :many
-SELECT id, chapter_id, title, kind FROM lessons WHERE course_id = $1 ORDER BY position
+SELECT l.id, l.chapter_id, l.title, l.kind, coalesce(f.content_type, '') AS content_type
+FROM lessons l LEFT JOIN files f ON f.id = l.file_id WHERE l.course_id = $1 ORDER BY l.position
 `
 
 type ListLessonsRow struct {
-	ID        int64
-	ChapterID int64
-	Title     string
-	Kind      string
+	ID          int64
+	ChapterID   int64
+	Title       string
+	Kind        string
+	ContentType string
 }
 
 func (q *Queries) ListLessons(ctx context.Context, courseID int64) ([]ListLessonsRow, error) {
@@ -412,6 +417,7 @@ func (q *Queries) ListLessons(ctx context.Context, courseID int64) ([]ListLesson
 			&i.ChapterID,
 			&i.Title,
 			&i.Kind,
+			&i.ContentType,
 		); err != nil {
 			return nil, err
 		}
@@ -560,7 +566,8 @@ func (q *Queries) RecountProgress(ctx context.Context, arg RecountProgressParams
 }
 
 const searchCourses = `-- name: SearchCourses :many
-SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category
+SELECT c.id, c.title, c.published_at, c.updated_at, u.name AS owner_name, coalesce(k.name, '') AS category,
+  (SELECT count(*) FROM lessons l WHERE l.course_id = c.id)::int AS lessons
 FROM courses c JOIN users u ON u.id = c.owner_id LEFT JOIN categories k ON k.id = c.category_id
 WHERE c.branch_id = $1 AND c.id < $2
   AND ($3::bigint IS NULL OR c.owner_id = $3)
@@ -583,6 +590,7 @@ type SearchCoursesRow struct {
 	UpdatedAt   time.Time
 	OwnerName   string
 	Category    string
+	Lessons     int32
 }
 
 func (q *Queries) SearchCourses(ctx context.Context, arg SearchCoursesParams) ([]SearchCoursesRow, error) {
@@ -607,6 +615,7 @@ func (q *Queries) SearchCourses(ctx context.Context, arg SearchCoursesParams) ([
 			&i.UpdatedAt,
 			&i.OwnerName,
 			&i.Category,
+			&i.Lessons,
 		); err != nil {
 			return nil, err
 		}

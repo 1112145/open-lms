@@ -1,7 +1,9 @@
 <script lang="ts">
   import { api, errorText, type User, type UserPage } from '#lib/api.ts';
+  import Avatar from '#lib/Avatar.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import SearchBox from '#lib/SearchBox.svelte';
   import ImportForm from './ImportForm.svelte';
   import UserForm from './UserForm.svelte';
@@ -48,12 +50,12 @@
 
 <svelte:head><title>{t('users')} · {brand.name}</title></svelte:head>
 
-<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-  <h1 class="mr-auto text-2xl font-semibold">{t('users')}</h1>
-  <a class="link" href="/api/users/export?format=xlsx" download>{t('export_excel')}</a>
-  <a class="link" href="/api/users/export?format=csv" download>{t('export_csv')}</a>
-  <button class="button-plain" onclick={() => (importing = true)}>{t('import')}</button>
-  <button class="button" onclick={() => (editing = 'new')}>{t('add_user')}</button>
+<div class="flex flex-wrap items-center gap-3">
+  <h1 class="page-title mr-auto">{t('users')}</h1>
+  <div class="flex flex-wrap gap-3">
+    <button class="button-plain" onclick={() => (importing = true)}>{t('import')}</button>
+    <button class="button" onclick={() => (editing = 'new')}><Icon name="plus" weight={2.2} />{t('add_user')}</button>
+  </div>
 </div>
 
 {#if importing}
@@ -66,35 +68,57 @@
 {/if}
 
 <Waiting signups={data.signups} onapproved={async () => void (list = await load(query))} />
-<SearchBox bind:query search={load} onresult={(page) => (list = page)} />
 
-<!-- Rows become cards on narrow screens, so that nothing needs sideways scrolling. -->
-<table class="mt-4 block w-full rounded-lg border border-stone-300 bg-white text-left sm:table">
-  <thead class="hidden border-b border-stone-300 text-sm text-stone-600 sm:table-header-group">
-    <tr>
-      <th class="px-4 py-3 font-medium">{t('name')}</th>
-      <th class="px-4 py-3 font-medium">{t('role')}</th>
-      <th class="px-4 py-3 font-medium">{t('status')}</th>
-      <th class="px-4 py-3"><span class="sr-only">{t('edit')}</span></th>
-    </tr>
-  </thead>
-  <tbody class="block divide-y divide-stone-200 sm:table-row-group">
-    {#each list.users as user (user.id)}
-      <tr class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:table-row">
-        <td class="w-full min-w-0 sm:w-auto sm:px-4 sm:py-3">
-          <span class="block font-medium">{user.name}</span>
-          <span class="block text-sm break-all text-stone-600">{user.email}</span>
-        </td>
-        <td class="sm:px-4 sm:py-3">{t(user.role)}</td>
-        <td class="sm:px-4 sm:py-3 {user.disabled ? 'text-red-700' : ''}">{t(status(user))}</td>
-        <td class="ml-auto text-right sm:px-4 sm:py-3">
-          <button class="link" aria-label="{t('edit')}: {user.name}" onclick={() => (editing = user)}>{t('edit')}</button>
-        </td>
+<section class="card mt-6 overflow-hidden" aria-label={t('users')}>
+  <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 md:px-6">
+    <SearchBox filled label={t('find_users')} bind:query search={load} onresult={(page) => (list = page)} />
+    <div class="flex flex-wrap gap-x-5 gap-y-1">
+      <a class="link inline-flex min-h-11 items-center gap-2" href="/api/users/export?format=xlsx" download><Icon name="download" />{t('export_excel')}</a>
+      <a class="link inline-flex min-h-11 items-center gap-2" href="/api/users/export?format=csv" download><Icon name="download" />{t('export_csv')}</a>
+    </div>
+  </div>
+
+  <!-- Rows become cards on narrow screens, so that nothing needs sideways scrolling. -->
+  <table class="block w-full border-t border-stone-200 text-left lg:table">
+    <thead class="hidden text-sm text-stone-600 lg:table-header-group">
+      <tr>
+        <th class="py-3 pr-4 pl-6 font-semibold">{t('name')}</th>
+        <th class="px-4 py-3 font-semibold">{t('role')}</th>
+        <th class="px-4 py-3 font-semibold">{t('status')}</th>
+        <th class="py-3 pr-6 pl-4"><span class="sr-only">{t('edit')}</span></th>
       </tr>
-    {/each}
-  </tbody>
-</table>
-{#if list.users.length === 0}<p class="mt-4 text-stone-600">{t('no_results')}</p>{/if}
+    </thead>
+    <tbody class="block lg:table-row-group">
+      {#each list.users as user (user.id)}
+        <tr class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-stone-200 px-4 py-3 hover:bg-stone-50 lg:table-row">
+          <td class="w-full min-w-0 lg:w-auto lg:py-3 lg:pr-4 lg:pl-6">
+            <div class="flex items-center gap-3.5">
+              <Avatar name={user.name} look="size-[42px] {user.role === 'admin' ? 'bg-pine-900 text-white' : 'bg-pine-100 text-pine-900'}" />
+              <div class="min-w-0">
+                <span class="block font-semibold wrap-anywhere">{user.name}</span>
+                <span class="block text-sm break-all text-stone-600">{user.email}</span>
+              </div>
+            </div>
+          </td>
+          <td class="lg:px-4 lg:py-3">
+            <span class="inline-block rounded-lg px-2.5 py-1 text-sm font-semibold {user.role === 'admin' ? 'bg-amber-200 text-amber-900' : 'bg-stone-200 text-stone-800'}">{t(user.role)}</span>
+          </td>
+          <td class="lg:px-4 lg:py-3 {status(user) === 'active' ? '' : 'text-stone-600'}">
+            <span
+              class="mr-2 inline-block size-[9px] rounded-full align-[0.05em] {status(user) === 'active' ? 'bg-[#1f9a7f]' : user.disabled ? 'border-2 border-stone-500' : 'bg-amber-400'}"
+              aria-hidden="true"
+            ></span>{t(status(user))}
+          </td>
+          <td class="ml-auto text-right lg:py-3 lg:pr-6 lg:pl-4">
+            <button class="link min-h-11 px-1" aria-label="{t('edit')}: {user.name}" onclick={() => (editing = user)}>{t('edit')}</button>
+          </td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+  {#if list.users.length === 0}<p class="border-t border-stone-200 px-6 py-10 text-center text-stone-600">{t('no_results')}</p>{/if}
+</section>
+{#if list.users.length && list.next === null}<p class="mt-3 px-1 text-sm text-stone-600">{t('users_count', { count: list.users.length })}</p>{/if}
 {#if error}<p class="mt-4 text-red-700" role="alert">{error}</p>{/if}
 {#if list.next !== null}
   <button class="button-plain mt-4" disabled={busy} onclick={more}>{t(busy ? 'loading' : 'load_more')}</button>

@@ -20,10 +20,10 @@
   }
 </script>
 
-<form class="max-w-2xl space-y-5" onsubmit={save} oninput={() => (saved = false)}>
+<form class="panel max-w-3xl space-y-5" onsubmit={save} oninput={() => (saved = false)}>
   <p class="text-stone-700">{t('skill_hint')}</p>
   {#each links as link, index (link)}
-    <fieldset class="space-y-3 rounded border border-stone-300 bg-white p-4">
+    <fieldset class="box space-y-3 p-4">
       <label class="block">{t('skill')}<input class="field" maxlength="200" required bind:value={link.skill} /></label>
       <div class="flex flex-wrap items-center gap-3">
         {#each roles as role (role)}

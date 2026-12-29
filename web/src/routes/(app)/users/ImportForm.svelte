@@ -44,8 +44,8 @@
     </div>
   {:else}
     <p class="mt-4 text-stone-700">{t('import_hint')}</p>
-    <p class="mt-2 rounded-md bg-stone-100 p-2 text-sm font-medium">{t('import_columns')}</p>
-    <label class="button-plain mt-4 inline-block cursor-pointer has-focus-visible:outline-2">
+    <p class="mt-2 rounded-xl bg-stone-100 p-2 text-sm font-semibold">{t('import_columns')}</p>
+    <label class="button-plain mt-4 inline-block cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber-400">
       {t(file ? 'replace_file' : 'choose_file')}
       <input class="sr-only" type="file" accept=".xlsx,.csv" disabled={action.busy} onchange={choose} />
     </label>
@@ -56,7 +56,7 @@
       <ul class="mt-2 max-h-60 space-y-1 overflow-y-auto text-sm">
         {#each result.problems.slice(0, shown) as p, i (i)}
           <li>
-            {#if p.row}<span class="font-medium">{t('import_row', { row: p.row })}:</span>{/if}
+            {#if p.row}<span class="font-semibold">{t('import_row', { row: p.row })}:</span>{/if}
             {reason(p.error)}{p.value ? ` (${p.value})` : ''}
           </li>
         {/each}
@@ -64,8 +64,8 @@
       </ul>
     {:else if result}
       <div class="mt-4" role="status">
-        <p class="font-medium">{t('import_new', { count: result.new })}</p>
-        {#if result.managers}<p class="font-medium">{t('import_managers', { count: result.managers })}</p>{/if}
+        <p class="font-semibold">{t('import_new', { count: result.new })}</p>
+        {#if result.managers}<p class="font-semibold">{t('import_managers', { count: result.managers })}</p>{/if}
         {#if result.existing > result.managers}
           <p class="text-sm text-stone-600">{t('import_existing', { count: result.existing - result.managers })}</p>
         {/if}

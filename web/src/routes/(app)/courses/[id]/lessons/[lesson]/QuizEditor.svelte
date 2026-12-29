@@ -4,6 +4,7 @@
   import { api, type Question, type QuizSettings } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import type { MessageKey } from '#lib/messages.ts';
   import QuestionForm from './QuestionForm.svelte';
   import QuestionImport from './QuestionImport.svelte';
@@ -71,17 +72,17 @@
 </script>
 
 <section class="space-y-3">
-  <h2 class="text-lg font-semibold">{t('quiz_questions')}</h2>
+  <h2 class="text-lg font-bold">{t('quiz_questions')}</h2>
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
-  <ol class="max-h-[70vh] divide-y divide-stone-200 overflow-y-auto rounded-lg border border-stone-300 bg-white">
+  <ol class="box max-h-[70vh] divide-y divide-stone-200 overflow-y-auto">
     {#each chosen as q, i (q.id)}
       <li class="flex items-center gap-2 px-4 py-2">
         <div class="min-w-0 grow">
           <span class="block truncate">{i + 1}. {q.prompt}</span>
           <span class="block text-sm text-stone-600">{t(`question_${q.type}`)}</span>
         </div>
-        <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_up')}: {q.prompt}" disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
-        <button type="button" class="px-2 py-1 disabled:opacity-30" aria-label="{t('move_down')}: {q.prompt}" disabled={i === chosen.length - 1} onclick={() => move(i, 1)}>↓</button>
+        <button type="button" class="button-icon" aria-label="{t('move_up')}: {q.prompt}" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="up" /></button>
+        <button type="button" class="button-icon" aria-label="{t('move_down')}: {q.prompt}" disabled={i === chosen.length - 1} onclick={() => move(i, 1)}><Icon name="down" /></button>
         <button type="button" class="link" aria-label="{t('edit')}: {q.prompt}" onclick={() => (editing = q)}>{t('edit')}</button>
         <button type="button" class="link" aria-label="{t('remove')}: {q.prompt}" onclick={() => (quiz.question_ids = quiz.question_ids.filter((id) => id !== q.id))}>{t('remove')}</button>
       </li>
@@ -100,7 +101,7 @@
 </section>
 
 <section class="space-y-4">
-  <h2 class="text-lg font-semibold">{t('quiz_settings')}</h2>
+  <h2 class="text-lg font-bold">{t('quiz_settings')}</h2>
   <div class="grid gap-4 sm:grid-cols-2">
     <label class="block">{t('pass_score')}
       <input class="field" form="lesson" type="number" min="0" max="100" required bind:value={quiz.pass_score} />
@@ -148,7 +149,7 @@
             <span class="block text-sm text-stone-600">{t(`question_${q.type}`)}</span>
           </span>
           <button type="button" class="link" aria-label="{t('add')}: {q.prompt}" onclick={() => (quiz.question_ids = [...quiz.question_ids, q.id])}>{t('add')}</button>
-          <button type="button" class="px-2 text-red-700" aria-label="{t('delete')}: {q.prompt}" disabled={action.busy} onclick={() => remove(q)}>×</button>
+          <button type="button" class="button-icon text-red-700" aria-label="{t('delete')}: {q.prompt}" disabled={action.busy} onclick={() => remove(q)}><Icon name="trash" /></button>
         </li>
       {:else}
         <li class="py-4 text-stone-600">{t('bank_empty')}</li>

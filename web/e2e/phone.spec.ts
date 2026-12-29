@@ -76,8 +76,14 @@ test('a learner takes a course on a phone', async ({ page, request }) => {
 
   // Progress is kept, and the learner goes on where they stopped.
   await page.goto('/');
-  await expect(page.getByText('3/4 bài học')).toBeVisible();
-  await page.getByRole('link', { name: 'Học tiếp' }).tap();
+  await expect(page.getByText('Đã xong 3 trên 4 bài.')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Kiểm tra' })).toContainText('đang học');
+  await expectToFit(page);
+  // The bar at the bottom leads to the calendar and back.
+  await page.getByRole('link', { name: 'Lịch' }).tap();
+  await expect(page.getByRole('button', { name: 'Tháng sau' })).toBeVisible();
+  await page.getByRole('link', { name: 'Khóa học của tôi' }).tap();
+  await page.getByRole('link', { name: 'Học tiếp bài 4' }).tap();
   await page.getByRole('button', { name: 'Bắt đầu làm bài' }).tap();
   await page.getByLabel('Mũ bảo hộ').check();
   await expectToFit(page);

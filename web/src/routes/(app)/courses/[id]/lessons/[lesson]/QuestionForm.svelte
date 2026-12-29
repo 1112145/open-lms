@@ -4,6 +4,7 @@
   import { api, blank, type Question, type QuestionType } from '#lib/api.ts';
   import Dialog from '#lib/Dialog.svelte';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
 
   type Props = { path: string; question: Question | null; onsaved: (q: Question) => void; onclose: () => void };
   let { path, question, onsaved, onclose }: Props = $props();
@@ -110,7 +111,7 @@
             {#if type === 'match'}
               <input class="field mt-0 min-w-0" maxlength="1000" aria-label={t('pair_right', { number })} bind:value={row.right} />
             {/if}
-            <button type="button" class="px-2 text-red-700 disabled:opacity-30" aria-label="{t('remove')}: {number}" disabled={rows.length <= 2} onclick={() => rows.splice(i, 1)}>×</button>
+            <button type="button" class="button-icon text-red-700" aria-label="{t('remove')}: {number}" disabled={rows.length <= 2} onclick={() => rows.splice(i, 1)}><Icon name="close" /></button>
           </div>
         {/each}
       </div>

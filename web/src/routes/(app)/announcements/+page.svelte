@@ -3,6 +3,7 @@
   import { api, type AnnouncementPage } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
   import { formatDate, t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import Linked from '#lib/Linked.svelte';
   import Head from '../Head.svelte';
   import type { PageProps } from './$types';
@@ -22,16 +23,16 @@
 
 <svelte:head><title>{t('announcements')} · {brand.name}</title></svelte:head>
 
-<Head />
+<Head news={data.announcements} />
 {#if manage}
-  <p class="mt-6 text-right"><a class="button inline-block" href="/announcements/new">{t('new_announcement')}</a></p>
+  <p class="mt-6 text-right"><a class="button" href="/announcements/new"><Icon name="plus" weight={2.2} />{t('new_announcement')}</a></p>
 {/if}
 
-<ul class="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+<ul class="card mt-6 divide-y divide-stone-200">
   {#each list.announcements as a (a.id)}
-    <li class="px-5 py-4">
+    <li class="px-5 py-5 md:px-6">
       <div class="flex items-baseline justify-between gap-6">
-        <h2 class="text-lg font-semibold">{a.title}</h2>
+        <h2 class="text-lg font-bold">{a.title}</h2>
         {#if manage}<a class="link" href="/announcements/{a.id}" aria-label="{t('edit')}: {a.title}">{t('edit')}</a>{/if}
       </div>
       <p class="flex flex-wrap gap-x-4 text-sm text-stone-600">
@@ -43,7 +44,7 @@
           {#if new Date(a.ends_at) > new Date()}<span>{t('shown_until', { date: formatDate(a.ends_at) })}</span>{/if}
         {/if}
       </p>
-      <Linked text={a.body} />
+      <div class="mt-2"><Linked text={a.body} /></div>
     </li>
   {:else}
     <li class="px-4 py-10 text-center text-stone-600">{t('no_announcements')}</li>

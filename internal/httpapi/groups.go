@@ -26,6 +26,12 @@ type group struct {
 	Members int32  `json:"members"`
 }
 
+type groupItem struct {
+	group
+	// FirstMembers are the names of up to three people in the group.
+	FirstMembers []string `json:"first_members"`
+}
+
 // findPeople suggests people and groups to assign a course to.
 func (s *server) findPeople(w http.ResponseWriter, r *http.Request, u store.User) error {
 	q := search(r)
@@ -59,11 +65,11 @@ func (s *server) listGroups(w http.ResponseWriter, r *http.Request, u store.User
 	if err != nil {
 		return err
 	}
-	out := []group{}
+	out := []groupItem{}
 	for _, g := range rows {
-		out = append(out, group(g))
+		out = append(out, groupItem{group{g.ID, g.Name, g.Members}, g.FirstMembers})
 	}
-	return reply(w, http.StatusOK, map[string][]group{"groups": out})
+	return reply(w, http.StatusOK, map[string][]groupItem{"groups": out})
 }
 
 func groupError(err error) error {

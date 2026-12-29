@@ -4,6 +4,7 @@
   import { Action } from '#lib/action.svelte.ts';
   import { api, ApiError, upload, type MyAssignment, type WorkFile } from '#lib/api.ts';
   import { formatSize, formatTime, t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import WorkContent from '#lib/WorkContent.svelte';
   import WorkGrade from '#lib/WorkGrade.svelte';
 
@@ -73,7 +74,7 @@
 {#if latest && !changing}
   <div class="mb-5 space-y-5" role="status">
     {#if waiting}
-      <p class="rounded-md bg-brand-soft p-4 text-brand-dark">{t('work_sent', { time: formatTime(latest.submitted_at) })}</p>
+      <p class="rounded-xl bg-brand-soft p-4 text-brand-dark">{t('work_sent', { time: formatTime(latest.submitted_at) })}</p>
     {:else}
       <WorkGrade work={latest} />
     {/if}
@@ -81,7 +82,7 @@
 {/if}
 
 {#if latest && !failed && !changing}
-  <div class="rounded-lg border border-stone-300 bg-white p-5"><WorkContent work={latest} /></div>
+  <div class="box p-5"><WorkContent work={latest} /></div>
   {#if waiting}<button class="button-plain mt-4" onclick={() => (changing = true)}>{t('change_work')}</button>{/if}
 {:else}
   <form class="space-y-5" onsubmit={submit}>
@@ -94,21 +95,21 @@
     {#if assignment.files}
       <div>
         {#if form.files.length}
-          <ul class="mb-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+          <ul class="box mb-3 divide-y divide-stone-200">
             {#each form.files as file (file.id)}
               <li class="flex items-center gap-3 px-4 py-2">
                 <span class="min-w-0 grow wrap-anywhere">{file.name} <span class="text-sm text-stone-600">{formatSize(file.size)}</span></span>
                 <button
                   type="button"
-                  class="px-2 text-red-700"
+                  class="button-icon text-red-700"
                   aria-label="{t('remove')}: {file.name}"
-                  onclick={() => (form.files = form.files.filter((f) => f.id !== file.id))}>×</button
+                  onclick={() => (form.files = form.files.filter((f) => f.id !== file.id))}><Icon name="close" /></button
                 >
               </li>
             {/each}
           </ul>
         {/if}
-        <label class="button-plain inline-block cursor-pointer has-focus-visible:outline-2">
+        <label class="button-plain cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber-400">
           {t('add_files')}
           <input class="sr-only" type="file" multiple disabled={action.busy} onchange={choose} />
         </label>
@@ -127,10 +128,10 @@
 
 {#if earlier.length}
   <details class="mt-8">
-    <summary class="font-medium">{t('earlier_work', { count: earlier.length })}</summary>
+    <summary class="font-semibold">{t('earlier_work', { count: earlier.length })}</summary>
     <ol class="mt-3 space-y-4">
       {#each earlier as work (work.id)}
-        <li class="space-y-4 rounded-lg border border-stone-300 bg-white p-5">
+        <li class="box space-y-4 p-5">
           <p class="text-sm text-stone-600">{t('work_time', { time: formatTime(work.submitted_at) })}</p>
           <WorkContent {work} />
           <WorkGrade {work} />

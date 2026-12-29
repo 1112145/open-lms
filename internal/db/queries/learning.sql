@@ -22,8 +22,9 @@ LEFT JOIN certificates r ON r.user_id = e.user_id AND r.course_id = e.course_id 
 WHERE e.user_id = @user_id AND e.course_id = @course_id AND c.published_at IS NOT NULL;
 
 -- name: MyLessons :many
-SELECT l.lesson_id AS id, l.chapter_title, l.title, l.kind, (p.lesson_id IS NOT NULL)::boolean AS done
-FROM published_lessons l
+SELECT l.lesson_id AS id, l.chapter_title, l.title, l.kind, coalesce(f.content_type, '') AS content_type,
+  (p.lesson_id IS NOT NULL)::boolean AS done
+FROM published_lessons l LEFT JOIN files f ON f.id = l.file_id
 LEFT JOIN lesson_progress p ON p.user_id = @user_id AND p.course_id = l.course_id AND p.lesson_id = l.lesson_id
 WHERE l.course_id = @course_id ORDER BY l.position;
 

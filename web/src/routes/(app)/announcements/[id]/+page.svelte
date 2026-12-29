@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api } from '#lib/api.ts';
+  import Back from '#lib/Back.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import { type Choice, findGroups, ids } from '#lib/find.ts';
   import { t } from '#lib/i18n.svelte.ts';
@@ -43,9 +44,9 @@
 
 <svelte:head><title>{heading} · {brand.name}</title></svelte:head>
 
-<p><a class="link" href="/announcements">← {t('announcements')}</a></p>
-<h1 class="mt-4 text-2xl font-semibold">{heading}</h1>
-<form class="mt-6 max-w-xl space-y-5" onsubmit={submit}>
+<Back href="/announcements" label={t('announcements')} />
+<h1 class="page-title">{heading}</h1>
+<form class="panel mt-6 max-w-3xl space-y-5" onsubmit={submit}>
   <label class="block">{t('title')}<input class="field" maxlength="200" required bind:value={title} /></label>
   <div>
     <label class="block">{t('content')}
@@ -54,7 +55,7 @@
     <p id="links-hint" class="mt-1 text-sm text-stone-600">{t('links_hint')}</p>
   </div>
   <fieldset class="space-y-2">
-    <legend>{t('announcement_for')}</legend>
+    <legend class="font-semibold">{t('announcement_for')}</legend>
     <label class="flex items-center gap-2"><input type="radio" bind:group={some} value={false} />{t('everybody')}</label>
     <label class="flex items-center gap-2"><input type="radio" bind:group={some} value={true} />{t('some_groups')}</label>
     {#if some}<Picker label={t('choose_group')} hint={t('find_group')} find={findGroups} bind:chosen={groups} />{/if}
@@ -67,6 +68,6 @@
   <div class="flex items-center gap-4">
     <button class="button" disabled={action.busy || (some && !groups.length)}>{t(known ? 'save' : 'post')}</button>
     <a class="button-plain" href="/announcements">{t('cancel')}</a>
-    {#if known}<button type="button" class="ml-auto text-red-700 underline underline-offset-2" disabled={action.busy} onclick={remove}>{t('delete')}</button>{/if}
+    {#if known}<button type="button" class="ml-auto font-semibold text-red-700 underline-offset-2 hover:underline" disabled={action.busy} onclick={remove}>{t('delete')}</button>{/if}
   </div>
 </form>

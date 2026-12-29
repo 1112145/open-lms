@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import type { PathLearner } from '#lib/api.ts';
+  import Back from '#lib/Back.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import LearnerList from '#lib/LearnerList.svelte';
@@ -23,9 +24,9 @@
 
 <svelte:head><title>{path.name} · {brand.name}</title></svelte:head>
 
-<p><a class="link" href="/paths">← {t('paths')}</a></p>
-<h1 class="mt-2 text-2xl font-semibold">{path.name}</h1>
-<Tabs label={path.name} tabs={tabs.map((name) => ({ href: `?tab=${name}`, label: t(name), current: tab === name }))} />
+<Back href="/paths" label={t('paths')} />
+<h1 class="page-title">{path.name}</h1>
+<div class="mt-6"><Tabs label={path.name} tabs={tabs.map((name) => ({ href: `?tab=${name}`, label: t(name), current: tab === name }))} /></div>
 
 <div class="mt-6">
   {#if tab === 'details'}

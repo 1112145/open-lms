@@ -29,12 +29,12 @@
 
 {#if list.length > 0}
   <section class="mt-6" aria-labelledby="waiting">
-    <h2 id="waiting" class="text-lg font-semibold">{t('waiting_approval')}</h2>
-    <ul class="mt-3 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+    <h2 id="waiting" class="text-lg font-bold">{t('waiting_approval')}</h2>
+    <ul class="card mt-3 divide-y divide-stone-200">
       {#each list as signup (signup.id)}
-        <li class="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
+        <li class="flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
           <div class="mr-auto min-w-0">
-            <span class="block font-medium">{signup.name}</span>
+            <span class="block font-semibold">{signup.name}</span>
             <span class="block text-sm break-all text-stone-600">{signup.email}</span>
           </div>
           <div class="flex items-center gap-5">
@@ -47,4 +47,4 @@
   </section>
 {/if}
 {#if action.error}<p class="mt-4 text-red-700" role="alert">{action.error}</p>{/if}
-{#if approved}<p class="mt-4 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">{t('approved', { name: approved })}</p>{/if}
+{#if approved}<p class="mt-4 rounded-xl bg-brand-soft p-3 text-brand-dark" role="status">{t('approved', { name: approved })}</p>{/if}

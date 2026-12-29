@@ -1,9 +1,9 @@
 <script lang="ts" generics="T">
   import { errorText } from './api.ts';
-  import { t } from './i18n.svelte.ts';
+  import Icon from './Icon.svelte';
 
-  type Props = { query: string; search: (query: string) => Promise<T>; onresult: (result: T) => void };
-  let { query = $bindable(), search, onresult }: Props = $props();
+  type Props = { label: string; /** Without a border, for a card. */ filled?: boolean; query: string; search: (query: string) => Promise<T>; onresult: (result: T) => void };
+  let { label, filled = false, query = $bindable(), search, onresult }: Props = $props();
 
   let error = $state('');
   let latest = 0;
@@ -25,12 +25,10 @@
   }
 </script>
 
-<input
-  class="field mt-6 max-w-sm"
-  type="search"
-  aria-label={t('search')}
-  placeholder={t('search')}
-  bind:value={query}
-  oninput={type}
-/>
-{#if error}<p class="mt-2 text-red-700" role="alert">{error}</p>{/if}
+<div class="w-full sm:max-w-[340px]">
+  <div class="relative">
+    <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-stone-600"><Icon name="search" /></span>
+    <input class="field mt-0 pl-11 {filled ? 'border-stone-100 bg-stone-100' : ''}" type="search" aria-label={label} placeholder={label} bind:value={query} oninput={type} />
+  </div>
+  {#if error}<p class="mt-2 text-red-700" role="alert">{error}</p>{/if}
+</div>

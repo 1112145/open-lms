@@ -13,10 +13,10 @@
 </script>
 
 {#if profile?.skills.length}
-  <details class="mt-5 rounded-lg border border-stone-300 bg-white px-5 py-4">
-    <summary class="cursor-pointer font-semibold">{t('my_skills')}</summary>
+  <details class="panel mt-6">
+    <summary class="cursor-pointer py-1 text-lg font-bold">{t('my_skills')}</summary>
     {#each profile.skills as skill (skill.name)}
-      <p class="mt-3 font-medium">{skill.name} · {t(skill.earned ? 'skill_earned' : 'skill_suggest')}</p>
+      <p class="mt-3 font-semibold">{skill.name} · {t(skill.earned ? 'skill_earned' : 'skill_suggest')}</p>
       {#each skill.courses as course (course.id)}
         <a class="link mr-4 inline-block" href="/learn/{course.id}">{course.title}</a>
       {/each}
@@ -24,12 +24,12 @@
   </details>
 {/if}
 {#if profile?.enabled}
-  <details class="mt-5 rounded-lg border border-stone-300 bg-white px-5 py-4">
-    <summary class="cursor-pointer font-semibold">{t('leaderboard')} · {t('level_points', { level: 1 + Math.floor((mine?.points ?? 0) / 500), points: mine?.points ?? 0 })}</summary>
+  <details class="panel mt-6">
+    <summary class="cursor-pointer py-1 text-lg font-bold">{t('leaderboard')} · {t('level_points', { level: 1 + Math.floor((mine?.points ?? 0) / 500), points: mine?.points ?? 0 })}</summary>
     <p class="my-3 text-sm text-stone-600">{t('scoring_hint')}</p>
     <div class="flex flex-wrap gap-2">
       {#each [1, 5, 10] as count (count)}
-        <span class="rounded-full px-3 py-1 text-sm {(mine?.finished ?? 0) >= count ? 'bg-brand-soft font-semibold text-brand-dark' : 'bg-stone-100 text-stone-500'}">
+        <span class="rounded-full px-3 py-1 text-sm {(mine?.finished ?? 0) >= count ? 'bg-amber-200 font-semibold text-amber-900' : 'bg-stone-100 text-stone-600'}">
           {(mine?.finished ?? 0) >= count ? '★' : '☆'} {t('badge_courses', { count })}
         </span>
       {/each}

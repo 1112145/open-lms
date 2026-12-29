@@ -54,7 +54,7 @@
   {/if}
   {#if submitted.length}
     <h2 class="mt-8 font-semibold">{t('quiz_history')}</h2>
-    <ul class="mt-2 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+    <ul class="box mt-2 divide-y divide-stone-200">
       {#each submitted.toReversed() as a (a.id)}
         <li class="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2">
           <span class="grow">{t(a.passed ? 'quiz_passed' : 'quiz_failed', { score: a.score ?? 0 })}</span>

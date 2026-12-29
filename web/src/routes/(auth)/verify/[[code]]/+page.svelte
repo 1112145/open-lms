@@ -20,13 +20,13 @@
 
 <svelte:head><title>{t('verify')} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{t('verify')}</h1>
+<h1 class="page-title">{t('verify')}</h1>
 {#if found}
-  <div class="mt-6 rounded-lg border border-stone-300 bg-white p-5" role="status">
+  <div class="card mt-6 p-5" role="status">
     <p class="font-semibold {expired ? 'text-red-700' : 'text-brand-dark'}">
       {expired ? t('expired_on', { date: formatDate(found.expires_at!) }) : `✓ ${t('certificate_valid')}`}
     </p>
-    <p class="mt-4 text-xl font-semibold">{found.name}</p>
+    <p class="mt-4 text-xl font-bold">{found.name}</p>
     <p class="mt-1">{found.course}</p>
     <p class="mt-4 text-sm text-stone-600">{t('issued_on', { date: formatDate(found.issued_at) })}</p>
     {#if found.expires_at && !expired}

@@ -27,9 +27,9 @@
 </script>
 
 <svelte:head><title>{t('custom_roles')} · {brand.name}</title></svelte:head>
-<div class="mt-6 max-w-xl space-y-5">
-  <h2 class="text-lg font-semibold">{t('custom_roles')}</h2>
-  <p>{t('custom_roles_hint')}</p>
+<div class="panel mt-6 max-w-3xl space-y-5">
+  <h2 class="text-lg font-bold">{t('custom_roles')}</h2>
+  <p class="text-stone-700">{t('custom_roles_hint')}</p>
   <form class="space-y-3" onsubmit={create}>
     <label class="block">{t('name')}<input required class="field" bind:value={name} maxlength="200" /></label>
     {#each grants as [key, label] (key)}
@@ -39,7 +39,7 @@
   </form>
   {#if action.error}<p role="alert" class="text-red-700">{action.error}</p>{/if}
   {#each roles as role (role.id)}
-    <div class="flex items-center justify-between gap-3 border-t border-stone-300 pt-3">
+    <div class="flex items-center justify-between gap-3 border-t border-stone-200 pt-4">
       <div>
         <h3 class="font-semibold">{role.name}</h3>
         <p class="text-sm text-stone-600">{grants.filter(([p]) => role.permissions.includes(p)).map(([, label]) => t(label)).join(' · ')}</p>

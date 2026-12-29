@@ -29,7 +29,7 @@
 
 <svelte:head><title>{t('reminders')} · {brand.name}</title></svelte:head>
 
-<form class="mt-6 max-w-lg space-y-6" onsubmit={submit} oninput={() => (saved = false)}>
+<form class="panel mt-6 max-w-3xl space-y-6" onsubmit={submit} oninput={() => (saved = false)}>
   <fieldset>
     <legend class="font-semibold">{t('remind_before')}</legend>
     <div class="mt-2 grid gap-2 sm:grid-cols-2">
@@ -39,8 +39,8 @@
     </div>
   </fieldset>
   <div>
-    <label class="block font-semibold">{t('remind_overdue')}
-      <select class="field font-normal" aria-describedby="overdue-hint" bind:value={form.overdue_every}>
+    <label class="block">{t('remind_overdue')}
+      <select class="field" aria-describedby="overdue-hint" bind:value={form.overdue_every}>
         {#each everyChoices as count (count)}<option value={count}>{every(count)}</option>{/each}
       </select>
     </label>

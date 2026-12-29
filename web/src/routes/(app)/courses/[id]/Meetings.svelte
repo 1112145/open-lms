@@ -50,8 +50,8 @@
   }
 </script>
 
-<div class="max-w-2xl space-y-5">
-  <form class="grid items-end gap-4 rounded-lg border border-stone-300 bg-white p-5 sm:grid-cols-2" onsubmit={schedule}>
+<div class="max-w-3xl space-y-6">
+  <form class="panel grid items-end gap-5 sm:grid-cols-2" onsubmit={schedule}>
     <label>{t('meeting_title')}<input class="field" required maxlength="200" bind:value={title} /></label>
     <label>{t('meeting_method')}
       <select class="field" bind:value={provider}>
@@ -67,8 +67,8 @@
   </form>
   {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
   {#each meetings as m (m.id)}
-    <section class="space-y-2 border-t border-stone-300 pt-4">
-      <h2 class="font-semibold">{m.title}</h2>
+    <section class="panel space-y-2">
+      <h2 class="text-lg font-bold">{m.title}</h2>
       <p class="text-stone-700">{formatTime(m.starts_at)} · {m.minutes} min</p>
       <div class="flex flex-wrap gap-4">
         <a class="link" href={m.join_url} target="_blank" rel="noreferrer">{t('join_meeting')}</a>
@@ -76,8 +76,8 @@
         <button class="link" disabled={action.busy} onclick={() => remove(m.id)}>{t('delete')}</button>
       </div>
       {#if open === m.id && people}
-        <fieldset class="space-y-2 rounded-md bg-white p-4">
-          <legend class="font-medium">{t('attendance_present')}</legend>
+        <fieldset class="space-y-2 pt-2">
+          <legend class="font-semibold">{t('attendance_present')}</legend>
           {#each people.learners as person (person.id)}
             <label class="flex items-center gap-2">
               <input type="checkbox" checked={person.present} disabled={action.busy} onchange={(e) => { e.currentTarget.checked = person.present; mark(person); }} />

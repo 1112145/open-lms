@@ -46,7 +46,7 @@
   }
 </script>
 
-<form class="max-w-xl space-y-4" onsubmit={submit} oninput={() => (saved = false)}>
+<form class="panel max-w-3xl space-y-5" onsubmit={submit} oninput={() => (saved = false)}>
   <label class="block">{t('course_title')}<input class="field" maxlength="200" required bind:value={form.title} /></label>
   <label class="block">{t('description')}
     <textarea class="field" rows="4" maxlength="5000" bind:value={form.description}></textarea>
@@ -114,7 +114,7 @@
     <button class="button" disabled={action.busy}>{t('save')}</button>
     {#if saved}<span class="text-brand-dark" role="status">{t('saved')}</span>{/if}
     {#if !course.published_at}
-      <button type="button" class="ml-auto text-red-700 underline underline-offset-2" onclick={remove}>
+      <button type="button" class="ml-auto font-semibold text-red-700 underline-offset-2 hover:underline" onclick={remove}>
         {t('delete_course')}
       </button>
     {/if}

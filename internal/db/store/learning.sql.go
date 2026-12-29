@@ -186,8 +186,9 @@ func (q *Queries) MyCourses(ctx context.Context, userID int64) ([]MyCoursesRow, 
 }
 
 const myLessons = `-- name: MyLessons :many
-SELECT l.lesson_id AS id, l.chapter_title, l.title, l.kind, (p.lesson_id IS NOT NULL)::boolean AS done
-FROM published_lessons l
+SELECT l.lesson_id AS id, l.chapter_title, l.title, l.kind, coalesce(f.content_type, '') AS content_type,
+  (p.lesson_id IS NOT NULL)::boolean AS done
+FROM published_lessons l LEFT JOIN files f ON f.id = l.file_id
 LEFT JOIN lesson_progress p ON p.user_id = $1 AND p.course_id = l.course_id AND p.lesson_id = l.lesson_id
 WHERE l.course_id = $2 ORDER BY l.position
 `
@@ -202,6 +203,7 @@ type MyLessonsRow struct {
 	ChapterTitle string
 	Title        string
 	Kind         string
+	ContentType  string
 	Done         bool
 }
 
@@ -219,6 +221,7 @@ func (q *Queries) MyLessons(ctx context.Context, arg MyLessonsParams) ([]MyLesso
 			&i.ChapterTitle,
 			&i.Title,
 			&i.Kind,
+			&i.ContentType,
 			&i.Done,
 		); err != nil {
 			return nil, err

@@ -1,5 +1,7 @@
 -- name: ListGroups :many
-SELECT g.id, g.name, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id)::int AS members
+SELECT g.id, g.name, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id)::int AS members,
+  ARRAY(SELECT u.name FROM group_members m JOIN users u ON u.id = m.user_id
+    WHERE m.group_id = g.id ORDER BY m.user_id LIMIT 3)::text[] AS first_members
 FROM groups g WHERE g.branch_id = @branch_id ORDER BY g.name;
 
 -- name: SearchGroups :many

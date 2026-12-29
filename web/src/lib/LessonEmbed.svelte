@@ -6,7 +6,7 @@
 
 <!-- YouTube refuses to play when the referring page is hidden completely. -->
 <iframe
-  class="aspect-video w-full rounded-md border border-stone-300"
+  class="aspect-video w-full rounded-xl border border-stone-300"
   src={url}
   {title}
   allow="fullscreen; picture-in-picture; encrypted-media"

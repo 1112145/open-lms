@@ -30,9 +30,9 @@
 
 <svelte:head><title>{t('sign_in')} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{t('sign_in')}</h1>
+<h1 class="page-title">{t('sign_in')}</h1>
 {#if page.url.searchParams.has('saved')}
-  <p class="mt-4 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">{t('password_saved')}</p>
+  <p class="mt-4 rounded-xl bg-brand-soft p-3 text-brand-dark" role="status">{t('password_saved')}</p>
 {/if}
 <Providers />
 <form class="mt-6 space-y-4" onsubmit={submit}>

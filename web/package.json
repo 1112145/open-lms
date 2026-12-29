@@ -9,6 +9,7 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.1",
     "@playwright/test": "^1.66.1",
     "@sveltejs/adapter-static": "^4.0.2",
     "@sveltejs/kit": "^3.7.0",

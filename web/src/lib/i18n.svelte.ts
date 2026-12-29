@@ -41,5 +41,9 @@ export function formatSize(bytes: number): string {
 }
 
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(current === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'medium' });
+  const date = new Date(iso);
+  // Vietnamese has no short names for months.
+  return current === 'vi'
+    ? date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    : date.toLocaleDateString('en-GB', { dateStyle: 'medium' });
 }

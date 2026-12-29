@@ -63,6 +63,8 @@ export function errorText(err: unknown): string {
 
 export type Person = { id: number; name: string; email: string };
 export type Group = { id: number; name: string; members: number };
+/** With the names of up to three people in the group. */
+export type GroupItem = Group & { first_members: string[] };
 export type GroupDetail = {
   id: number;
   name: string;
@@ -191,12 +193,14 @@ export type CourseItem = {
   owner_name: string;
   published: boolean;
   updated_at: string;
+  /** How many the draft has. */
+  lessons: number;
   /** How much work waits for a grade. */
   waiting: number;
 };
 export type CourseRef = { id: number; title: string };
 export type CoursePage = { courses: CourseItem[]; next: number | null };
-export type Chapter = { id: number; title: string; lessons: { id: number; title: string; kind: LessonKind }[] };
+export type Chapter = { id: number; title: string; lessons: { id: number; title: string; kind: LessonKind; content_type: string }[] };
 export type Course = {
   needs_review: boolean;
   translations: CourseRef[];
@@ -204,6 +208,7 @@ export type Course = {
   title: string;
   description: string;
   category: string;
+  owner_name: string;
   ordered: boolean;
   certificate_id: number | null;
   valid_months: number | null;
@@ -325,6 +330,8 @@ export type MyLesson = {
   chapter_title: string;
   title: string;
   kind: LessonKind;
+  /** The one of the file, if the lesson has a file. */
+  content_type: string;
   done: boolean;
   locked: boolean;
 };

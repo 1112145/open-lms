@@ -4,6 +4,7 @@
   import { api } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
   import { formatTime, t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
 
   const access = [
     ['users.read', 'read_users'], ['courses.read', 'read_courses'],
@@ -39,9 +40,9 @@
 </script>
 
 <svelte:head><title>{t('api_keys')} · {brand.name}</title></svelte:head>
-<section class="mt-6 max-w-2xl space-y-5">
-  <h2 class="text-lg font-semibold">{t('api_keys')}</h2>
-  <a class="link" href="/api/openapi.yaml" download>OpenAPI</a>
+<section class="panel mt-6 max-w-3xl space-y-5">
+  <h2 class="text-lg font-bold">{t('api_keys')}</h2>
+  <p><a class="link inline-flex items-center gap-2" href="/api/openapi.yaml" download><Icon name="download" />OpenAPI</a></p>
   <form class="space-y-4" onsubmit={create}>
     <label class="block">{t('name')}<input class="field" required maxlength="200" bind:value={name} /></label>
     {#each access as [scope, label] (scope)}
@@ -50,7 +51,7 @@
     <button class="button" disabled={!scopes.length || action.busy}>{t('create')}</button>
   </form>
   {#if issued}
-    <div class="rounded-lg bg-brand-soft p-4" role="status">
+    <div class="rounded-xl bg-brand-soft p-4" role="status">
       <p>{t('key_once')}</p>
       <code class="my-3 block select-all wrap-anywhere">{issued}</code>
       <button class="link" onclick={() => (issued = '')}>{t('close')}</button>

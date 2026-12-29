@@ -32,7 +32,7 @@
 {const title = $derived(t(waiting ? 'waiting_approval' : 'choose_password'))}
 <svelte:head><title>{title} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{title}</h1>
+<h1 class="page-title">{title}</h1>
 {#if waiting}
   <p class="mt-4" role="status">{t('sign_up_waiting')}</p>
 {:else}

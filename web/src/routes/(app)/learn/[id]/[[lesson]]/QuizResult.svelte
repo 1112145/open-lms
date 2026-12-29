@@ -14,15 +14,15 @@
 
 <p
   role="status"
-  class="rounded-md p-4 text-lg font-semibold {attempt.passed ? 'bg-brand-soft text-brand-dark' : 'bg-amber-100 text-amber-950'}"
+  class="rounded-xl p-4 text-lg font-bold {attempt.passed ? 'bg-brand-soft text-brand-dark' : 'bg-amber-200 text-amber-900'}"
 >
   {t(attempt.passed ? 'quiz_passed' : 'quiz_failed', { score: attempt.score ?? 0 })}
 </p>
 {#if attempt.review}
   <ol class="mt-4 space-y-3">
     {#each attempt.review as { points }, i (i)}
-      <li class="rounded-lg border border-stone-300 bg-white px-4 py-3">
-        <p class="font-medium whitespace-pre-wrap">{i + 1}. {attempt.questions[i]!.prompt.replaceAll(blank, '…')}</p>
+      <li class="box px-5 py-3.5">
+        <p class="font-semibold whitespace-pre-wrap">{i + 1}. {attempt.questions[i]!.prompt.replaceAll(blank, '…')}</p>
         <p class="mt-1 text-sm {points === 100 ? 'text-stone-700' : 'text-red-700'}">
           {points === 100 ? t('quiz_correct') : points === 0 ? t('quiz_wrong') : t('quiz_partly', { points })}
         </p>

@@ -16,11 +16,13 @@
   }
 </script>
 
-<section class="mt-8 max-w-lg space-y-2 border-t border-stone-300 pt-5">
-  <h2 class="text-lg font-semibold">{t('leaderboard')}</h2>
-  <label class="flex items-start gap-2">
-    <input type="checkbox" class="mt-1 size-4 shrink-0 accent-brand" disabled={action.busy || enabled === undefined} checked={enabled ?? false} onchange={(e) => { e.currentTarget.checked = !!enabled; change(); }} />
-    {t('rankings_hint')}
+<section class="panel">
+  <label class="flex items-center justify-between gap-6">
+    <span>
+      <span class="block text-lg font-bold">{t('leaderboard')}</span>
+      <span class="mt-1 block text-stone-600">{t('rankings_hint')}</span>
+    </span>
+    <input type="checkbox" class="switch" disabled={action.busy || enabled === undefined} checked={enabled ?? false} onchange={(e) => { e.currentTarget.checked = !!enabled; change(); }} />
   </label>
-  {#if action.error}<p class="text-red-700" role="alert">{action.error}</p>{/if}
+  {#if action.error}<p class="mt-3 text-red-700" role="alert">{action.error}</p>{/if}
 </section>

@@ -75,7 +75,7 @@
   {#key streaming}
     <!-- svelte-ignore a11y_media_has_caption (authors can add subtitles) -->
     <video
-      class="max-h-[70dvh] w-full rounded-md bg-black"
+      class="max-h-[70dvh] w-full rounded-xl bg-black"
       controls
       playsinline
       preload="metadata"

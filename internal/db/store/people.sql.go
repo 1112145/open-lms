@@ -309,14 +309,17 @@ func (q *Queries) ListGroupMembers(ctx context.Context, arg ListGroupMembersPara
 }
 
 const listGroups = `-- name: ListGroups :many
-SELECT g.id, g.name, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id)::int AS members
+SELECT g.id, g.name, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id)::int AS members,
+  ARRAY(SELECT u.name FROM group_members m JOIN users u ON u.id = m.user_id
+    WHERE m.group_id = g.id ORDER BY m.user_id LIMIT 3)::text[] AS first_members
 FROM groups g WHERE g.branch_id = $1 ORDER BY g.name
 `
 
 type ListGroupsRow struct {
-	ID      int64
-	Name    string
-	Members int32
+	ID           int64
+	Name         string
+	Members      int32
+	FirstMembers []string
 }
 
 func (q *Queries) ListGroups(ctx context.Context, branchID int64) ([]ListGroupsRow, error) {
@@ -328,7 +331,12 @@ func (q *Queries) ListGroups(ctx context.Context, branchID int64) ([]ListGroupsR
 	var items []ListGroupsRow
 	for rows.Next() {
 		var i ListGroupsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Members); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Members,
+			&i.FirstMembers,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

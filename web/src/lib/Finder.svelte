@@ -44,7 +44,7 @@
     <input class="field" type="search" autocomplete="off" placeholder={hint} bind:value={query} oninput={type} />
   </label>
   {#if found}
-    <ul class="mt-1 max-h-48 overflow-y-auto rounded-md border border-stone-300 bg-white">
+    <ul class="mt-1 max-h-48 overflow-y-auto rounded-xl border border-stone-300 bg-white">
       {#each found as c (c.type + c.id)}
         <li>
           <button type="button" class="block w-full px-3 py-2 text-left hover:bg-stone-100" onclick={() => choose(c)}>

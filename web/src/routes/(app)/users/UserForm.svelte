@@ -94,9 +94,9 @@
       </label>
     {/if}
     {#if user && !user.disabled}
-      <div class="rounded-md bg-stone-100 p-3 text-sm">
+      <div class="rounded-xl bg-stone-100 p-3 text-sm">
         {#if password}
-          <label class="block font-medium">{t('password_link')}
+          <label class="block font-semibold">{t('password_link')}
             <input class="field font-normal" readonly bind:this={linkField} value={password.link} onfocus={(e) => e.currentTarget.select()} />
           </label>
           <p class="mt-1 text-stone-600">{t('password_link_valid', { time: formatTime(password.expires_at) })}</p>

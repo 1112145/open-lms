@@ -3,6 +3,7 @@
   import { beforeNavigate } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api, upload, type Lesson } from '#lib/api.ts';
+  import Back from '#lib/Back.svelte';
   import Editor from '#lib/Editor.svelte';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
@@ -77,17 +78,17 @@
 
 <svelte:head><title>{form.title} · {brand.name}</title></svelte:head>
 
-<p><a class="link" href="/courses/{data.courseId}">← {t('back_to_course')}</a></p>
+<Back href="/courses/{data.courseId}" label={t('back_to_course')} />
 <!-- The fields refer to this form by id, because the quiz editor contains a form of its own. -->
 <form id="lesson" onsubmit={submit}></form>
-<div class="mt-4 max-w-3xl space-y-5">
+<div class="panel max-w-4xl space-y-6">
   <label class="block">{t('lesson_title')}
-    <input class="field text-lg font-semibold" form="lesson" maxlength="200" required bind:value={form.title} />
+    <input class="field text-lg font-bold" form="lesson" maxlength="200" required bind:value={form.title} />
   </label>
 
   {#if form.kind === 'file' || form.kind === 'scorm'}
     <div>
-      <label class="button-plain inline-block cursor-pointer has-focus-visible:outline-2">
+      <label class="button-plain cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber-400">
         {t(form.file ? 'replace_file' : form.kind === 'scorm' ? 'scorm_upload' : 'choose_file')}
         <input class="sr-only" type="file" accept={form.kind === 'scorm' ? '.zip' : undefined} disabled={recording || action.busy} onchange={choose} />
       </label>
@@ -123,7 +124,7 @@
   {#if form.survey}<SurveyEditor bind:survey={form.survey} />{/if}
 
   <div>
-    <p>{text}</p>
+    <p class="font-semibold">{text}</p>
     <Editor bind:html={form.body} label={text} />
   </div>
   {#if form.assignment}<AssignmentEditor bind:assignment={form.assignment} />{/if}

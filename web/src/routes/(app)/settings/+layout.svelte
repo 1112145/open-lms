@@ -19,6 +19,6 @@
   );
 </script>
 
-<h1 class="text-2xl font-semibold">{t('settings')}</h1>
-<Tabs label={t('settings')} {tabs} />
+<h1 class="page-title">{t('settings')}</h1>
+<div class="mt-6"><Tabs label={t('settings')} {tabs} /></div>
 {@render children()}

@@ -7,7 +7,7 @@
 </script>
 
 <fieldset class="space-y-2">
-  <legend class="mb-2">{t('assignment_hand_in')}</legend>
+  <legend class="mb-2 font-semibold">{t('assignment_hand_in')}</legend>
   <label class="flex items-center gap-2">
     <input
       type="checkbox"

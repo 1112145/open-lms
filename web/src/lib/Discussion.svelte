@@ -49,9 +49,9 @@
   }
 </script>
 
-<div class="max-w-2xl space-y-4">
+<div class="max-w-3xl space-y-4">
   {#if list}
-    <p class="text-sm font-medium text-stone-700">
+    <p class="text-sm font-semibold text-stone-700">
       {list.reviews ? '★ ' + list.stars.toFixed(1) + ' / 5 · ' + t('review_count', { count: list.reviews }) : t('no_reviews')}
     </p>
     <form bind:this={form} onsubmit={submit} class="space-y-3">
@@ -68,7 +68,7 @@
             <button type="button" class="link" onclick={() => { privateTo = { id: list!.me, name: t('instructor') }; rating = 0; }}>{t('message_teacher')}</button>
           {/if}
           {#if list.can_rate}
-            <select class="rounded border border-stone-300 p-2" bind:value={rating} aria-label={t('survey_rating')}>
+            <select class="field mt-0 w-auto" bind:value={rating} aria-label={t('survey_rating')}>
               <option value={0}>{t('no_rating')}</option>
               {#each [1, 2, 3, 4, 5] as stars (stars)}<option value={stars}>{'★'.repeat(stars)}</option>{/each}
             </select>

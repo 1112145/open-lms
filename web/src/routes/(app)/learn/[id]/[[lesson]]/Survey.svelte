@@ -34,13 +34,13 @@
 </script>
 
 {#if done}
-  <p class="rounded-md bg-brand-soft p-4 text-brand-dark" role="status">{t('survey_thanks')}</p>
+  <p class="rounded-xl bg-brand-soft p-4 text-brand-dark" role="status">{t('survey_thanks')}</p>
 {:else}
   <form class="space-y-6" onsubmit={submit}>
     <p class="text-stone-700">{t(survey.anonymous ? 'survey_anonymous' : 'survey_named')}</p>
     {#each survey.questions as q (q.id)}
-      <fieldset class="rounded-lg border border-stone-300 bg-white p-4">
-        <legend class="float-left mb-3 w-full font-medium">
+      <fieldset class="box p-4">
+        <legend class="float-left mb-3 w-full font-semibold">
           {q.prompt}{#if !q.required}{' '}<span class="font-normal text-stone-600">({t('survey_optional')})</span>{/if}
         </legend>
         <div class="clear-both">
@@ -48,7 +48,7 @@
             <div class="max-w-sm">
               <div class="flex gap-2">
                 {#each ['1', '2', '3', '4', '5'] as value (value)}
-                  <label class="relative flex h-11 grow items-center justify-center rounded-md border border-stone-400 font-medium has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand">
+                  <label class="relative flex h-11 grow items-center justify-center rounded-xl border border-stone-400 font-semibold has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand">
                     <input
                       class="sr-only"
                       type="radio"
@@ -75,7 +75,7 @@
           {:else}
             <div class="space-y-2">
               {#each q.options as option, i (option)}
-                <label class="flex items-start gap-3 rounded-md border border-stone-300 px-3 py-2 has-checked:border-brand has-checked:bg-brand-soft">
+                <label class="flex items-start gap-3 rounded-xl border border-stone-300 px-3 py-2 has-checked:border-brand has-checked:bg-brand-soft">
                   {#if q.type === 'single'}
                     <input
                       type="radio"

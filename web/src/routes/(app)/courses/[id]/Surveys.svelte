@@ -23,7 +23,7 @@
 {#each surveys as s (s.lesson_id)}
   <section class="mb-10">
     <div class="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-      <h2 class="text-lg font-semibold">{s.title}</h2>
+      <h2 class="text-lg font-bold">{s.title}</h2>
       <span class="text-stone-600">{t('survey_responses', { count: s.responses })}</span>
       {#if s.responses}
         <span class="flex gap-5 sm:ml-auto">
@@ -35,8 +35,8 @@
     {#if s.responses}
       <ol class="mt-4 space-y-4">
         {#each s.questions as q (q.id)}
-          <li class="rounded-lg border border-stone-300 bg-white px-5 py-4">
-            <h3 class="font-medium">{q.prompt}</h3>
+          <li class="card px-5 py-4">
+            <h3 class="font-semibold">{q.prompt}</h3>
             <p class="text-sm text-stone-600">{t(`survey_${q.type}`)} · {t('survey_responses', { count: q.answered })}</p>
             {#if q.average !== null}
               <p class="mt-2"><span class="text-2xl font-semibold">{average(q.average)}</span> <span class="text-stone-600">/ 5</span></p>

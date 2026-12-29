@@ -26,9 +26,10 @@ func parse[T any](t testing.TB, w *httptest.ResponseRecorder) T {
 type created struct{ ID int64 }
 
 type courseView struct {
-	Changed  bool
-	Category string
-	Chapters []chapterItem
+	Changed   bool
+	Category  string
+	OwnerName string `json:"owner_name"`
+	Chapters  []chapterItem
 }
 
 type myCourseView struct {
@@ -74,8 +75,11 @@ func TestLearnACourse(t *testing.T) {
 	teacher.want(409, "course_not_published", "POST", path+"/learners", `{"user_ids":[`+str(an.ID)+`],"group_ids":[]}`)
 	teacher.want(204, "", "PUT", path, `{"title":"Safety","description":"D","category":"Compliance","ordered":true}`)
 	teacher.want(200, "", "PUT", path+"/lessons/"+str(lessons[0]), `{"title":"Intro","body":"<p>Hi</p><script>x()</script>","url":"","file_id":null,"must_play":false}`)
-	if v := parse[courseView](t, teacher.want(200, "", "POST", path+"/publish", "")); v.Changed || v.Category != "Compliance" {
+	if v := parse[courseView](t, teacher.want(200, "", "POST", path+"/publish", "")); v.Changed || v.Category != "Compliance" || v.OwnerName != "Test" {
 		t.Errorf("after publishing: %+v", v)
+	}
+	if got := parse[struct{ Courses []courseItem }](t, teacher.want(200, "", "GET", "/api/courses", "")).Courses; len(got) != 1 || got[0].Lessons != 2 {
+		t.Errorf("the list has %+v", got)
 	}
 	learner.want(404, "not_found", "GET", my, "")
 	teacher.assign(path, str(an.ID), "")
@@ -249,6 +253,14 @@ func TestGroups(t *testing.T) {
 	g := parse[created](t, c.want(201, "", "POST", "/api/groups", `{"name":"Kho"}`)).ID
 	c.want(409, "name_taken", "POST", "/api/groups", `{"name":"Kho"}`)
 	path := "/api/groups/" + str(g)
+	list := func(members, names int) {
+		t.Helper()
+		got := parse[struct{ Groups []groupItem }](t, c.want(200, "", "GET", "/api/groups", "")).Groups
+		if len(got) != 1 || got[0].Members != int32(members) || got[0].FirstMembers == nil || len(got[0].FirstMembers) != names {
+			t.Errorf("the list has %+v", got)
+		}
+	}
+	list(0, 0)
 	c.want(400, "invalid_input", "POST", path+"/members", `{"user_ids":[9999]}`)
 	c.want(204, "", "POST", path+"/members", `{"user_ids":[`+str(an.ID)+`]}`)
 
@@ -258,7 +270,12 @@ func TestGroups(t *testing.T) {
 	c.want(204, "", "POST", course+"/learners", `{"user_ids":[],"group_ids":[`+str(g)+`],"due_at":"2099-01-01T00:00:00Z"}`)
 	c.want(204, "", "POST", path+"/members", `{"user_ids":[`+str(binh.ID)+`]}`)
 	learners := func() string { return c.want(200, "", "GET", course+"/learners", "").Body.String() }
-	if b := learners(); !strings.Contains(b, "an@") || !strings.Contains(b, "binh@") || strings.Count(b, "2099-01-01") != 2 {
+	list(2, 2)
+	for _, email := range []string{"chi@example.com", "dung@example.com"} {
+		c.want(204, "", "POST", path+"/members", `{"user_ids":[`+str(a.addUser(email, auth.Learner).ID)+`]}`)
+	}
+	list(4, 3)
+	if b := learners(); !strings.Contains(b, "an@") || !strings.Contains(b, "binh@") || strings.Count(b, "2099-01-01") != 4 {
 		t.Errorf("group members did not get the course: %s", b)
 	}
 	c.want(204, "", "DELETE", path+"/members/"+str(binh.ID), "")

@@ -24,18 +24,18 @@
   <CreateDialog title={t('new_path')} label={t('path_name')} {create} onclose={() => (creating = false)} />
 {/if}
 
-<ul class="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+<ul class="card mt-6 divide-y divide-stone-200">
   {#each data.paths as path (path.id)}
-    <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+    <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 md:px-6">
       <div class="min-w-0 grow">
-        <a class="link" href="/paths/{path.id}">{path.name}</a>
-        <p class="text-sm text-stone-600">{path.owner_name}</p>
+        <a class="font-semibold underline-offset-2 hover:underline" href="/paths/{path.id}">{path.name}</a>
+        <p class="text-sm text-stone-600 first-letter:uppercase">{t('course_by', { name: path.owner_name })}</p>
       </div>
       <span class="text-sm text-stone-600">{t('courses_count', { count: path.courses })}</span>
     </li>
   {:else}
     <li class="px-4 py-10 text-center">
-      <p class="font-medium">{t('no_paths')}</p>
+      <p class="font-semibold">{t('no_paths')}</p>
       <p class="mt-1 text-stone-600">{t('no_paths_hint')}</p>
     </li>
   {/each}

@@ -83,6 +83,8 @@ type courseItem struct {
 	OwnerName string    `json:"owner_name"`
 	Published bool      `json:"published"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Lessons is how many the draft has.
+	Lessons int32 `json:"lessons"`
 	// Waiting is how much work there is to grade.
 	Waiting int32 `json:"waiting"`
 }
@@ -126,7 +128,7 @@ func (s *server) listCourses(w http.ResponseWriter, r *http.Request, u store.Use
 		return err
 	}
 	for _, c := range rows {
-		out.Courses = append(out.Courses, courseItem{c.ID, c.Title, c.Category, c.OwnerName, c.PublishedAt != nil, c.UpdatedAt, waiting[c.ID]})
+		out.Courses = append(out.Courses, courseItem{c.ID, c.Title, c.Category, c.OwnerName, c.PublishedAt != nil, c.UpdatedAt, c.Lessons, waiting[c.ID]})
 	}
 	return reply(w, http.StatusOK, out)
 }
@@ -157,6 +159,8 @@ type lessonItem struct {
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
 	Kind  string `json:"kind"`
+	// ContentType is the one of the file, if the lesson has a file.
+	ContentType string `json:"content_type"`
 }
 
 type courseRef struct {
@@ -195,6 +199,10 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 	if err != nil {
 		return err
 	}
+	owner, err := s.q.UserNames(r.Context(), []int64{c.OwnerID})
+	if err != nil {
+		return err
+	}
 	linked, err := s.q.Translations(r.Context(), store.TranslationsParams{CourseID: c.ID, BranchID: u.BranchID, Viewer: u.ID, AllCourses: auth.Can(u, auth.EditAnyCourses)})
 	if err != nil {
 		return err
@@ -206,6 +214,7 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		Title        string      `json:"title"`
 		Description  string      `json:"description"`
 		Category     string      `json:"category"`
+		OwnerName    string      `json:"owner_name"`
 		Ordered      bool        `json:"ordered"`
 		// CertificateID is the template of the certificate, which is valid for ValidMonths or
 		// does not expire. The course is assigned again ReassignDays before that, or never.
@@ -222,7 +231,7 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		// Waiting is how much work there is to grade.
 		Waiting  int32         `json:"waiting"`
 		Chapters []chapterItem `json:"chapters"`
-	}{review, []courseRef{}, c.ID, c.Title, c.Description, "", c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, []courseRef{}, c.DueDays,
+	}{review, []courseRef{}, c.ID, c.Title, c.Description, "", strings.Join(owner, ""), c.Ordered, c.CertificateID, c.ValidMonths, c.ReassignDays, []courseRef{}, c.DueDays,
 		c.PublishedAt, c.PublishedAt == nil || c.UpdatedAt.After(*c.PublishedAt), waiting[c.ID], []chapterItem{}}
 	for _, row := range linked {
 		out.Translations = append(out.Translations, courseRef{row.ID, row.Title})
@@ -245,7 +254,7 @@ func (s *server) replyCourse(w http.ResponseWriter, r *http.Request, c store.Cou
 		item := chapterItem{ch.ID, ch.Title, []lessonItem{}}
 		for _, l := range lessons {
 			if l.ChapterID == ch.ID {
-				item.Lessons = append(item.Lessons, lessonItem{l.ID, l.Title, l.Kind})
+				item.Lessons = append(item.Lessons, lessonItem{l.ID, l.Title, l.Kind, l.ContentType})
 			}
 		}
 		out.Chapters = append(out.Chapters, item)

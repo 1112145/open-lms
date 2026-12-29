@@ -46,7 +46,7 @@
     </label>
   {/if}
   <iframe
-    class="h-[70dvh] w-full rounded-md border border-stone-300 bg-white"
+    class="h-[70dvh] w-full rounded-xl border border-stone-300 bg-white"
     bind:this={frame} src={launch.url} {title} sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
     allow="fullscreen; unload" referrerpolicy="no-referrer"
   ></iframe>

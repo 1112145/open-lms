@@ -21,28 +21,28 @@
   <p role="alert" class="mt-5 text-red-700">{action.error}</p>
 {:else if data}
   {const total = $derived(data.assigned)}
-  <section class="mt-6 max-w-4xl space-y-6">
-    <h2 class="text-lg font-semibold">{t('report_assigned')} · {number(total)}</h2>
-    <div class="grid gap-5 sm:grid-cols-3">
+  <section class="mt-6 max-w-5xl space-y-6">
+    <h2 class="text-lg font-bold">{t('report_assigned')} · {number(total)}</h2>
+    <div class="grid gap-4 sm:grid-cols-3">
       {#each [
         [t('report_progress_completed'), data.completed, 'bg-brand'],
-        [t('on_schedule'), total - data.completed - data.overdue, 'bg-sky-600'],
-        [t('report_overdue'), data.overdue, 'bg-amber-600']
+        [t('on_schedule'), total - data.completed - data.overdue, 'bg-pine-300'],
+        [t('report_overdue'), data.overdue, 'bg-amber-400']
       ] as [label, value, color] (label)}
         {const fraction = $derived(total ? Number(value) / total : 0)}
-        <div>
+        <div class="card p-5">
           <p class="text-sm text-stone-700">{label}</p>
-          <p class="my-2 text-2xl font-semibold tabular-nums">{number(Number(value))}
+          <p class="my-2 text-[1.75rem] leading-tight font-bold tabular-nums">{number(Number(value))}
             <span class="text-sm font-normal text-stone-600">{fraction.toLocaleString(i18n.locale, { style: 'percent', maximumFractionDigits: 1 })}</span>
           </p>
-          <div class="h-2 overflow-hidden rounded bg-stone-200"><div class="h-full {color}" style:width={fraction * 100 + '%'}></div></div>
+          <div class="h-2.5 overflow-hidden rounded-full bg-stone-200"><div class="h-full rounded-full {color}" style:width={fraction * 100 + '%'}></div></div>
         </div>
       {/each}
     </div>
-    <div class="rounded-lg border border-stone-300 bg-white p-4 sm:p-6">
+    <div class="card p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="font-semibold">{t('last_fortnight')}</h2>
-        <select class="rounded-md border border-stone-300 p-2" bind:value={metric} aria-label={t('activity')}>
+        <h2 class="text-lg font-bold">{t('last_fortnight')}</h2>
+        <select class="field mt-0 w-auto" bind:value={metric} aria-label={t('activity')}>
           <option value="logins">{t('sign_ins')}</option>
           <option value="completions">{t('report_progress_completed')}</option>
         </select>
@@ -51,7 +51,7 @@
         {#each data.days as d (d.day)}
           <li class="flex flex-col items-center text-xs tabular-nums" aria-label={date(d.day) + ' · ' + number(d[metric])}>
             <div class="flex h-36 w-full flex-col items-center justify-end gap-1 border-b border-stone-300">
-              <span class="font-medium">{number(d[metric])}</span>
+              <span class="font-semibold">{number(d[metric])}</span>
               <div class="w-3/4 max-w-9 rounded-t bg-brand" style:height={d[metric] / peak * 80 + '%'}></div>
             </div>
             <span class="mt-1 text-center text-stone-600">{date(d.day)}</span>

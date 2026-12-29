@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import type { MessageKey } from '#lib/messages.ts';
   import Tabs from '#lib/Tabs.svelte';
   import type { PageProps } from './$types';
@@ -28,8 +29,18 @@
 
 <svelte:head><title>{t('reports')} · {brand.name}</title></svelte:head>
 
-<h1 class="text-2xl font-semibold">{t('reports')}</h1>
-<Tabs label={t('reports')} tabs={tabs.map(([name, label]) => ({ href: `?tab=${name}`, label: t(label), current: tab === name }))} />
+<div class="flex flex-wrap items-center gap-3">
+  <h1 class="page-title mr-auto">{t('reports')}</h1>
+  {#if !['saved', 'analytics', 'activity'].includes(tab)}
+    <div class="flex flex-wrap gap-3">
+      <a class="button-plain" href="/api/reports/export?format=csv" download>{t('export_csv')}</a>
+      <a class="button" href="/api/reports/export?format=xlsx" download><Icon name="download" />{t('export_excel')}</a>
+    </div>
+  {/if}
+</div>
+<div class="mt-6">
+  <Tabs label={t('reports')} tabs={tabs.map(([name, label]) => ({ href: `?tab=${name}`, label: t(label), current: tab === name }))} />
+</div>
 
 {#if tab === 'analytics'}
   <Analytics />

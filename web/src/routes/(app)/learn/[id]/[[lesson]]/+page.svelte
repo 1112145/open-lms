@@ -2,8 +2,10 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type Meeting } from '#lib/api.ts';
+  import Back from '#lib/Back.svelte';
   import CertificateLink from '#lib/CertificateLink.svelte';
   import { formatDate, formatTime, t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import LessonEmbed from '#lib/LessonEmbed.svelte';
   import Tutor from '#lib/Tutor.svelte';
   import { brand } from '#lib/brand.svelte.ts';
@@ -57,6 +59,14 @@
 
 <svelte:head><title>{lesson.title} · {course.title}</title></svelte:head>
 
+{#snippet mark(done: boolean)}
+  <span
+    aria-hidden="true"
+    class="mt-px flex size-5 shrink-0 items-center justify-center rounded-full {done ? 'bg-amber-400 text-pine-900' : 'border-2 border-stone-400'}"
+    >{#if done}<Icon name="check" size="size-3" weight={3} />{/if}</span
+  >
+{/snippet}
+
 {#snippet lessonList()}
   <ol class="space-y-0.5">
     {#each course.lessons as l, i (l.id)}
@@ -65,16 +75,16 @@
       {/if}
       <li>
         {#if l.locked}
-          <span class="flex gap-2 px-3 py-2 text-stone-500">
-            <span aria-hidden="true">○</span>{l.title}<span class="sr-only">({t('lesson_locked')})</span>
+          <span class="flex items-start gap-2.5 px-3 py-2 text-stone-600">
+            {@render mark(false)}{l.title}<span class="sr-only">({t('lesson_locked')})</span>
           </span>
         {:else}
           <a
             href="/learn/{course.id}/{l.id}"
             aria-current={l.id === lesson.id ? 'page' : undefined}
-            class="flex gap-2 rounded-md px-3 py-2 {l.id === lesson.id ? 'bg-brand-soft font-medium' : 'hover:bg-stone-200'}"
+            class="flex items-start gap-2.5 rounded-xl px-3 py-2 {l.id === lesson.id ? 'bg-amber-50 font-semibold' : 'hover:bg-stone-100'}"
           >
-            <span aria-hidden="true" class="text-brand-dark">{l.done ? '✓' : '○'}</span>{l.title}
+            {@render mark(l.done)}{l.title}
             {#if l.done}<span class="sr-only">({t('lesson_done')})</span>{/if}
           </a>
         {/if}
@@ -83,9 +93,11 @@
   </ol>
 {/snippet}
 
-<div class="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-  <aside>
-    <p class="text-lg font-semibold">{course.title}</p>
+<!-- On larger screens the sidebar has this link. -->
+<div class="md:hidden"><Back href="/" label={t('my_learning')} /></div>
+<div class="grid items-start gap-6 xl:grid-cols-[19rem_minmax(0,1fr)]">
+  <aside class="card p-5">
+    <p class="text-lg font-bold">{course.title}</p>
     {#if !course.completed_at && (course.handed_in || course.due_at)}
       <p class="mb-2 text-sm text-stone-600">
         {course.handed_in ? t('handed_in') : t('due', { date: formatDate(course.due_at!) })}
@@ -100,35 +112,35 @@
     </div>
     {#if sessions.length}
       <details class="mt-4" open>
-        <summary class="cursor-pointer font-medium">{t('live_sessions')}</summary>
+        <summary class="cursor-pointer font-semibold">{t('live_sessions')}</summary>
         {#each sessions as m (m.id)}
           <div class="mt-2 text-sm">
             <a class="link" href={m.join_url} target="_blank" rel="noreferrer">{m.title}</a>
             <p>{formatTime(m.starts_at)} · {m.minutes} min</p>
-            {#if m.attended}<p class="text-brand-dark">✓ {t('attendance_present')}</p>{/if}
+            {#if m.attended}<p class="flex items-center gap-1 font-semibold text-brand-dark"><Icon name="check" size="size-3.5" weight={2.6} />{t('attendance_present')}</p>{/if}
           </div>
         {/each}
       </details>
     {/if}
-    <nav class="hidden md:block" aria-label={t('lessons')}>{@render lessonList()}</nav>
-    <details class="mt-3 rounded-md border border-stone-300 bg-white md:hidden">
-      <summary class="px-3 py-2 font-medium">{t('lessons')}</summary>
-      <div class="pb-2">{@render lessonList()}</div>
+    <nav class="-mx-2 hidden xl:block" aria-label={t('lessons')}>{@render lessonList()}</nav>
+    <details class="mt-3 border-t border-stone-200 pt-3 xl:hidden">
+      <summary class="cursor-pointer font-semibold">{t('lessons')}</summary>
+      <div class="-mx-2">{@render lessonList()}</div>
     </details>
   </aside>
 
-  <article class="min-w-0">
+  <article class="card min-w-0 px-5 py-6 md:p-8">
     {#if course.completed_at}
-      <p class="mb-6 rounded-md bg-brand-soft p-3 text-brand-dark" role="status">
+      <p class="mb-6 rounded-xl bg-brand-soft p-3 text-brand-dark" role="status">
         {t('course_done')}
         {#if course.certificate}<CertificateLink code={course.certificate} of={course.title} />{/if}
       </p>
     {:else if course.renew_before}
-      <p class="mb-6 rounded-md bg-brand-soft p-3 text-brand-dark">
+      <p class="mb-6 rounded-xl bg-brand-soft p-3 text-brand-dark">
         {t(new Date(course.renew_before) < new Date() ? 'renew_expired' : 'renew_soon', { date: formatDate(course.renew_before) })}
       </p>
     {/if}
-    <h1 class="text-2xl font-semibold">{lesson.title}</h1>
+    <h1 class="page-title">{lesson.title}</h1>
     <!-- The server has removed everything unsafe from this text. -->
     {#if lesson.body}<div id="lesson-text" class="prose mt-5 max-w-prose">{@html lesson.body}</div>{/if}
     {#key lesson.id}
@@ -149,7 +161,7 @@
       </div>
     {/key}
     <!-- Surveys and assignments have their own buttons. -->
-    <div class="mt-8 border-t border-stone-300 pt-5" hidden={(!!lesson.survey || !!lesson.assignment || lesson.kind === 'scorm' || lesson.kind === 'cmi5') && !settled}>
+    <div class="mt-8 border-t border-stone-200 pt-5" hidden={(!!lesson.survey || !!lesson.assignment || lesson.kind === 'scorm' || lesson.kind === 'cmi5') && !settled}>
       {#if blocked}<p id="blocked" class="mb-3 text-stone-700">{t('play_first')}</p>{/if}
       {#if action.error}<p class="mb-3 text-red-700" role="alert">{action.error}</p>{/if}
       {#if !settled && lesson.quiz}
@@ -164,14 +176,14 @@
       {:else if next && !next.locked}
         <a class="button" href="/learn/{course.id}/{next.id}">{t('next_lesson')}</a>
       {:else}
-        <a class="button-plain inline-block" href="/">{t('my_courses')}</a>
+        <a class="button-plain" href="/">{t('my_courses')}</a>
       {/if}
     </div>
     {#if brand.ai && lesson.body}
       {#key lesson.id}<Tutor {path} course={course.id} />{/key}
     {/if}
-    <details bind:open={talking} class="mt-6 border-t border-stone-300 pt-4">
-      <summary class="mb-4 cursor-pointer font-medium">{t('discussion')}</summary>
+    <details bind:open={talking} class="mt-6 border-t border-stone-200 pt-4">
+      <summary class="mb-4 cursor-pointer font-semibold">{t('discussion')}</summary>
       {#if talking}{#key course.id + '-' + !!course.completed_at}<Discussion id={course.id} />{/key}{/if}
     </details>
   </article>

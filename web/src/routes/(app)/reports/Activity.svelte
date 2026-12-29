@@ -67,10 +67,10 @@
 
 {#if action.error}<p class="mt-4 text-red-700" role="alert">{action.error}</p>{/if}
 {#if list}
-  <ul class="mt-5 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+  <ul class="card mt-5 divide-y divide-stone-200">
     {#each list.events as e (e.id)}
-      <li class="flex flex-wrap gap-x-6 gap-y-1 px-4 py-3">
-        <span class="min-w-0 grow basis-72"><span class="font-medium">{e.actor_name || t('automatic')}</span> {describe(e)}</span>
+      <li class="flex flex-wrap gap-x-6 gap-y-1 px-5 py-3.5">
+        <span class="min-w-0 grow basis-72"><span class="font-semibold">{e.actor_name || t('automatic')}</span> {describe(e)}</span>
         <time class="text-sm text-stone-600" datetime={e.created_at}>{formatTime(e.created_at)}</time>
       </li>
     {/each}

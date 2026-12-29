@@ -258,6 +258,12 @@ func TestDocuments(t *testing.T) {
 			t.Errorf("the lesson has %+v", got)
 		}
 	}
+	// Lists show an icon for its type.
+	draft := parse[courseView](t, teacher.want(200, "", "GET", f.path, "")).Chapters[0].Lessons
+	open := parse[myCourseView](t, f.an.want(200, "", "GET", f.my[:strings.Index(f.my, "/lessons/")], "")).Lessons
+	if a, b := draft[len(draft)-1].ContentType, open[len(open)-1].ContentType; a != doc.ContentType || b != doc.ContentType || draft[0].ContentType != "" {
+		t.Errorf("the lists have %q and %q", a, b)
+	}
 
 	// What learners upload waits until they hand it in, and stays private.
 	report := f.an.uploadTo(f.my+"/files", "Báo cáo.odt", "", []byte("x"))

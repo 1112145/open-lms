@@ -4,6 +4,7 @@
   import { brand } from '#lib/brand.svelte.ts';
   import CreateDialog from '#lib/CreateDialog.svelte';
   import { t } from '#lib/i18n.svelte.ts';
+  import Icon from '#lib/Icon.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -20,16 +21,16 @@
 
 <div class="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
   <p class="max-w-prose text-stone-600">{t('templates_hint')}</p>
-  <button class="button" onclick={() => (creating = true)}>{t('new_template')}</button>
+  <button class="button" onclick={() => (creating = true)}><Icon name="plus" weight={2.2} />{t('new_template')}</button>
 </div>
 
 {#if creating}
   <CreateDialog title={t('new_template')} label={t('template_name')} {create} onclose={() => (creating = false)} />
 {/if}
 
-<ul class="mt-6 divide-y divide-stone-200 rounded-lg border border-stone-300 bg-white">
+<ul class="card mt-6 divide-y divide-stone-200">
   {#each data.templates as template (template.id)}
-    <li class="px-4 py-3"><a class="link" href="/settings/certificates/{template.id}">{template.name}</a></li>
+    <li class="px-5 py-3.5"><a class="link" href="/settings/certificates/{template.id}">{template.name}</a></li>
   {:else}
     <li class="px-4 py-10 text-center text-stone-600">{t('no_templates')}</li>
   {/each}
