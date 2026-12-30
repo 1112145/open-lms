@@ -24,6 +24,7 @@ Open **User guide** on the sign-in page or in the account menu to read the guide
 - Your own reports on progress and certificates, to download or to send by email every day, week or month
 - Separate branches with their own users, courses, name, color, logo and domain, in English and Vietnamese
 - SCORM 1.2 and 2004 on a separate host, plus screen recording in supported browsers
+- Encrypted videos from [Open VOD](https://github.com/1112145/open-vod), embedded with a token for each learner. See the [operations guide](docs/operations.md#videos-in-open-vod)
 - Live sessions with a meeting link or Zoom and Teams integration, attendance and course discussions
 - Course ratings, optional rankings, badges, skills and learning suggestions
 - Activity and completion charts, scoped REST keys, signed webhooks and SCIM user provisioning
@@ -112,6 +113,7 @@ Pushing a tag such as `v0.1.0` publishes the images. Tag only commits that passe
 | `internal/oauth` | The rules by which AI assistants get permission to work for a person |
 | `internal/db` | Migrations and SQL queries. `store/` is generated |
 | `internal/content` | Checks on lesson text and embedded pages |
+| `internal/openvod` | Tokens for videos in Open VOD |
 | `internal/files` | Uploaded files, on local disk or S3 |
 | `internal/convert` | Makes PDFs of Word and PowerPoint files, and versions of videos |
 | `internal/subtitle` | Reads files with subtitles |

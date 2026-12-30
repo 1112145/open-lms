@@ -408,6 +408,7 @@ var (
 	errIncompleteLesson = apiError{http.StatusConflict, "incomplete_lesson"}
 	errNoLessons        = apiError{http.StatusConflict, "no_lessons"}
 	errBadURL           = apiError{http.StatusBadRequest, "bad_url"}
+	errVideosOff        = apiError{http.StatusConflict, "videos_off"}
 	errTooLarge         = apiError{http.StatusRequestEntityTooLarge, "file_too_large"}
 	errUploadFailed     = apiError{http.StatusConflict, "upload_failed"}
 	errQuestionInUse    = apiError{http.StatusConflict, "question_in_use"}

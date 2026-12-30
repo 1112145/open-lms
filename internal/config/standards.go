@@ -15,6 +15,16 @@ type LTI struct {
 	Key                                         *rsa.PrivateKey
 }
 
+// OpenVOD is a library of videos in Open VOD. All fields are empty when there is none.
+type OpenVOD struct {
+	// URL is the address of the player, without a path.
+	URL string
+	// KeyID and Secret are the embed secret of the library.
+	KeyID, Secret string
+	// Branch is the only one whose lessons can show the videos.
+	Branch string
+}
+
 type Catapult struct {
 	URL, User, Password string
 	Tenant              int64
@@ -39,6 +49,18 @@ func (c *Config) standards(get func(string) string) error {
 	a.Tenant, _ = strconv.ParseInt(get("CMI5_TENANT"), 10, 64)
 	if a.URL+a.User+a.Password+get("CMI5_TENANT") != "" && (!trustedEndpoint(a.URL) || a.User == "" || a.Password == "" || a.Tenant <= 0) {
 		return errors.New("set CMI5_URL to an HTTPS CATAPULT API endpoint and provide CMI5_KEY, CMI5_SECRET and CMI5_TENANT")
+	}
+	v := &c.OpenVOD
+	v.URL = strings.ToLower(strings.TrimRight(get("OPEN_VOD_URL"), "/"))
+	v.KeyID = get("OPEN_VOD_KEY_ID")
+	v.Secret = get("OPEN_VOD_SECRET")
+	if v.URL+v.KeyID+v.Secret != "" {
+		if u, err := url.Parse(v.URL); err != nil || !trustedEndpoint(v.URL) || u.Path != "" || v.KeyID == "" || len(v.Secret) < 32 {
+			return errors.New("set OPEN_VOD_URL to the HTTPS address of the Open VOD player, without a path, and provide OPEN_VOD_KEY_ID and OPEN_VOD_SECRET (at least 32 characters)")
+		}
+		if v.Branch = get("OPEN_VOD_BRANCH"); v.Branch == "" {
+			v.Branch = "main"
+		}
 	}
 	t := &c.LTI
 	t.Login = get("LTI_LOGIN_URL")

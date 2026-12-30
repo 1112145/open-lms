@@ -45,6 +45,29 @@ func TestSSO(t *testing.T) {
 	}
 }
 
+func TestOpenVOD(t *testing.T) {
+	secret := strings.Repeat("s", 43)
+	env := map[string]string{"DATABASE_URL": "postgres://x", "OPEN_VOD_URL": "https://Player.example.com/", "OPEN_VOD_KEY_ID": "k_1", "OPEN_VOD_SECRET": secret}
+	getenv := func(k string) string { return env[k] }
+	c, err := load(getenv)
+	if want := (OpenVOD{"https://player.example.com", "k_1", secret, "main"}); err != nil || c.OpenVOD != want {
+		t.Errorf("got %+v, %v", c.OpenVOD, err)
+	}
+	for key, bad := range map[string][]string{
+		"OPEN_VOD_URL":    {"", "player.example.com", "http://player.example.com", "https://player.example.com/embed/default"},
+		"OPEN_VOD_KEY_ID": {""},
+		"OPEN_VOD_SECRET": {"", "short"},
+	} {
+		good := env[key]
+		for _, env[key] = range bad {
+			if _, err := load(getenv); err == nil || !strings.Contains(err.Error(), "OPEN_VOD_URL") {
+				t.Errorf("%s=%q: %v", key, env[key], err)
+			}
+		}
+		env[key] = good
+	}
+}
+
 func TestLoadReportsEveryProblem(t *testing.T) {
 	env := map[string]string{"BASE_URL": "lms.example.com", "TRUST_PROXY": "maybe", "TIME_ZONE": "Mars", "MAX_UPLOAD_MB": "0", "S3_ENDPOINT": "s3", "OFFICE_URL": "office:3000", "VIDEO_URL": "video"}
 	_, err := load(func(k string) string { return env[k] })

@@ -316,7 +316,8 @@ components:
         title: { type: string }
         kind: { $ref: "#/components/schemas/Kind" }
         body: { type: string, description: Clean HTML. }
-        url: { type: string, description: The embedded page. }
+        url: { type: string, description: The embedded page. Authors can also send the code of an iframe, of which the address is kept. }
+        player_url: { type: string, readOnly: true, description: "Only for videos in Open VOD. The address with which this person can play the video for an hour. Read the lesson again for a new one." }
         file: { oneOf: [{ $ref: "#/components/schemas/File" }, { type: "null" }] }
         must_play: { type: boolean, description: The recording must be played before the lesson can be completed. }
         quiz:

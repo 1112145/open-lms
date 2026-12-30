@@ -22,6 +22,10 @@ export default defineConfig({
       // Nothing runs at the addresses of the converters. The server only has to know that there are some.
       OFFICE_URL: 'http://localhost:1',
       VIDEO_URL: 'http://localhost:1',
+      // The test puts its own page at this address.
+      OPEN_VOD_URL: 'https://player.example.com',
+      OPEN_VOD_KEY_ID: 'k_test',
+      OPEN_VOD_SECRET: 'only-for-the-browser-tests-0123456789',
     },
   },
 });

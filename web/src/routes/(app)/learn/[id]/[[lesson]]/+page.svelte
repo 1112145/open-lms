@@ -154,7 +154,7 @@
         {:else if lesson.file}
           <LessonFile file={lesson.file} subtitles={lesson.subtitles ?? []} onended={() => (played = lesson.id)} />
         {/if}
-        {#if lesson.kind === 'embed' && lesson.url}<LessonEmbed url={lesson.url} title={lesson.title} />{/if}
+        {#if lesson.kind === 'embed' && lesson.url}<LessonEmbed {lesson} {path} />{/if}
         {#if lesson.quiz}<Quiz {path} quiz={lesson.quiz} />{/if}
         {#if lesson.survey}<Survey {path} survey={lesson.survey} {done} onsent={proceed} />{/if}
         {#if lesson.assignment}<Assignment {path} assignment={lesson.assignment} />{/if}

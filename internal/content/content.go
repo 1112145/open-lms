@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
+	"golang.org/x/net/html"
 )
 
 var policy = func() *bluemonday.Policy {
@@ -30,11 +31,33 @@ func CleanHTML(s string) string { return policy.Sanitize(s) }
 
 var youtubeID = regexp.MustCompile(`^[\w-]{6,20}$`)
 
-// EmbedURL checks an address to show inside a lesson. YouTube links are turned into the form
-// that YouTube allows inside other pages. The site's own hosts are refused, because an embedded
-// page of our own could act for the learner.
+// frameURL finds the address in the code with which other sites let people embed something.
+func frameURL(code string) string {
+	tokens := html.NewTokenizer(strings.NewReader(code))
+	for tokens.Next() != html.ErrorToken {
+		tag := tokens.Token()
+		if tag.Data != "iframe" {
+			continue
+		}
+		for _, a := range tag.Attr {
+			if a.Key == "src" {
+				return a.Val
+			}
+		}
+	}
+	return ""
+}
+
+// EmbedURL checks an address to show inside a lesson. It also takes the code of an iframe, of
+// which only the address is kept. YouTube links are turned into the form that YouTube allows
+// inside other pages. The site's own hosts are refused, because an embedded page of our own could
+// act for the learner.
 func EmbedURL(raw string, own ...string) (string, bool) {
-	u, err := url.Parse(strings.TrimSpace(raw))
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "<") {
+		raw = strings.TrimSpace(frameURL(raw))
+	}
+	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return "", false
 	}

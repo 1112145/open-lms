@@ -19,6 +19,7 @@ import (
 	"github.com/1112145/open-lms/internal/content"
 	"github.com/1112145/open-lms/internal/db/store"
 	"github.com/1112145/open-lms/internal/enroll"
+	"github.com/1112145/open-lms/internal/openvod"
 	"github.com/1112145/open-lms/internal/quiz"
 	"github.com/1112145/open-lms/internal/survey"
 )
@@ -647,6 +648,7 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		Kind       string           `json:"kind"`
 		Body       string           `json:"body"`
 		URL        string           `json:"url"`
+		PlayerURL  string           `json:"player_url,omitempty"`
 		File       *fileInfo        `json:"file"`
 		MustPlay   bool             `json:"must_play"`
 		Quiz       *quiz.Settings   `json:"quiz"`
@@ -654,6 +656,9 @@ func (s *server) getLesson(w http.ResponseWriter, r *http.Request, u store.User)
 		Assignment *task            `json:"assignment"`
 		recording
 	}{ID: l.ID, Title: l.Title, Kind: l.Kind, Body: l.Body, URL: l.Url, MustPlay: l.MustPlay}
+	if out.PlayerURL, err = s.playerURL(r.Context(), u, l.Kind, l.Url); err != nil {
+		return err
+	}
 	var settings any
 	switch l.Kind {
 	case "file":
@@ -734,6 +739,15 @@ func (s *server) updateLesson(w http.ResponseWriter, r *http.Request, u store.Us
 		own, _ := url.Parse(s.cfg.BaseURL)
 		if update.Url, ok = content.EmbedURL(in.URL, own.Host, domain, r.Host); !ok {
 			return errBadURL
+		}
+		library, err := s.videoLibrary(r.Context(), u.BranchID)
+		if err != nil {
+			return err
+		}
+		if video, ok := openvod.Address(library, update.Url); ok {
+			update.Url = video
+		} else if openvod.NeedsToken(update.Url) {
+			return errVideosOff
 		}
 	case l.Kind == "quiz" && in.Quiz != nil:
 		if !in.Quiz.Valid() {

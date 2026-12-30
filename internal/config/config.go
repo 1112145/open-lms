@@ -20,6 +20,7 @@ type Config struct {
 	XAPIURL, XAPIUser, XAPIPassword          string
 	LTI                                      LTI
 	Catapult                                 Catapult
+	OpenVOD                                  OpenVOD
 	AIURL, AIKey, AIModel, AIBranch          string
 	MeetingBranch                            string
 	Organizers                               []Organizer

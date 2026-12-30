@@ -172,6 +172,7 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		Kind       string           `json:"kind"`
 		Body       string           `json:"body"`
 		URL        string           `json:"url"`
+		PlayerURL  string           `json:"player_url,omitempty"`
 		File       *fileInfo        `json:"file"`
 		MustPlay   bool             `json:"must_play"`
 		Quiz       *myQuiz          `json:"quiz"`
@@ -179,6 +180,9 @@ func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) 
 		Assignment *myTask          `json:"assignment"`
 		recording
 	}{ID: l.LessonID, Title: l.Title, Kind: l.Kind, Body: l.Body, URL: l.Url, MustPlay: l.MustPlay}
+	if out.PlayerURL, err = s.playerURL(r.Context(), u, l.Kind, l.Url); err != nil {
+		return err
+	}
 	switch l.Kind {
 	case "file":
 		if l.Settings != nil {

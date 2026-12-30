@@ -113,11 +113,11 @@
   {:else if form.kind === 'embed'}
     <div>
       <label class="block">{t('page_address')}
-        <input class="field" form="lesson" type="url" placeholder="https://" aria-describedby="address-hint" bind:value={form.url} />
+        <input class="field" form="lesson" inputmode="url" placeholder="https://" aria-describedby="address-hint" bind:value={form.url} />
       </label>
       <p id="address-hint" class="mt-1 text-sm text-stone-600">{t('page_address_hint')}</p>
     </div>
-    {#if !dirty && form.url}<LessonEmbed url={form.url} title={form.title} />{/if}
+    {#if !dirty && form.url}<LessonEmbed lesson={form} path="/api/courses/{data.courseId}/lessons/{form.id}" />{/if}
   {/if}
 
   {#if form.quiz}<QuizEditor courseId={data.courseId} bind:quiz={form.quiz} />{/if}

@@ -296,6 +296,27 @@ export const topics: Topic[] = [
     },
   },
   {
+    id: 'open-vod', group: 'instructor', link: 'courses',
+    en: {
+      title: 'Add a video from Open VOD',
+      steps: [
+        'In Open VOD, open the video and copy its embed code.',
+        'In your course, select “Add lesson” and choose the type “Embedded page”. Open the lesson and paste the code into “Page address or embed code”.',
+        'Select “Save”. Check that the video plays below the field, then publish the course.',
+      ],
+      tip: 'Leave {token} in the code as it is. Each learner automatically gets their own access when they open the lesson. If the site is not connected to Open VOD, ask your administrator.',
+    },
+    vi: {
+      title: 'Thêm video từ Open VOD',
+      steps: [
+        'Trong Open VOD, mở video và sao chép mã nhúng.',
+        'Trong khóa học, chọn “Thêm bài học” và chọn loại “Nhúng trang web”. Mở bài học rồi dán mã vào ô “Địa chỉ trang hoặc mã nhúng”.',
+        'Chọn “Lưu”. Kiểm tra video phát được ở bên dưới ô này, rồi xuất bản khóa học.',
+      ],
+      tip: 'Giữ nguyên {token} trong mã. Mỗi học viên tự động có quyền xem riêng khi mở bài học. Nếu trang chưa được kết nối với Open VOD, hãy hỏi quản trị viên.',
+    },
+  },
+  {
     id: 'assign', group: 'instructor', link: 'courses',
     en: {
       title: 'Assign a course',

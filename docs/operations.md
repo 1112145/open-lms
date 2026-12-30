@@ -35,6 +35,28 @@ Create a SCORM lesson and upload a ZIP with `imsmanifest.xml` at the root and lo
 
 Use TXT, Markdown, DOCX or PPTX to create a draft with lessons and single-choice questions. The request limit is 10 MiB and extracted document text is limited to 80,000 bytes. Translation creates a linked English or Vietnamese draft, retaining attachments and leaving learners and their results on the original. Review content and answer keys before confirming review and publishing. The tutor quotes the current unlocked lesson. A matching excerpt is required to show an answer. Verify the interpretation against the source.
 
+## Videos in Open VOD
+
+An uploaded video is not encrypted, and whoever can watch it can also save the file. [Open VOD](https://github.com/1112145/open-vod) keeps videos encrypted and plays them only for people with a token. Open LMS signs such a token each time somebody opens a lesson.
+
+1. In Open VOD, open **Settings**. Add the address of this site, such as `https://lms.example.com`, to the sites that may embed the player. To show the learner's email address over the video, turn on watermarks.
+2. In `.env` of Open LMS, set `OPEN_VOD_URL` to the address of the player, without a path, and `OPEN_VOD_KEY_ID` and `OPEN_VOD_SECRET` to the embed secret from the same settings. Set `OPEN_VOD_BRANCH` for another branch than `main`. Restart the web server.
+3. Authors copy the embed code of a video in Open VOD. In a course, they add a lesson of the type **Embedded page**, paste the code and save. The video appears below the field.
+
+Good to know:
+
+- Only learners who have the course and may open the lesson get a token. It lasts an hour. The page fetches a new one while a longer video plays, and that fails once the learner no longer has the course.
+- The settings belong to one library of Open VOD. Videos of other libraries do not play. Every author in the branch can embed every video of the library whose address they know.
+- Open VOD gets the numeric user ID and the email address of the viewer, and keeps them with its sessions.
+- To replace the embed secret, add a new one in Open VOD, change it here and then retire the old one.
+- AES-128 is not DRM. See the [security model](https://github.com/1112145/open-vod/blob/main/docs/security.md) of Open VOD for what it stops.
+
+| What you see | Reason |
+|---|---|
+| "This site is not connected to the Open VOD with this video" when saving | `OPEN_VOD_URL` is missing or is not the address in the embed code, or the course is in another branch |
+| The browser refuses to show the frame | The address of this site is not in the settings of Open VOD |
+| "This link does not give access…" | The key ID or the secret is wrong, or the video is in another library |
+
 ## AI assistants
 
 People can connect Claude, ChatGPT, Gemini and other assistants to their account. This is off until an administrator turns it on under **Settings → AI assistants**, separately for each branch. There are no variables to set, but the site has to be reachable from the internet over HTTPS, and `/mcp`, `/oauth/` and `/.well-known/` must not be behind bot protection. The [guide for assistants](mcp.md) has the setup of each assistant, a check with `curl`, the security rules and the solutions to common problems.

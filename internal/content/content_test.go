@@ -24,9 +24,14 @@ func TestEmbedURL(t *testing.T) {
 		"https://youtu.be/dQw4w9WgXcQ":                    "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
 		" https://player.vimeo.com/video/1 ":              "https://player.vimeo.com/video/1",
 		"http://example.com":                              "",
-		"javascript:alert(1)":                             "",
-		"https://lms.example.com/api/me":                  "",
-		"https://LMS.example.vn/":                         "",
+		`<iframe src="https://player.example.com/embed/default/v1?token={token}" allow="fullscreen" height="600px"></iframe>`: "https://player.example.com/embed/default/v1?token={token}",
+		`<div style="padding:1px"><iframe title="x" src="https://player.vimeo.com/video/1?h=a&amp;b=2"></iframe></div>`:       "https://player.vimeo.com/video/1?h=a&b=2",
+		`<iframe src="javascript:alert(1)"></iframe>`:           "",
+		`<iframe src="https://lms.example.com/users"></iframe>`: "",
+		`<script src="https://example.com/x.js"></script>`:      "",
+		"javascript:alert(1)":                                   "",
+		"https://lms.example.com/api/me":                        "",
+		"https://LMS.example.vn/":                               "",
 	} {
 		got, ok := EmbedURL(in, "lms.example.com", "lms.example.vn")
 		if got != want || ok != (want != "") {

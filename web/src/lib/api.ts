@@ -86,6 +86,8 @@ type LessonBase = {
   kind: LessonKind;
   body: string;
   url: string;
+  /** Plays a video of Open VOD, for this person and for a limited time. */
+  player_url?: string;
   file: FileInfo | null;
   must_play: boolean;
   survey: Survey | null;
