@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { api, type Me } from '#lib/api.ts';
   import Avatar from '#lib/Avatar.svelte';
+  import { brand } from '#lib/brand.svelte.ts';
   import { t } from '#lib/i18n.svelte.ts';
   import Icon from '#lib/Icon.svelte';
   import LanguageSwitch from '#lib/LanguageSwitch.svelte';
@@ -12,6 +13,7 @@
   let menu = $state<HTMLElement>();
   let links = $derived([
     ...(me.has_certificates ? [{ href: '/certificates', label: t('my_certificates') }] : []),
+    ...(brand.assistants ? [{ href: '/assistants', label: t('ai_assistants') }] : []),
     { href: '/device', label: t('mobile_reader') },
     { href: '/guide', label: t('guide') },
   ]);

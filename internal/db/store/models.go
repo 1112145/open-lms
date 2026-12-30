@@ -30,6 +30,15 @@ type ApiKey struct {
 	CreatedAt time.Time
 }
 
+type App struct {
+	ID          int64
+	BranchID    int64
+	Name        string
+	RedirectUri string
+	SecretHash  []byte
+	CreatedAt   time.Time
+}
+
 type Attendance struct {
 	MeetingID int64
 	UserID    int64
@@ -44,20 +53,22 @@ type AuthoredCourse struct {
 }
 
 type Branch struct {
-	ID             int64
-	Slug           string
-	Name           string
-	CreatedAt      time.Time
-	DisplayName    string
-	Color          string
-	LogoID         *uuid.UUID
-	Domain         string
-	ReminderDays   []int32
-	OverdueEvery   int32
-	SignupOpen     bool
-	SignupDomains  []string
-	SignupApproval bool
-	Leaderboard    bool
+	ID              int64
+	Slug            string
+	Name            string
+	CreatedAt       time.Time
+	DisplayName     string
+	Color           string
+	LogoID          *uuid.UUID
+	Domain          string
+	ReminderDays    []int32
+	OverdueEvery    int32
+	SignupOpen      bool
+	SignupDomains   []string
+	SignupApproval  bool
+	Leaderboard     bool
+	Assistants      []string
+	AssistantsWrite bool
 }
 
 type Category struct {
@@ -100,6 +111,27 @@ type Chapter struct {
 type ClosedAnnouncement struct {
 	UserID         int64
 	AnnouncementID int64
+}
+
+type Connection struct {
+	ID          int64
+	UserID      int64
+	Assistant   *string
+	AppID       *int64
+	MayWrite    bool
+	ClientID    string
+	RedirectUri string
+	Challenge   string
+	CreatedAt   time.Time
+	UsedAt      time.Time
+}
+
+type ConnectionToken struct {
+	TokenHash    []byte
+	ConnectionID int64
+	Kind         string
+	ExpiresAt    time.Time
+	UsedAt       *time.Time
 }
 
 type Course struct {
@@ -298,6 +330,7 @@ type PublishedLesson struct {
 	Url          string
 	MustPlay     bool
 	Settings     []byte
+	Words        any
 }
 
 type Question struct {

@@ -29,11 +29,16 @@ func (s *server) ssoReturnURL(r *http.Request, p *sso.Provider) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	domain := b.Domain
+	return s.siteAddress(r, b.Domain) + "/api/auth/sso/" + p.ID + "/callback", nil
+}
+
+// siteAddress is the public address of the site that a request came to. It is the domain from the
+// settings if the request came there, and otherwise the address of the installation.
+func (s *server) siteAddress(r *http.Request, domain string) string {
 	if requestHost(r) != domain {
 		domain = ""
 	}
-	return s.cfg.SiteURL(domain) + "/api/auth/sso/" + p.ID + "/callback", nil
+	return s.cfg.SiteURL(domain)
 }
 
 func (s *server) ssoCookie(value string, maxAge int) *http.Cookie {
@@ -52,15 +57,20 @@ func (s *server) startSSO(w http.ResponseWriter, r *http.Request, _ store.User) 
 	if !validLocale(locale) {
 		locale = "en"
 	}
+	// Someone who was about to connect an assistant goes on with that.
+	then := ""
+	if r.FormValue("then") == "connect" {
+		then = "connect"
+	}
 	back, err := s.ssoReturnURL(r, p)
 	if err != nil {
-		return ssoFailed(w, r, err)
+		return ssoFailed(w, r, then, err)
 	}
 	address, secret, err := p.Start(r.Context(), back)
 	if err != nil {
-		return ssoFailed(w, r, err)
+		return ssoFailed(w, r, then, err)
 	}
-	http.SetCookie(w, s.ssoCookie(p.ID+"."+locale+"."+secret, 600))
+	http.SetCookie(w, s.ssoCookie(p.ID+"."+locale+"."+then+"."+secret, 600))
 	http.Redirect(w, r, address, http.StatusSeeOther)
 	return nil
 }
@@ -73,41 +83,49 @@ func (s *server) finishSSO(w http.ResponseWriter, r *http.Request, _ store.User)
 	}
 	c, err := r.Cookie(s.ssoCookie("", 0).Name)
 	if err != nil {
-		return ssoFailed(w, r, err)
+		return ssoFailed(w, r, "", err)
 	}
 	http.SetCookie(w, s.ssoCookie("", -1))
+	provider, rest, _ := strings.Cut(c.Value, ".")
+	locale, rest, _ := strings.Cut(rest, ".")
+	then, secret, _ := strings.Cut(rest, ".")
+	if provider != p.ID {
+		secret = ""
+	}
 	ip := s.clientIP(r)
 	if !s.loginByIP.Allow(ip) {
-		return ssoFailed(w, r, errRateLimited)
+		return ssoFailed(w, r, then, errRateLimited)
 	}
 	back, err := s.ssoReturnURL(r, p)
 	if err != nil {
-		return ssoFailed(w, r, err)
-	}
-	provider, rest, _ := strings.Cut(c.Value, ".")
-	locale, secret, _ := strings.Cut(rest, ".")
-	if provider != p.ID {
-		secret = ""
+		return ssoFailed(w, r, then, err)
 	}
 	person, err := p.Finish(r.Context(), back, secret, r.URL.Query())
 	if err != nil {
 		s.loginByIP.Add(ip)
-		return ssoFailed(w, r, err)
+		return ssoFailed(w, r, then, err)
 	}
 	u, err := s.ssoUser(r, person, locale)
 	if err == nil {
 		err = s.startSession(w, r, u)
 	}
 	if err != nil {
-		return ssoFailed(w, r, err)
+		return ssoFailed(w, r, then, err)
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	next := "/"
+	if then == "connect" {
+		next = connectPage
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 	return nil
 }
 
-// ssoFailed explains the problem on the sign-in page.
-func ssoFailed(w http.ResponseWriter, r *http.Request, err error) error {
+// ssoFailed explains the problem on the page where the person signs in.
+func ssoFailed(w http.ResponseWriter, r *http.Request, then string, err error) error {
 	address := "/login"
+	if then == "connect" {
+		address = connectPage
+	}
 	var known apiError
 	if errors.As(err, &known) {
 		address += "?error=" + known.code

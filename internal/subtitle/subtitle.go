@@ -4,6 +4,7 @@ package subtitle
 import (
 	"errors"
 	"fmt"
+	"html"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -30,6 +31,7 @@ var (
 	// What is left of bold, italic and underlined text after escaping.
 	mark   = regexp.MustCompile(`(?i)&lt;(/?[biu])&gt;`)
 	escape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+	tag    = regexp.MustCompile(`<[^>]*>`)
 )
 
 // WebVTT returns the contents of an SRT or WebVTT file as WebVTT, the only format that browsers
@@ -72,4 +74,21 @@ func WebVTT(b []byte) ([]byte, error) {
 		return nil, ErrFormat
 	}
 	return []byte(out.String()), nil
+}
+
+// Text returns only what people say in a WebVTT file.
+func Text(vtt []byte) string {
+	var out []string
+	speaking := false
+	for line := range strings.SplitSeq(string(vtt), "\n") {
+		switch line = strings.TrimSpace(line); {
+		case strings.Contains(line, "-->"):
+			speaking = true
+		case line == "":
+			speaking = false
+		case speaking:
+			out = append(out, html.UnescapeString(tag.ReplaceAllString(line, "")))
+		}
+	}
+	return strings.Join(out, "\n")
 }

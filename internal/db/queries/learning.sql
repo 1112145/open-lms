@@ -29,7 +29,8 @@ LEFT JOIN lesson_progress p ON p.user_id = @user_id AND p.course_id = l.course_i
 WHERE l.course_id = @course_id ORDER BY l.position;
 
 -- name: PublishedLesson :one
-SELECT l.*, coalesce(f.name, '') AS file_name, coalesce(f.content_type, '') AS content_type, f.view
+SELECT l.course_id, l.lesson_id, l.position, l.chapter_title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play, l.settings,
+  coalesce(f.name, '') AS file_name, coalesce(f.content_type, '') AS content_type, f.view
 FROM published_lessons l LEFT JOIN files f ON f.id = l.file_id
 WHERE l.course_id = @course_id AND l.lesson_id = @lesson_id;
 

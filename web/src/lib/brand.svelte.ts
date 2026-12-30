@@ -12,7 +12,9 @@ export type Brand = {
   logo: string | null;
   signup: { domains: string[] } | null;
   sso: ('google' | 'microsoft' | 'enterprise')[];
+  assistants?: Assistants | null;
 };
+type Assistants = { names: string[]; url: string };
 
 let current = $state<Brand>({ name: 'Open LMS', color: '#12695c', domain: '', logo: null, signup: null, sso: [] });
 
@@ -47,6 +49,10 @@ export const brand = {
   /** Where people can sign in as well. */
   get sso() {
     return current.sso;
+  },
+  /** The AI assistants that people can connect and the address for them, or null when there are none. */
+  get assistants() {
+    return current.assistants ?? null;
   },
   set(value: Brand) {
     current = value;

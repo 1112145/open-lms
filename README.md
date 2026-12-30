@@ -28,6 +28,7 @@ Open **User guide** on the sign-in page or in the account menu to read the guide
 - Course ratings, optional rankings, badges, skills and learning suggestions
 - Activity and completion charts, scoped REST keys, signed webhooks and SCIM user provisioning
 - Custom roles and optional sign-in through a SAML or LDAP identity broker
+- Claude, ChatGPT and Gemini can answer questions about your courses and write drafts, over the Model Context Protocol. See the [setup guide](docs/mcp.md), also [in Vietnamese](docs/mcp.vi.md)
 - Optional AI drafts, linked translations with instructor review and a tutor with lesson citations
 - Optional xAPI completion delivery, cmi5 through CATAPULT and LTI 1.3 resource launches
 
@@ -105,9 +106,10 @@ Pushing a tag such as `v0.1.0` publishes the images. Tag only commits that passe
 | Path | Contents |
 |---|---|
 | `cmd/open-lms` | The commands: `serve`, `worker`, `video`, `migrate`, `create-admin` |
-| `internal/httpapi` | API routes with their access rules, and `openapi.yaml` |
+| `internal/httpapi` | API routes with their access rules, `openapi.yaml`, and the tools for AI assistants |
 | `internal/auth` | Passwords, roles and permissions |
 | `internal/sso` | Sign-in with Google and Microsoft |
+| `internal/oauth` | The rules by which AI assistants get permission to work for a person |
 | `internal/db` | Migrations and SQL queries. `store/` is generated |
 | `internal/content` | Checks on lesson text and embedded pages |
 | `internal/files` | Uploaded files, on local disk or S3 |

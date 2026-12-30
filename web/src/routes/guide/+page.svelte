@@ -1,25 +1,18 @@
 <script lang="ts">
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
-  import { Action } from '#lib/action.svelte.ts';
-  import { api } from '#lib/api.ts';
   import { brand } from '#lib/brand.svelte.ts';
   import { plain } from '#lib/find.ts';
-  import { i18n, t, type Locale } from '#lib/i18n.svelte.ts';
-  import LanguageSwitch from '#lib/LanguageSwitch.svelte';
+  import { i18n, t } from '#lib/i18n.svelte.ts';
   import type { PageProps } from './$types';
   import Book from './Book.svelte';
+  import Top from './Top.svelte';
   import { destination, groups, topics } from './topics.ts';
 
   let { data }: PageProps = $props();
   let query = $state('');
   let expanded = $state(false);
   let search: HTMLInputElement;
-  const language = new Action();
-
-  function choose(locale: Locale) {
-    if (data.me) void language.run(() => api('PUT', '/api/me/locale', { locale }));
-  }
 
   afterNavigate(() => {
     query = '';
@@ -42,16 +35,7 @@
   <title>{current ? current[i18n.locale].title + ' · ' : ''}{t('guide')} · {brand.name}</title>
 </svelte:head>
 
-<header class="border-b border-stone-200 bg-white">
-  <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-    <a href={data.me ? '/' : '/login'} class="flex min-w-0 items-center gap-2 font-semibold">
-      <img src={brand.logo ?? '/favicon.svg'} alt="" class="h-7 max-w-32 object-contain" />
-      <span class="truncate">{brand.name}</span>
-    </a>
-    <fieldset disabled={language.busy}><LanguageSwitch onchange={choose} /></fieldset>
-  </div>
-  {#if language.error}<p class="mx-auto max-w-5xl px-4 pb-3 text-red-700" role="alert">{language.error}</p>{/if}
-</header>
+<Top me={data.me} />
 
 <main>
   <div class="bg-brand-soft">

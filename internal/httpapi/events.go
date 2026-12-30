@@ -34,6 +34,9 @@ func logEvent(ctx context.Context, q *store.Queries, actor store.User, action, t
 	if d == nil {
 		d = details{}
 	}
+	if v, ok := visitorOf(ctx); ok {
+		d["via"] = v.Assistant
+	}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return err

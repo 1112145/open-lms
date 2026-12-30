@@ -112,6 +112,7 @@ The [deployment guide](operations.md) describes the features available in this c
 |---|---|---|
 | Draft lessons and questions from existing documents, translate courses | 4 | An instructor always reviews before publishing |
 | Tutor that answers from course content | 4 | |
+| Claude, ChatGPT and Gemini work with courses and progress (MCP) | After 4 | Off by default. See the [guide](mcp.md) |
 | Skills framework and course suggestions | 4 | |
 
 ## Main risks

@@ -36,3 +36,10 @@ func TestWebVTT(t *testing.T) {
 		t.Error("wrong names")
 	}
 }
+
+func TestText(t *testing.T) {
+	vtt := "WEBVTT - sample\n\nNOTE by hand\n\n1\n00:01.000 --> 00:02.000 align:start\n<v An>Chào &amp; hỏi</v>\n<i>nhau</i>\n\n00:02.000 --> 00:03.000\n12 &lt; 13\n"
+	if got, want := Text([]byte(vtt)), "Chào & hỏi\nnhau\n12 < 13"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

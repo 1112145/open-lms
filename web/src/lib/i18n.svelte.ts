@@ -21,7 +21,12 @@ export const i18n = {
 };
 
 export function t(key: MessageKey, values: Record<string, string | number> = {}): string {
-  return (current === 'vi' ? vi : en)[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
+  return fill((current === 'vi' ? vi : en)[key], values);
+}
+
+/** Puts values into a text at their names, such as {name}. */
+export function fill(text: string, values: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
 }
 
 /** The name of a language, such as vi, in this or another language. */

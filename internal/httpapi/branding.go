@@ -21,7 +21,7 @@ func (s *server) getBranding(w http.ResponseWriter, r *http.Request, _ store.Use
 	if err != nil {
 		return err
 	}
-	v := map[string]any{"scorm": s.cfg.SCORMURL != "", "cmi5": b.Slug == "main" && s.cfg.Catapult.URL != "", "lti": b.Slug == "main" && s.cfg.LTI.Key != nil, "ai": s.cfg.AIURL != "" && b.Slug == s.cfg.AIBranch, "branch": b.Slug, "name": b.DisplayName, "color": b.Color, "domain": b.Domain, "logo": nil, "signup": nil}
+	v := map[string]any{"scorm": s.cfg.SCORMURL != "", "cmi5": b.Slug == "main" && s.cfg.Catapult.URL != "", "lti": b.Slug == "main" && s.cfg.LTI.Key != nil, "ai": s.cfg.AIURL != "" && b.Slug == s.cfg.AIBranch, "branch": b.Slug, "name": b.DisplayName, "color": b.Color, "domain": b.Domain, "logo": nil, "signup": nil, "assistants": nil}
 	providers := []string{}
 	for _, p := range s.sso {
 		providers = append(providers, p.ID)
@@ -33,6 +33,9 @@ func (s *server) getBranding(w http.ResponseWriter, r *http.Request, _ store.Use
 	}
 	if b.SignupOpen {
 		v["signup"] = map[string]any{"domains": b.SignupDomains}
+	}
+	if b.AssistantsOpen {
+		v["assistants"] = map[string]any{"names": b.Assistants, "url": s.siteAddress(r, b.Domain) + "/mcp"}
 	}
 	return reply(w, http.StatusOK, v)
 }

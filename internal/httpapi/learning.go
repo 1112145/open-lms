@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -70,16 +71,16 @@ type outline struct {
 	lessons  []myLesson
 }
 
-func readOutline(r *http.Request, q *store.Queries, user, course int64) (o outline, err error) {
-	if o.MyCourseRow, err = q.MyCourse(r.Context(), store.MyCourseParams{UserID: user, CourseID: course}); err != nil {
+func readOutline(ctx context.Context, q *store.Queries, user, course int64) (o outline, err error) {
+	if o.MyCourseRow, err = q.MyCourse(ctx, store.MyCourseParams{UserID: user, CourseID: course}); err != nil {
 		return o, err
 	}
 	if o.CompletedAt == nil && o.LessonsDone == 0 && o.LastLessonID == nil {
-		if o.waitsFor, err = enroll.First(r.Context(), q, user, course); err != nil {
+		if o.waitsFor, err = enroll.First(ctx, q, user, course); err != nil {
 			return o, err
 		}
 	}
-	rows, err := q.MyLessons(r.Context(), store.MyLessonsParams{UserID: user, CourseID: course})
+	rows, err := q.MyLessons(ctx, store.MyLessonsParams{UserID: user, CourseID: course})
 	if err != nil {
 		return o, err
 	}
@@ -100,7 +101,7 @@ func (s *server) myCourse(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	o, err := readOutline(r, s.q, u.ID, id)
+	o, err := readOutline(r.Context(), s.q, u.ID, id)
 	if err != nil {
 		return err
 	}
@@ -129,7 +130,12 @@ func openLesson(r *http.Request, q *store.Queries, user int64) (course int64, le
 	if err != nil {
 		return
 	}
-	o, err := readOutline(r, q, user, course)
+	lesson, err = reachedLesson(r.Context(), q, user, course, id)
+	return
+}
+
+func reachedLesson(ctx context.Context, q *store.Queries, user, course, id int64) (lesson myLesson, err error) {
+	o, err := readOutline(ctx, q, user, course)
 	if err != nil {
 		return
 	}
@@ -141,10 +147,10 @@ func openLesson(r *http.Request, q *store.Queries, user int64) (course int64, le
 			case l.Locked:
 				err = errLocked
 			}
-			return course, l, err
+			return l, err
 		}
 	}
-	return course, lesson, errNotFound
+	return lesson, errNotFound
 }
 
 func (s *server) myLesson(w http.ResponseWriter, r *http.Request, u store.User) error {

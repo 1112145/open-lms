@@ -90,6 +90,10 @@ For reports with this data, p95 is 11 ms by course, 1 ms by person and 18 ms by 
 - Videos are converted by the same executable, in an image that also contains ffmpeg. It gets a video from the worker and sends the versions back, so it needs neither the internet nor the database nor the storage. Until it is done, or if it cannot do anything with a file, learners watch the original.
 - A video becomes up to five versions, from 240p with 300 kbit/s to 1080p with 4.5 Mbit/s, and none is larger than the original. A 4K video in HDR took more than 1 GB of memory, so the converter may use 2 GB.
 - The picture and the sound of these versions are equally long. Where one of them ends earlier, Chrome and Firefox would stop and never go on.
+- AI assistants use the same routes as the pages, inside the server, so they have the same access rules and the same log. Each tool only changes the form of the answer. None of them completes lessons, takes quizzes, grades, publishes or manages people, because those have to be the work of a person.
+- A course that an assistant has changed cannot be published until a person confirms the review, as with drafts by the AI service. An assistant can be misled by a text that it reads, so nothing that it writes reaches learners directly.
+- An assistant is recognized only by the address that receives the permission. Its name and its client ID prove nothing. Registration therefore stores nothing, and the server never fetches a document that a stranger names.
+- Gemini keeps its first refresh token, and would lose the connection if the token changed. For the other assistants, an old token that shows up again ends the connection, because somebody may have stolen it.
 - Safari plays these versions with its own player. Chrome has one as well, but it loads far more of a video than people watch.
 
 ## Build pipeline
@@ -101,7 +105,7 @@ In place since phase 0:
 3. Code is compiled outside Docker, and the executable is copied into a minimal image. Nothing is compiled again inside Docker.
 4. Tests use a real PostgreSQL. Each test gets its own copy of a template database.
 5. The converters for documents and videos are tested only after a change to that part, because their images are large.
-6. Browser tests cover role and API key administration, device pairing, discussions, analytics, capture, SCORM, users, sign-up, imports, groups, reports, branding, announcements, the calendar, and writing, assigning and completing courses, quizzes, surveys and assignments, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
+6. Browser tests cover role and API key administration, device pairing, discussions, analytics, capture, SCORM, users, sign-up, imports, groups, reports, branding, announcements, the calendar, connecting an AI assistant, and writing, assigning and completing courses, quizzes, surveys and assignments, using the same executable that goes into the image. One of them takes a whole course on a phone screen in Vietnamese.
 7. CI fails when a main endpoint exceeds its query limit, or when a query has no index it can use.
 8. Pushing a version tag publishes the images for amd64 and arm64.
 

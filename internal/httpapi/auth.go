@@ -26,6 +26,9 @@ func (s *server) cookie(value string, maxAge int) *http.Cookie {
 }
 
 func (s *server) currentUser(r *http.Request) (store.User, error) {
+	if v, ok := visitorOf(r.Context()); ok {
+		return v.User, nil
+	}
 	c, err := r.Cookie(s.cookie("", 0).Name)
 	if err != nil {
 		return store.User{}, errUnauthorized

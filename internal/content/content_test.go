@@ -34,3 +34,21 @@ func TestEmbedURL(t *testing.T) {
 		}
 	}
 }
+
+func TestText(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "",
+		`<h2>An  toàn</h2><p>Khi có <strong>cháy</strong>, gọi&nbsp;114 &amp; báo <em>ngay</em>.</p><p>Hết<br>rồi</p>`:          "## An toàn\n\nKhi có cháy, gọi 114 & báo ngay.\n\nHết\nrồi",
+		`<p>Do:</p><ul><li><p>one</p></li><li><p>two</p><ol><li><p>a</p></li><li>b</li></ol></li><li>three</li></ul><p>End</p>`: "Do:\n\n- one\n- two\n  1. a\n  2. b\n- three\n\nEnd",
+		`<ol><li>x</li><li>y</li></ol><h3>Next</h3>`:                                                                 "1. x\n2. y\n\n### Next",
+		`<blockquote><p>Safety first</p></blockquote><hr><p>a</p>`:                                                   "> Safety first\n\n---\n\na",
+		"<p>Run</p><pre><code>if x {\n  y &lt; 1\n}</code></pre><p>it</p>":                                           "Run\n\n```\nif x {\n  y < 1\n}\n```\n\nit",
+		`<p>See <a href="https://a.example/b">the map</a> or <a href="https://b.example">https://b.example</a>.</p>`: "See the map (https://a.example/b) or https://b.example.",
+		`<p><img src="/api/files/1" alt="Exit plan"></p><p><img src="/api/files/2"></p><p>x</p>`:                     "[Picture: Exit plan]\n\nx",
+		`plain <script>text`: "plain text",
+	} {
+		if got := Text(in); got != want {
+			t.Errorf("%s\n got %q\nwant %q", in, got, want)
+		}
+	}
+}

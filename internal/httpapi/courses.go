@@ -425,6 +425,11 @@ func (s *server) changeCourse(r *http.Request, id int64, change func(q *store.Qu
 		if err := change(q); err != nil {
 			return err
 		}
+		if v, ok := visitorOf(r.Context()); ok {
+			if err := q.AskForReview(r.Context(), store.AskForReviewParams{CourseID: id, Locale: v.User.Locale}); err != nil {
+				return err
+			}
+		}
 		return q.TouchCourse(r.Context(), id)
 	})
 }

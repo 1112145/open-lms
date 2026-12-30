@@ -189,7 +189,7 @@ type cleanupWorker struct {
 
 func (w *cleanupWorker) Work(ctx context.Context, _ *river.Job[CleanupArgs]) error {
 	q := store.New(w.pool)
-	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), q.DeleteOldSignups(ctx), q.DeleteSignupsOfUsers(ctx),
+	return errors.Join(q.DeleteExpiredSessions(ctx), q.DeleteExpiredPasswordTokens(ctx), q.DeleteExpiredConnections(ctx), q.DeleteOldSignups(ctx), q.DeleteSignupsOfUsers(ctx),
 		w.unusedFiles(ctx, q), w.expiredAttempts(ctx, q))
 }
 

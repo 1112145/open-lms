@@ -12,7 +12,9 @@ WHERE s.token_hash = @token_hash AND s.expires_at > now() AND u.disabled_at IS N
 DELETE FROM sessions WHERE token_hash = @token_hash;
 
 -- name: DeleteUserSessions :exec
-DELETE FROM sessions WHERE user_id = @user_id;
+-- Signs a person out everywhere, and disconnects their AI assistants.
+WITH assistants AS (DELETE FROM connections WHERE connections.user_id = @user_id)
+DELETE FROM sessions WHERE sessions.user_id = @user_id;
 
 -- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at < now();

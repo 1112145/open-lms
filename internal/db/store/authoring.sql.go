@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const askForReview = `-- name: AskForReview :exec
+INSERT INTO authored_courses (course_id, locale) VALUES ($1, $2)
+ON CONFLICT (course_id) DO UPDATE SET reviewed_by = NULL, reviewed_at = NULL
+`
+
+type AskForReviewParams struct {
+	CourseID int64
+	Locale   string
+}
+
+// What an assistant changes has to be checked, also in a course that people wrote.
+func (q *Queries) AskForReview(ctx context.Context, arg AskForReviewParams) error {
+	_, err := q.db.Exec(ctx, askForReview, arg.CourseID, arg.Locale)
+	return err
+}
+
 const authored = `-- name: Authored :exec
 INSERT INTO authored_courses(course_id,source_id,locale) VALUES ($1,$2,$3)
 `

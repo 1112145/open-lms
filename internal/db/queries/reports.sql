@@ -104,7 +104,8 @@ SELECT display_name, color, logo_id, domain FROM branches WHERE id = @id;
 SELECT domain FROM branches WHERE id = @id;
 
 -- name: SiteBranding :one
-SELECT b.slug, b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
+SELECT b.slug, b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains, b.assistants,
+  (b.assistants <> '{}' OR EXISTS (SELECT FROM apps a WHERE a.branch_id = b.id))::boolean AS assistants_open FROM branches b
 LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.id = @id;
 
 -- name: SetBranding :exec

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { brand } from '#lib/brand.svelte.ts';
   import { i18n, t } from '#lib/i18n.svelte.ts';
+
+  let { then }: { then?: 'connect' } = $props();
 </script>
 
 {#if brand.sso?.length}
   <div class="mt-6 space-y-3">
     {#each brand.sso as id (id)}
-      <a class="button-plain flex items-center justify-center gap-3" href="/api/auth/sso/{id}?locale={i18n.locale}" data-sveltekit-reload>
+      <a class="button-plain flex items-center justify-center gap-3" href="/api/auth/sso/{id}?locale={i18n.locale}{then ? `&then=${then}` : ''}" data-sveltekit-reload>
         {#if id === 'google'}
           <svg class="size-5" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#ea4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />

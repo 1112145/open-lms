@@ -235,7 +235,8 @@ func (q *Queries) MyLessons(ctx context.Context, arg MyLessonsParams) ([]MyLesso
 }
 
 const publishedLesson = `-- name: PublishedLesson :one
-SELECT l.course_id, l.lesson_id, l.position, l.chapter_title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play, l.settings, coalesce(f.name, '') AS file_name, coalesce(f.content_type, '') AS content_type, f.view
+SELECT l.course_id, l.lesson_id, l.position, l.chapter_title, l.title, l.kind, l.body, l.file_id, l.url, l.must_play, l.settings,
+  coalesce(f.name, '') AS file_name, coalesce(f.content_type, '') AS content_type, f.view
 FROM published_lessons l LEFT JOIN files f ON f.id = l.file_id
 WHERE l.course_id = $1 AND l.lesson_id = $2
 `

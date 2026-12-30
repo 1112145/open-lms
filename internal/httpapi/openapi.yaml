@@ -4,7 +4,7 @@ info:
   version: "0"
   description: >
     Integration clients use scoped keys on /api/v1 and /api/scim/v2. Mobile reader tokens
-    only work on /api/mobile. Other routes support the web frontend and can change. Errors have the form {"error": "code"}.
+    only work on /api/mobile. AI assistants use /mcp, see docs/mcp.md. Other routes support the web frontend and can change. Errors have the form {"error": "code"}.
 components:
   securitySchemes:
     reader: { type: http, scheme: bearer }
@@ -133,6 +133,11 @@ components:
           required: [domains]
           properties: { domains: { type: array, items: { type: string } } }
         sso: { type: array, items: { type: string, enum: [google, microsoft, enterprise] }, description: Where people can sign in as well. }
+        assistants:
+          description: Null when no AI assistant may connect.
+          type: [object, "null"]
+          required: [names, url]
+          properties: { names: { type: array, items: { type: string } }, url: { type: string, description: The address to enter in the assistant. } }
     SignUp:
       type: object
       required: [open, domains, approval]
@@ -473,6 +478,21 @@ components:
               size: { type: integer }
   responses:
     Saved: { description: Saved. }
+    OAuthError:
+      description: The problem, in the format of OAuth.
+      content: { application/json: { schema: { type: object, required: [error], properties: { error: { type: string }, error_description: { type: string } } } } }
+    Assistants:
+      description: The settings for AI assistants.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [address, assistants, write, apps]
+            properties:
+              address: { type: string, description: "The public address of the site. An assistant needs it with /mcp at the end." }
+              assistants: { type: array, items: { type: string, enum: [claude, chatgpt, gemini, computer] } }
+              write: { type: boolean }
+              apps: { type: array, items: { type: object, required: [id, name, client_id, redirect_uri, created_at], properties: { id: { type: integer }, name: { type: string }, client_id: { type: string }, redirect_uri: { type: string }, created_at: { type: string, format: date-time } } } }
     Upload:
       description: >
         PUT the file to upload.url with these headers, then call finish. If upload.parts is true,
@@ -901,6 +921,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/provider" }
         - { name: locale, in: query, schema: { $ref: "#/components/schemas/Locale" }, description: The language for a new account. }
+        - { name: then, in: query, schema: { type: string, enum: [connect] }, description: Come back to /oauth/authorize to connect an assistant. }
       responses:
         "303": { description: "To the provider, or to /login with an `error` when it cannot be reached." }
         default: { $ref: "#/components/responses/Error" }
@@ -911,6 +932,142 @@ paths:
       parameters: [{ $ref: "#/components/parameters/provider" }]
       responses:
         "303": { description: "To the first page with a session cookie, or to /login with an `error`." }
+        default: { $ref: "#/components/responses/Error" }
+  /.well-known/oauth-protected-resource:
+    get:
+      summary: Where AI assistants ask for permission to use /mcp (RFC 9728). Only when assistants are on
+      security: []
+      responses:
+        "200": { description: The document., content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      summary: The same document at the address that belongs to /mcp
+      security: []
+      responses:
+        "200": { description: The document., content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /.well-known/oauth-authorization-server:
+    get:
+      summary: How AI assistants ask for permission (RFC 8414). Only when assistants are on
+      security: []
+      responses:
+        "200": { description: The document., content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /oauth/register:
+    post:
+      summary: Give an assistant its client ID (RFC 7591)
+      description: Known assistants are recognized by their redirect URIs. Other apps have to be added by an administrator.
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [redirect_uris], properties: { client_name: { type: string }, redirect_uris: { type: array, items: { type: string } } } } } } }
+      responses:
+        "201": { description: The client., content: { application/json: { schema: { type: object } } } }
+        default: { $ref: "#/components/responses/OAuthError" }
+  /oauth/token:
+    post:
+      summary: Exchange a code or a refresh token for new tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: { type: string, enum: [authorization_code, refresh_token] }
+                code: { type: string }
+                code_verifier: { type: string }
+                redirect_uri: { type: string }
+                refresh_token: { type: string }
+                client_id: { type: string }
+                client_secret: { type: string, description: Only for apps that an administrator has added. They can also use HTTP Basic. }
+                resource: { type: string, description: The address of /mcp. }
+      responses:
+        "200":
+          description: The tokens.
+          content: { application/json: { schema: { type: object, required: [access_token, token_type, expires_in, refresh_token, scope], properties: { access_token: { type: string }, token_type: { type: string }, expires_in: { type: integer }, refresh_token: { type: string }, scope: { type: string } } } } }
+        default: { $ref: "#/components/responses/OAuthError" }
+  /oauth/revoke:
+    post:
+      summary: End the connection to which a token belongs (RFC 7009)
+      security: []
+      requestBody: { required: true, content: { application/x-www-form-urlencoded: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+      responses:
+        "200": { description: The connection has ended, or there was none. }
+        default: { $ref: "#/components/responses/OAuthError" }
+  /api/oauth/authorize:
+    get:
+      summary: Who asks for permission on the page /oauth/authorize, and for what
+      description: Takes the parameters with which the assistant opened the page.
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assistant, host, write, redirect, name, email]
+                properties:
+                  assistant: { type: string, description: "One of claude, chatgpt, gemini and computer, or the name of an app." }
+                  host: { type: string, description: Where the answer goes. }
+                  write: { type: boolean, description: "It asks to change things, and this user can." }
+                  redirect: { type: string, description: "Not empty if the request is wrong. The browser should go there right away." }
+                  name: { type: string }
+                  email: { type: string }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Allow or refuse a request for permission
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [query, allow], properties: { query: { type: string, description: The query with which the assistant opened the page. }, allow: { type: boolean }, write: { type: boolean, description: It may change things. } } } } } }
+      responses:
+        "200": { description: Where the browser takes the answer., content: { application/json: { schema: { type: object, required: [redirect], properties: { redirect: { type: string } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/assistants:
+    get:
+      summary: The assistants that this user has connected
+      responses:
+        "200":
+          description: The connections.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connections]
+                properties:
+                  connections: { type: array, items: { type: object, required: [id, assistant, write, created_at, used_at], properties: { id: { type: integer }, assistant: { type: string }, write: { type: boolean }, created_at: { type: string, format: date-time }, used_at: { type: string, format: date-time } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/my/assistants/{id}:
+    delete:
+      summary: Disconnect an assistant
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Disconnected. }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/assistants:
+    get:
+      summary: Which assistants may connect
+      responses:
+        "200": { $ref: "#/components/responses/Assistants" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      summary: Choose which assistants may connect. Turning one off stops it at once
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [assistants, write], properties: { assistants: { type: array, items: { type: string, enum: [claude, chatgpt, gemini, computer] } }, write: { type: boolean, description: They may change things for people who allow it. } } } } } }
+      responses:
+        "200": { $ref: "#/components/responses/Assistants" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/assistants/apps:
+    post:
+      summary: Add another app. Only this answer has its secret
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, redirect_uri], properties: { name: { type: string }, redirect_uri: { type: string } } } } } }
+      responses:
+        "201": { description: The app., content: { application/json: { schema: { type: object, required: [id, client_id, secret], properties: { id: { type: integer }, client_id: { type: string }, secret: { type: string } } } } } }
+        default: { $ref: "#/components/responses/Error" }
+  /api/settings/assistants/apps/{id}:
+    delete:
+      summary: Remove an app and end its connections
+      parameters: [{ in: path, name: id, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Removed. }
         default: { $ref: "#/components/responses/Error" }
   /api/me:
     get:

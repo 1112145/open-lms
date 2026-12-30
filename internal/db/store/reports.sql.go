@@ -706,18 +706,21 @@ func (q *Queries) SetBranding(ctx context.Context, arg SetBrandingParams) error 
 }
 
 const siteBranding = `-- name: SiteBranding :one
-SELECT b.slug, b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains FROM branches b
+SELECT b.slug, b.display_name, b.color, b.domain, f.id AS logo_id, b.signup_open, b.signup_domains, b.assistants,
+  (b.assistants <> '{}' OR EXISTS (SELECT FROM apps a WHERE a.branch_id = b.id))::boolean AS assistants_open FROM branches b
 LEFT JOIN files f ON f.id = b.logo_id AND f.ready WHERE b.id = $1
 `
 
 type SiteBrandingRow struct {
-	Slug          string
-	DisplayName   string
-	Color         string
-	Domain        string
-	LogoID        *uuid.UUID
-	SignupOpen    bool
-	SignupDomains []string
+	Slug           string
+	DisplayName    string
+	Color          string
+	Domain         string
+	LogoID         *uuid.UUID
+	SignupOpen     bool
+	SignupDomains  []string
+	Assistants     []string
+	AssistantsOpen bool
 }
 
 func (q *Queries) SiteBranding(ctx context.Context, id int64) (SiteBrandingRow, error) {
@@ -731,6 +734,8 @@ func (q *Queries) SiteBranding(ctx context.Context, id int64) (SiteBrandingRow, 
 		&i.LogoID,
 		&i.SignupOpen,
 		&i.SignupDomains,
+		&i.Assistants,
+		&i.AssistantsOpen,
 	)
 	return i, err
 }

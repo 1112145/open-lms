@@ -63,6 +63,23 @@ type courseDraft struct {
 	questions          []question
 }
 
+// addQuiz ends the course with a quiz about it.
+func (d *courseDraft) addQuiz(lang string, questions []quiz.Question) {
+	settings := quiz.Settings{PassScore: 80, Shuffle: true}
+	for i, q := range questions {
+		// saveDraft replaces these numbers.
+		id := int64(i + 1)
+		settings.QuestionIDs = append(settings.QuestionIDs, id)
+		d.questions = append(d.questions, question{id, q})
+	}
+	title := "Knowledge check"
+	if lang == "vi" {
+		title = "Kiểm tra kiến thức"
+	}
+	b, _ := json.Marshal(settings)
+	d.lessons = append(d.lessons, store.Lesson{Title: title, Kind: "quiz", Settings: b})
+}
+
 func (s *server) generateCourse(w http.ResponseWriter, r *http.Request, u store.User) error {
 	model, err := s.model(w, r, u)
 	if err != nil {
@@ -100,22 +117,17 @@ func (s *server) generateCourse(w http.ResponseWriter, r *http.Request, u store.
 		body := "<p>" + strings.ReplaceAll(html.EscapeString(item.Text), "\n", "<br>") + "</p>"
 		d.lessons = append(d.lessons, store.Lesson{Title: item.Title, Body: body, Kind: "page"})
 	}
-	settings := quiz.Settings{PassScore: 80, Shuffle: true}
-	for i, q := range result.Questions {
+	for _, q := range result.Questions {
 		if q.Type != quiz.Single {
 			return errModel
 		}
-		id := int64(i + 1)
-		settings.QuestionIDs = append(settings.QuestionIDs, id)
-		d.questions = append(d.questions, question{id, q})
 	}
-	title := "Knowledge check"
-	if lang == "vi" {
-		title = "Kiểm tra kiến thức"
+	d.addQuiz(lang, result.Questions)
+	id, err := s.saveDraft(r.Context(), u, d, nil, lang)
+	if err != nil {
+		return err
 	}
-	b, _ := json.Marshal(settings)
-	d.lessons = append(d.lessons, store.Lesson{Title: title, Kind: "quiz", Settings: b})
-	return s.saveDraft(w, r, u, d, nil, lang)
+	return reply(w, 201, map[string]int64{"id": id})
 }
 
 func (s *server) translateCourse(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -186,19 +198,22 @@ func (s *server) translateCourse(w http.ResponseWriter, r *http.Request, u store
 		}
 		d.lessons[i].Settings, _ = json.Marshal(clean)
 	}
-	return s.saveDraft(w, r, u, d, &c.ID, lang)
+	id, err := s.saveDraft(ctx, u, d, &c.ID, lang)
+	if err != nil {
+		return err
+	}
+	return reply(w, 201, map[string]int64{"id": id})
 }
 
 // Drafts are saved atomically after model calls finish. No enrollments,
 // certificates or release settings are inherited from a source course.
-func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, u store.User, d courseDraft, source *int64, lang string) error {
-	ctx := r.Context()
+func (s *server) saveDraft(ctx context.Context, u store.User, d courseDraft, source *int64, lang string) (id int64, err error) {
 	title, ok := cleanName(d.title)
 	if !ok || utf8.RuneCountInString(d.description) > 5000 {
-		return errModel
+		return 0, errModel
 	}
-	var id int64
-	err := s.tx(r, func(q *store.Queries, _ pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
 		var err error
 		id, err = q.CreateCourse(ctx, store.CreateCourseParams{BranchID: u.BranchID, OwnerID: u.ID, Title: title})
 		if err != nil {
@@ -267,10 +282,7 @@ func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, u store.User,
 		}
 		return logEvent(ctx, q, u, "course.drafted", title, details{"source": source, "locale": lang})
 	})
-	if err != nil {
-		return err
-	}
-	return reply(w, 201, map[string]int64{"id": id})
+	return id, err
 }
 
 func (s *server) reviewCourse(w http.ResponseWriter, r *http.Request, u store.User) error {

@@ -1,6 +1,6 @@
 # Deploy and verify the training features
 
-Back up PostgreSQL and file storage together before updating. Build from this checkout and deploy the same version to the web and worker processes. Run `open-lms migrate` before starting either. Compose runs migrations for you. Migrations 21–30 add content, reporting, identity and integration data. Restore both backups together if you need to undo an upgrade. A schema downgrade can discard records from newer features.
+Back up PostgreSQL and file storage together before updating. Build from this checkout and deploy the same version to the web and worker processes. Run `open-lms migrate` before starting either. Compose runs migrations for you. Migrations 21–30 add content, reporting, identity and integration data, and 32 adds the connections of AI assistants. Restore both backups together if you need to undo an upgrade. A schema downgrade can discard records from newer features.
 
 All external integrations are opt-in. See [.env.example](../.env.example) for variable names. Keep provider credentials, API tokens, database passwords and signing keys out of version control, browser logs and proxy access logs. Never use the test realms and their credentials for real accounts.
 
@@ -34,6 +34,12 @@ Create a SCORM lesson and upload a ZIP with `imsmanifest.xml` at the root and lo
 **AI.** Configure `AI_URL` with the full chat completions endpoint, `AI_MODEL`, optional `AI_KEY` and `AI_BRANCH` (default `main`). The provider must return JSON objects. Use HTTPS or a loopback development server. Review the provider's data retention policy before enabling. The selected document text, course text for translation, or the learner's question and current lesson text will be sent to that provider. Each web process allows 30 requests per account per hour.
 
 Use TXT, Markdown, DOCX or PPTX to create a draft with lessons and single-choice questions. The request limit is 10 MiB and extracted document text is limited to 80,000 bytes. Translation creates a linked English or Vietnamese draft, retaining attachments and leaving learners and their results on the original. Review content and answer keys before confirming review and publishing. The tutor quotes the current unlocked lesson. A matching excerpt is required to show an answer. Verify the interpretation against the source.
+
+## AI assistants
+
+People can connect Claude, ChatGPT, Gemini and other assistants to their account. This is off until an administrator turns it on under **Settings → AI assistants**, separately for each branch. There are no variables to set, but the site has to be reachable from the internet over HTTPS, and `/mcp`, `/oauth/` and `/.well-known/` must not be behind bot protection. The [guide for assistants](mcp.md) has the setup of each assistant, a check with `curl`, the security rules and the solutions to common problems.
+
+Lessons, names, email addresses and progress leave the server when an assistant reads them. Review the terms of its provider first.
 
 ## API, SCIM and webhooks
 

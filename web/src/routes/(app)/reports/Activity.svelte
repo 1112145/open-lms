@@ -2,9 +2,10 @@
   import { onMount } from 'svelte';
   import { Action } from '#lib/action.svelte.ts';
   import { api, type Role } from '#lib/api.ts';
-  import { formatTime, t } from '#lib/i18n.svelte.ts';
-  import { en, type MessageKey } from '#lib/messages.ts';
+  import { assistantName } from '#lib/assistants.ts';
+  import { fill, formatTime, i18n, t } from '#lib/i18n.svelte.ts';
   import { describeRule, type Rule } from '#lib/rule.ts';
+  import { texts, type EventKey } from './events.ts';
 
   type Event = {
     id: number;
@@ -28,6 +29,10 @@
       rule?: Rule;
       score?: number;
       recipients?: string[];
+      assistants?: string[];
+      write?: boolean;
+      /** The assistant that did it for the person. */
+      via?: string;
     };
   };
   type Page = { events: Event[]; next: number | null };
@@ -41,27 +46,32 @@
     });
   onMount(() => void load());
 
+  const say = (key: EventKey, values: Record<string, string | number> = {}) => fill(texts[i18n.locale][key], values);
+
   function describe(e: Event): string {
-    const { count = 0, names = [], person = '', course = '', path = '', before = '', role, disabled, manager, color, domain, logo, rule, score, recipients } = e.details;
+    const { count = 0, names = [], person = '', course = '', path = '', before = '', role, disabled, manager, color, domain, logo, rule, score, recipients, assistants, write, via } = e.details;
     // One person is named in the sentence, and several are listed after it.
     const one = count === 1 && names.length === 1;
     const key = `event_${e.action.replaceAll('.', '_')}${one ? '_one' : ''}`;
-    if (!(key in en)) return e.action;
+    if (!(key in texts.en)) return e.action;
     const more = [
       ...(one ? [] : names),
-      ...(before && e.action !== 'group.renamed' ? [t('change_name', { before })] : []),
-      ...(role ? [e.action === 'user.created' ? t(role) : t('change_role', { role: t(role) })] : []),
-      ...(disabled === undefined ? [] : [t(disabled ? 'change_disabled' : 'change_enabled')]),
-      ...(manager === undefined ? [] : [t(manager ? 'change_manager' : 'change_no_manager', { manager })]),
-      ...(color ? [t('change_color', { color })] : []),
-      ...(domain === undefined ? [] : [t(domain ? 'change_domain' : 'change_no_domain', { domain })]),
+      ...(before && e.action !== 'group.renamed' ? [say('change_name', { before })] : []),
+      ...(role ? [e.action === 'user.created' ? t(role) : say('change_role', { role: t(role) })] : []),
+      ...(disabled === undefined ? [] : [say(disabled ? 'change_disabled' : 'change_enabled')]),
+      ...(manager === undefined ? [] : [say(manager ? 'change_manager' : 'change_no_manager', { manager })]),
+      ...(color ? [say('change_color', { color })] : []),
+      ...(domain === undefined ? [] : [say(domain ? 'change_domain' : 'change_no_domain', { domain })]),
       ...(rule ? [describeRule(rule)] : []),
       ...(score === undefined ? [] : [`${score}%`]),
-      ...(recipients?.length ? [t('change_recipients', { names: recipients.join(', ') })] : []),
-      ...(logo === undefined ? [] : [t(logo ? 'change_logo' : 'change_no_logo')]),
+      ...(assistants ? (assistants.length ? assistants.map((id) => assistantName(id)) : [say('change_no_assistants')]) : []),
+      ...(write === undefined ? [] : [say(write ? 'change_may_write' : 'change_may_read')]),
+      ...(recipients?.length ? [say('change_recipients', { names: recipients.join(', ') })] : []),
+      ...(logo === undefined ? [] : [say(logo ? 'change_logo' : 'change_no_logo')]),
     ];
-    const text = t(key as MessageKey, { target: e.target_name, count, person: one ? names[0]! : person, course, path, before });
-    return more.length ? `${text}: ${more.join(', ')}` : text;
+    const target = e.action.startsWith('assistant.') ? assistantName(e.target_name, true) : e.target_name;
+    const text = say(key as EventKey, { target, count, person: one ? names[0]! : person, course, path, before });
+    return (more.length ? `${text}: ${more.join(', ')}` : text) + (via ? ` (${say('via', { assistant: assistantName(via, true) })})` : '');
   }
 </script>
 

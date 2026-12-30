@@ -30,13 +30,16 @@ var openapi []byte
 
 type server struct {
 	aiRequests *auth.Limiter
-	cfg        config.Config
-	pool       *pgxpool.Pool
-	q          *store.Queries
-	reports    *store.Queries // For queries with many optional filters.
-	jobs       *jobs.Client
-	storage    files.Storage
-	sso        []*sso.Provider
+	toolCalls  *auth.Limiter
+	// api has every route. The tools of assistants use it too.
+	api     http.Handler
+	cfg     config.Config
+	pool    *pgxpool.Pool
+	q       *store.Queries
+	reports *store.Queries // For queries with many optional filters.
+	jobs    *jobs.Client
+	storage files.Storage
+	sso     []*sso.Provider
 
 	loginByAccount, loginByIP, resetByIP, signupByIP, verifyByIP *auth.Limiter
 }
@@ -119,6 +122,20 @@ func (s *server) routes() []route {
 		{"POST", "/api/auth/sign-up", public, s.signUp},
 		{"GET", "/api/auth/sso/{provider}", public, s.startSSO},
 		{"GET", "/api/auth/sso/{provider}/callback", public, s.finishSSO},
+		{"GET", "/api/oauth/authorize", signedIn, s.askPermission},
+		{"POST", "/api/oauth/authorize", signedIn, s.givePermission},
+		{"POST", "/oauth/register", public, s.registerClient},
+		{"POST", "/oauth/token", public, s.issueTokens},
+		{"POST", "/oauth/revoke", public, s.revokeToken},
+		{"GET", "/.well-known/oauth-authorization-server", public, s.describeServer},
+		{"GET", resourceDocument, public, s.describeResource},
+		{"GET", resourceDocument + "/mcp", public, s.describeResource},
+		{"GET", "/api/my/assistants", signedIn, s.myAssistants},
+		{"DELETE", "/api/my/assistants/{id}", signedIn, s.disconnect},
+		{"GET", "/api/settings/assistants", needs(auth.ManageSettings), s.getAssistants},
+		{"PUT", "/api/settings/assistants", needs(auth.ManageSettings), s.setAssistants},
+		{"POST", "/api/settings/assistants/apps", needs(auth.ManageSettings), s.addApp},
+		{"DELETE", "/api/settings/assistants/apps/{id}", needs(auth.ManageSettings), s.deleteApp},
 		{"GET", "/api/me", signedIn, s.me},
 		{"PUT", "/api/me/locale", signedIn, s.setLocale},
 		{"GET", "/api/users", needs(auth.ManageUsers), s.listUsers},
@@ -258,6 +275,7 @@ func (s *server) routes() []route {
 func newServer(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage files.Storage) *server {
 	s := &server{
 		aiRequests: auth.NewLimiter(30, time.Hour),
+		toolCalls:  auth.NewLimiter(120, time.Minute),
 		cfg:        cfg, pool: pool, q: store.New(pool), reports: store.New(db.FreshPlans{DBTX: pool}), jobs: client, storage: storage,
 		loginByAccount: auth.NewLimiter(10, 15*time.Minute),
 		loginByIP:      auth.NewLimiter(100, 15*time.Minute),
@@ -293,7 +311,12 @@ func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage fil
 		w.Header().Set("Content-Type", "application/yaml")
 		_, _ = w.Write(openapi)
 	})
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, r, errNotFound) })
+	s.api = mux
+	mux.Handle("/mcp", s.assistantServer())
+	missing := func(w http.ResponseWriter, r *http.Request) { fail(w, r, errNotFound) }
+	mux.HandleFunc("/api/", missing)
+	// Assistants look for more documents here, and must not get a page of the frontend instead.
+	mux.HandleFunc("/.well-known/", missing)
 	// Lessons can embed any https page, and files may live on the storage service's own address.
 	origin := storage.Origin()
 	csp := "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'" +
@@ -307,7 +330,12 @@ func New(cfg config.Config, pool *pgxpool.Pool, client *jobs.Client, storage fil
 		csp += "; script-src 'self'" + scripts
 	}
 
-	app := logRequests(secureHeaders(csp, s.cfg.SecureCookies(), http.NewCrossOriginProtection().Handler(mux)))
+	// Assistants call these from their own sites. They never use the cookie of a browser.
+	protection := http.NewCrossOriginProtection()
+	for _, path := range []string{"/mcp", "/oauth/register", "/oauth/token", "/oauth/revoke"} {
+		protection.AddInsecureBypassPattern(path)
+	}
+	app := logRequests(secureHeaders(csp, s.cfg.SecureCookies(), protection.Handler(mux)))
 	if cfg.SCORMURL == "" {
 		return app, nil
 	}

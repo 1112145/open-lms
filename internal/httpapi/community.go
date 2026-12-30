@@ -156,7 +156,7 @@ func (s *server) posts(w http.ResponseWriter, r *http.Request, u store.User) err
 	moderator := mayEdit(u, c)
 	var completed bool
 	if !moderator {
-		o, err := readOutline(r, s.q, u.ID, id)
+		o, err := readOutline(r.Context(), s.q, u.ID, id)
 		if err != nil {
 			return err
 		}

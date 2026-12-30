@@ -12,6 +12,7 @@ const links = {
   calendar: '/calendar',
   my_certificates: '/certificates',
   mobile_reader: '/device',
+  ai_assistants: '/guide/ai',
   courses: '/courses',
   reports: '/reports',
   my_team: '/team',
@@ -28,6 +29,7 @@ type Topic = { id: string; group: (typeof groups)[number]; link: Link } & Record
 export function destination(link: Link, me: Me | null) {
   if (link === 'sign_up') return !me && brand.signup ? links[link] : undefined;
   if (link === 'sign_in' || link === 'forgot_password') return me ? undefined : links[link];
+  if (link === 'ai_assistants') return brand.assistants ? links[link] : undefined;
   if (!me) return;
   if (link === 'my_team' && !me.has_team) return;
   if (link === 'my_certificates' && !me.has_certificates) return;
@@ -249,6 +251,27 @@ export const topics: Topic[] = [
         'Đọc bài và chọn “Đánh dấu đã đọc”. Khi có mạng trở lại, mở ứng dụng và kiểm tra xem còn bài chờ đồng bộ không.',
       ],
       tip: 'Giữ riêng mã kết nối. Mã mới sẽ thay thế mã cũ. Hãy đồng bộ trước khi xóa dữ liệu trên máy. Video và bài kiểm tra cần mở trên web.',
+    },
+  },
+  {
+    id: 'assistants', group: 'learner', link: 'ai_assistants',
+    en: {
+      title: 'Ask Claude, ChatGPT or Gemini about your courses',
+      steps: [
+        'Open your account menu and select “AI assistants”. If it is missing, your organization has not turned this on.',
+        'Copy the address and add it in your assistant. The guide has the steps for each of them.',
+        'Sign in when this site opens, check what the assistant may do and select “Allow”.',
+      ],
+      tip: 'The assistant sees only what you may see. It cannot complete lessons or take quizzes for you.',
+    },
+    vi: {
+      title: 'Hỏi Claude, ChatGPT hoặc Gemini về khóa học',
+      steps: [
+        'Mở trình đơn tài khoản và chọn “Trợ lý AI”. Nếu không thấy mục này, đơn vị của bạn chưa bật tính năng.',
+        'Sao chép địa chỉ và thêm vào trợ lý bạn dùng. Trang hướng dẫn có các bước cho từng trợ lý.',
+        'Khi trang này mở ra, hãy đăng nhập, xem trợ lý được làm gì rồi chọn “Cho phép”.',
+      ],
+      tip: 'Trợ lý chỉ thấy những gì bạn được xem. Trợ lý không thể hoàn thành bài hay làm bài kiểm tra thay bạn.',
     },
   },
   {

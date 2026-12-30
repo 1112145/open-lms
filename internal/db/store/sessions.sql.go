@@ -77,9 +77,11 @@ func (q *Queries) DeleteUserPasswordTokens(ctx context.Context, userID int64) er
 }
 
 const deleteUserSessions = `-- name: DeleteUserSessions :exec
-DELETE FROM sessions WHERE user_id = $1
+WITH assistants AS (DELETE FROM connections WHERE connections.user_id = $1)
+DELETE FROM sessions WHERE sessions.user_id = $1
 `
 
+// Signs a person out everywhere, and disconnects their AI assistants.
 func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
 	_, err := q.db.Exec(ctx, deleteUserSessions, userID)
 	return err
