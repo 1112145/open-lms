@@ -105,7 +105,7 @@ func (s *server) finishSSO(w http.ResponseWriter, r *http.Request, _ store.User)
 		s.loginByIP.Add(ip)
 		return ssoFailed(w, r, then, err)
 	}
-	u, err := s.ssoUser(r, person, locale)
+	u, err := s.ssoUser(r, person, locale, p.Open)
 	if err == nil {
 		err = s.startSession(w, r, u)
 	}
@@ -138,8 +138,9 @@ func ssoFailed(w http.ResponseWriter, r *http.Request, then string, err error) e
 }
 
 // ssoUser finds the account of someone who has signed in at a provider. Those without one can
-// get it in the same way as with the sign-up form, but do not have to confirm their address.
-func (s *server) ssoUser(r *http.Request, p sso.Person, locale string) (store.User, error) {
+// get it in the same way as with the sign-up form, but do not have to confirm their address. They
+// always get it if the provider is open.
+func (s *server) ssoUser(r *http.Request, p sso.Person, locale string, open bool) (store.User, error) {
 	ctx := r.Context()
 	var u store.User
 	var waiting bool
@@ -165,9 +166,11 @@ func (s *server) ssoUser(r *http.Request, p sso.Person, locale string) (store.Us
 			return errSSOUnverified
 		}
 		signup := store.Signup{BranchID: branch, Email: p.Email, Locale: locale}
-		settings, err := q.SignupSettings(ctx, signup.BranchID)
-		if err != nil {
-			return err
+		settings := store.SignupSettingsRow{SignupOpen: true}
+		if !open {
+			if settings, err = q.SignupSettings(ctx, signup.BranchID); err != nil {
+				return err
+			}
 		}
 		if !settings.SignupOpen {
 			return errSSOUnknown

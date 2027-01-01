@@ -58,6 +58,9 @@ type SSO struct {
 	// ID is Google, Microsoft or Enterprise.
 	ID                             string
 	Issuer, ClientID, ClientSecret string
+	// Open gives everyone at the provider an account as a learner, whatever the settings for
+	// sign-up say.
+	Open bool
 }
 
 type S3 struct {
@@ -166,11 +169,15 @@ func load(getenv func(string) string) (Config, error) {
 		if err != nil || u.User != nil || u.Hostname() == "" || u.RawQuery != "" || u.Fragment != "" || id == "" || key == "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
 			errs = append(errs, errors.New("ENTERPRISE_ISSUER, ENTERPRISE_CLIENT_ID and ENTERPRISE_CLIENT_SECRET require a trusted HTTPS issuer or a loopback test server"))
 		} else {
-			c.SSO = append(c.SSO, SSO{Enterprise, issuer, id, key})
+			open, err := strconv.ParseBool(or("ENTERPRISE_OPEN", "false"))
+			if err != nil {
+				errs = append(errs, errors.New("ENTERPRISE_OPEN must be true or false"))
+			}
+			c.SSO = append(c.SSO, SSO{Enterprise, issuer, id, key, open})
 		}
 	}
 	if id, secret := getenv("GOOGLE_CLIENT_ID"), getenv("GOOGLE_CLIENT_SECRET"); id != "" && secret != "" {
-		c.SSO = append(c.SSO, SSO{Google, "https://accounts.google.com", id, secret})
+		c.SSO = append(c.SSO, SSO{Google, "https://accounts.google.com", id, secret, false})
 	} else if id+secret != "" {
 		errs = append(errs, errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required together"))
 	}
@@ -179,7 +186,7 @@ func load(getenv func(string) string) (Config, error) {
 		if t, err := uuid.Parse(tenant); err != nil || id == "" || secret == "" {
 			errs = append(errs, errors.New("MICROSOFT_TENANT_ID (such as 00000000-0000-0000-0000-000000000000), MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET are required together"))
 		} else {
-			c.SSO = append(c.SSO, SSO{Microsoft, "https://login.microsoftonline.com/" + t.String() + "/v2.0", id, secret})
+			c.SSO = append(c.SSO, SSO{Microsoft, "https://login.microsoftonline.com/" + t.String() + "/v2.0", id, secret, false})
 		}
 	}
 	if c.DatabaseURL == "" {

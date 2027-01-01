@@ -27,8 +27,8 @@ func TestSSO(t *testing.T) {
 		"MICROSOFT_TENANT_ID": "9188040D-6C67-4C5B-B112-36A304B66DAD", "MICROSOFT_CLIENT_ID": "m", "MICROSOFT_CLIENT_SECRET": "ms"}
 	getenv := func(k string) string { return env[k] }
 	c, err := load(getenv)
-	want := []SSO{{Google, "https://accounts.google.com", "g", "gs"},
-		{Microsoft, "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0", "m", "ms"}}
+	want := []SSO{{Google, "https://accounts.google.com", "g", "gs", false},
+		{Microsoft, "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0", "m", "ms", false}}
 	if err != nil || !slices.Equal(c.SSO, want) {
 		t.Errorf("got %+v, %v", c.SSO, err)
 	}
@@ -42,6 +42,21 @@ func TestSSO(t *testing.T) {
 	delete(env, "GOOGLE_CLIENT_SECRET")
 	if _, err := load(getenv); err == nil || !strings.Contains(err.Error(), "GOOGLE_CLIENT_SECRET") {
 		t.Errorf("half of the settings: %v", err)
+	}
+}
+
+func TestEnterpriseOpen(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "postgres://x", "ENTERPRISE_ISSUER": "https://id.example.com", "ENTERPRISE_CLIENT_ID": "e", "ENTERPRISE_CLIENT_SECRET": "es"}
+	getenv := func(k string) string { return env[k] }
+	for value, open := range map[string]bool{"": false, "false": false, "true": true} {
+		env["ENTERPRISE_OPEN"] = value
+		if c, err := load(getenv); err != nil || len(c.SSO) != 1 || c.SSO[0].Open != open {
+			t.Errorf("%q: got %+v, %v", value, c.SSO, err)
+		}
+	}
+	env["ENTERPRISE_OPEN"] = "yes"
+	if _, err := load(getenv); err == nil || !strings.Contains(err.Error(), "ENTERPRISE_OPEN") {
+		t.Errorf("a wrong value: %v", err)
 	}
 }
 

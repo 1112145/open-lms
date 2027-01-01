@@ -211,6 +211,55 @@ func TestSSO(t *testing.T) {
 	}
 }
 
+func TestSSOOpen(t *testing.T) {
+	a, p := newApp(t, nil), newFakeProvider(t)
+	for _, id := range []string{config.Google, config.Enterprise} {
+		a.cfg.SSO = append(a.cfg.SSO, config.SSO{ID: id, Issuer: p.URL + "/" + id, ClientID: "the-client", ClientSecret: "the-secret", Open: id == config.Enterprise})
+	}
+	a.start(nil)
+	a.addUser("admin@example.com", auth.Admin)
+	admin := a.signIn("admin@example.com")
+	binh := map[string]any{"sub": "binh", "email": "binh@gmail.com", "email_verified": true, "name": "Bình"}
+	// Neither a closed form nor its rules keep people of the provider out.
+	for i, settings := range []string{`{"open":false,"domains":[],"approval":true}`, `{"open":true,"domains":["example.com"],"approval":true}`} {
+		admin.want(200, "", "PUT", "/api/settings/sign-up", settings)
+		visitor := &client{a: a}
+		if got := p.signIn(visitor, "google", binh); i == 0 && got != "/login?error=sso_unknown" {
+			t.Errorf("another provider: ended up on %s", got)
+		}
+		person := map[string]any{"sub": "p" + str(int64(i)), "email": "p" + str(int64(i)) + "@gmail.com", "email_verified": true, "name": "Person"}
+		for range 2 {
+			if got := p.signIn(visitor, config.Enterprise, person); got != "/" {
+				t.Errorf("%s: ended up on %s", settings, got)
+			}
+		}
+		if me := parse[user](t, visitor.want(200, "", "GET", "/api/me", "")); me.Name != "Person" || me.Role != "learner" {
+			t.Errorf("unexpected account: %+v", me)
+		}
+	}
+	// Someone who waits for approval after using the form gets in as well.
+	admin.want(200, "", "PUT", "/api/settings/sign-up", `{"open":true,"domains":[],"approval":true}`)
+	visitor := &client{a: a}
+	if got := p.signIn(visitor, "google", binh); got != "/login?error=signup_waiting" {
+		t.Errorf("ended up on %s", got)
+	}
+	if got := p.signIn(visitor, config.Enterprise, binh); got != "/" {
+		t.Errorf("ended up on %s", got)
+	}
+	if waiting := admin.want(200, "", "GET", "/api/signups", "").Body.String(); strings.Contains(waiting, "binh") {
+		t.Errorf("still waiting: %s", waiting)
+	}
+	me := parse[user](t, visitor.want(200, "", "GET", "/api/me", ""))
+	admin.want(200, "", "PUT", "/api/users/"+str(me.ID), `{"name":"Bình","role":"learner","disabled":true}`)
+	if got := p.signIn(visitor, config.Enterprise, binh); got != "/login?error=account_disabled" {
+		t.Errorf("ended up on %s", got)
+	}
+	unverified := map[string]any{"sub": "x", "email": "x@gmail.com"}
+	if got := p.signIn(&client{a: a}, config.Enterprise, unverified); got != "/login?error=sso_unverified" {
+		t.Errorf("ended up on %s", got)
+	}
+}
+
 func TestSSOIssuerSlash(t *testing.T) {
 	for _, slash := range []string{"", "/"} {
 		for _, setting := range []string{"", "/"} {
