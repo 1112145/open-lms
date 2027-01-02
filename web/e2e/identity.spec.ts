@@ -7,11 +7,23 @@ test('enterprise login through a real broker', async ({ page, request }) => {
   const api = await newAdminApi(request);
   await api('POST', '/users', { name: 'An Nguyen', email: 'enterprise@example.org', role: 'learner', locale: 'en' });
   await page.goto('/login');
-  await page.getByRole('link', { name: /organization account/ }).click();
+  await page.getByRole('link', { name: 'Continue with organization account' }).click();
   await page.locator('#username').fill('training-user');
   await page.locator('#password').fill('test-identity-login');
   await page.locator('#kc-login').click();
   await expect(page.getByRole('heading', { name: 'My learning' })).toBeVisible();
+
+  // The broker still knows this browser. It only asks again for another account.
+  const signOut = async () => {
+    await page.getByRole('button', { name: 'Account: An Nguyen' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+  };
+  await signOut();
+  await page.getByRole('link', { name: 'Continue with organization account' }).click();
+  await expect(page.getByRole('heading', { name: 'My learning' })).toBeVisible();
+  await signOut();
+  await page.getByRole('link', { name: 'Use another organization account' }).click();
+  await expect(page.locator('#kc-login')).toBeVisible();
 });
 
 test('Keycloak verifies a SAML assertion after an LDAP login', async ({ page, request }) => {
@@ -20,7 +32,7 @@ test('Keycloak verifies a SAML assertion after an LDAP login', async ({ page, re
   const api = await newAdminApi(request);
   await api('POST', '/users', { name: 'Lan Nguyen', email: 'directory@example.org', role: 'learner', locale: 'en' });
   await page.goto('/login');
-  await page.getByRole('link', { name: /organization account/ }).click();
+  await page.getByRole('link', { name: 'Continue with organization account' }).click();
   await page.getByText('Staff directory').click();
   await page.locator('#username').fill('directory-user');
   await page.locator('#password').fill('test-identity-login');

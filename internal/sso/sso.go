@@ -64,16 +64,21 @@ func (p *Provider) connect(ctx context.Context, returnURL string) (*oidc.Provide
 }
 
 // Start returns the address at which someone signs in, and a secret that their browser keeps
-// until the provider sends them back to returnURL.
-func (p *Provider) Start(ctx context.Context, returnURL string) (address, secret string, err error) {
+// until the provider sends them back to returnURL. With other, they can sign in with another
+// account than the one that the provider knows them by.
+func (p *Provider) Start(ctx context.Context, returnURL string, other bool) (address, secret string, err error) {
 	_, cfg, err := p.connect(oidc.ClientContext(ctx, client), returnURL)
 	if err != nil {
 		return "", "", err
 	}
 	state, nonce, verifier := rand.Text(), rand.Text(), oauth2.GenerateVerifier()
 	// On a shared computer, the last person may still be signed in at the provider.
-	choose := oauth2.SetAuthURLParam("prompt", "select_account")
-	return cfg.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier), choose),
+	prompt := "select_account"
+	if other {
+		// Some providers, such as authentik, have no list to choose from. They can only ask again.
+		prompt = "login"
+	}
+	return cfg.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", prompt)),
 		state + "." + nonce + "." + verifier, nil
 }
 

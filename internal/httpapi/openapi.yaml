@@ -923,6 +923,7 @@ paths:
         - { $ref: "#/components/parameters/provider" }
         - { name: locale, in: query, schema: { $ref: "#/components/schemas/Locale" }, description: The language for a new account. }
         - { name: then, in: query, schema: { type: string, enum: [connect] }, description: Come back to /oauth/authorize to connect an assistant. }
+        - { name: prompt, in: query, schema: { type: string, enum: [login] }, description: Sign in again at the provider, to use another account than the one it knows. }
       responses:
         "303": { description: "To the provider, or to /login with an `error` when it cannot be reached." }
         default: { $ref: "#/components/responses/Error" }

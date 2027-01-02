@@ -66,7 +66,7 @@ func (s *server) startSSO(w http.ResponseWriter, r *http.Request, _ store.User) 
 	if err != nil {
 		return ssoFailed(w, r, then, err)
 	}
-	address, secret, err := p.Start(r.Context(), back)
+	address, secret, err := p.Start(r.Context(), back, r.FormValue("prompt") == "login")
 	if err != nil {
 		return ssoFailed(w, r, then, err)
 	}

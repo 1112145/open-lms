@@ -340,6 +340,17 @@ func TestSSOWithoutProvider(t *testing.T) {
 	}
 }
 
+// A provider without a list of accounts would sign in the last person again.
+func TestSSOAnotherAccount(t *testing.T) {
+	a, _ := newSSOApp(t)
+	for query, want := range map[string]string{"": "select_account", "?prompt=login": "login", "?prompt=none": "select_account"} {
+		to, err := url.Parse((&client{a: a}).want(303, "", "GET", "/api/auth/sso/google"+query, "").Header().Get("Location"))
+		if err != nil || to.Query().Get("prompt") != want {
+			t.Errorf("%q: sent to %s, %v", query, to, err)
+		}
+	}
+}
+
 // People come back to the address that they started from, because it has the cookie.
 func TestSSOReturnAddress(t *testing.T) {
 	a, p := newSSOApp(t)
